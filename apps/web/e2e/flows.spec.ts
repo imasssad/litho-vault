@@ -1,0 +1,230 @@
+import { expect, test } from "@playwright/test";
+import { Wallet, formatEther, parseEther } from "ethers";
+import { addressOf, createVaultViaUi, fund, increaseTime, injectWallet, provider, signerPage, state, wallet } from "./fixtures";
+
+const ALICE = 1;
+const BOB = 2;
+const CAROL = 3;
+
+async function proposeTransfer(page: import("@playwright/test").Page, vault: string, to: string, amount: string) {
+  await page.goto(`/#/v/${vault}/new`);
+  await page.getByTestId("draft-to").fill(to);
+  await page.getByTestId("draft-amount").fill(amount);
+  await expect(page.getByTestId("review-action")).toHaveText("LITHO transfer");
+  await expect(page.getByTestId("review-simulation")).toContainText("succeeded");
+  await page.getByTestId("propose").click();
+  await page.waitForURL(/\/proposals\/\d+/);
+  return Number(page.url().match(/\/proposals\/(\d+)/)![1]);
+}
+
+test.describe("Thanos MultiSig main flows", () => {
+  test("create a 2-of-3 vault, propose, approve with a second signer and execute", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 2);
+    await expect(alice.getByTestId("threshold-summary")).toHaveText("2 of 3");
+    await fund(vault, "5");
+    await alice.reload();
+    await expect(alice.getByTestId("balance")).toContainText("5 LITHO");
+
+    const recipient = Wallet.createRandom().address;
+    const before = await provider.getBalance(recipient);
+    const id = await proposeTransfer(alice, vault, recipient, "1.25");
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Needs approvals");
+    await expect(alice.getByTestId("readiness")).toContainText("Needs 1 more approval (1 of 2)");
+    // All 14 review fields are on the approval screen.
+    for (const label of ["Action type", "Asset", "Amount", "Recipient", "Contract", "Function", "Decoded calldata", "Raw calldata", "Simulation result", "Required approvals", "Current approvals", "Expiration / timelock", "Policy warnings", "Estimated fee"]) {
+      await expect(alice.getByTestId("review").getByText(label, { exact: true })).toBeVisible();
+    }
+    await expect(alice.getByTestId("review-amount")).toHaveText("1.25 LITHO");
+
+    const bob = await signerPage(browser, BOB, `/v/${vault}/proposals/${id}`);
+    await bob.getByTestId("approve").click();
+    await expect(bob.getByTestId("state-badge").first()).toHaveText("Ready to execute");
+    await expect(bob.getByTestId(`approved-${addressOf(BOB)}`)).toHaveText("✔ Yes");
+    await bob.getByTestId("execute").click();
+    await expect(bob.getByTestId("state-badge").first()).toHaveText("Executed");
+    expect((await provider.getBalance(recipient)) - before).toBe(parseEther("1.25"));
+
+    await bob.goto(`/#/v/${vault}/history`);
+    await expect(bob.getByTestId("history-table")).toContainText(`Proposal #${id} executed`);
+  });
+
+  test("off-chain approvals: sign without gas, share a link, execute with the collected signatures", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 3);
+    await fund(vault, "2");
+    const recipient = Wallet.createRandom().address;
+    const id = await proposeTransfer(alice, vault, recipient, "0.5");
+
+    const bob = await signerPage(browser, BOB, `/v/${vault}/proposals/${id}`);
+    await bob.getByTestId("sign-offchain").click();
+    await expect(bob.getByTestId("collected-signatures")).toContainText(addressOf(BOB).slice(0, 8));
+    await bob.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await bob.getByRole("button", { name: "Copy link" }).click();
+    const link = await bob.evaluate(() => navigator.clipboard.readText());
+    expect(link).toContain("approvals=");
+
+    // Carol opens the shared link, adds her own signature and executes with both (no on-chain approvals).
+    const carol = await signerPage(browser, CAROL);
+    await carol.goto(link);
+    await expect(carol.getByTestId("collected-signatures")).toContainText(addressOf(BOB).slice(0, 8));
+    await carol.getByTestId("sign-offchain").click();
+    await carol.getByTestId("execute-with-signatures").click();
+    await expect(carol.getByTestId("state-badge").first()).toHaveText("Executed");
+    expect(formatEther(await provider.getBalance(recipient))).toBe("0.5");
+  });
+
+  test("unknown contract calls show a strong warning and need explicit acknowledgement", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
+    await alice.goto(`/#/v/${vault}/new`);
+    await alice.getByTestId("add-kind").selectOption("raw");
+    await alice.getByTestId("add-call").click();
+    await alice.locator('[data-testid="draft"]').first().getByRole("button", { name: "Remove" }).click();
+    await alice.getByTestId("draft-target").fill(state.recorder);
+    await alice.getByTestId("draft-data").fill("0xdeadbeef");
+    await expect(alice.getByTestId("unknown-call-warning")).toBeVisible();
+    await expect(alice.getByTestId("propose")).toBeDisabled();
+    await alice.getByTestId("acknowledge").check();
+    await expect(alice.getByTestId("propose")).toBeEnabled();
+    await alice.getByTestId("propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+
+    // The warning is shown again at approval time, before the second signer can approve.
+    const bob = await signerPage(browser, BOB, alice.url().split("#")[1]!);
+    await expect(bob.getByTestId("unknown-call-warning")).toBeVisible();
+    await expect(bob.getByTestId("approve")).toBeDisabled();
+    await bob.getByTestId("acknowledge").check();
+    await expect(bob.getByTestId("approve")).toBeEnabled();
+  });
+
+  test("revoke an approval, and cancel by the proposer or by quorum", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 2);
+    await fund(vault, "2");
+    const first = await proposeTransfer(alice, vault, Wallet.createRandom().address, "0.1");
+
+    const bob = await signerPage(browser, BOB, `/v/${vault}/proposals/${first}`);
+    await bob.getByTestId("approve").click();
+    await expect(bob.getByTestId("state-badge").first()).toHaveText("Ready to execute");
+    await bob.getByTestId("revoke").click();
+    await expect(bob.getByTestId("state-badge").first()).toHaveText("Needs approvals");
+
+    // Bob cannot cancel Alice's proposal directly: he proposes a cancellation, which needs quorum.
+    await bob.getByTestId("propose-cancel").click();
+    await bob.waitForURL(new RegExp(`/proposals/${first + 1}`));
+    await expect(bob.getByTestId("decoded-call").first()).toContainText(`Cancel proposal #${first}`);
+    const carol = await signerPage(browser, CAROL, `/v/${vault}/proposals/${first + 1}`);
+    await carol.getByTestId("approve").click();
+    await carol.getByTestId("execute").click();
+    await expect(carol.getByTestId("state-badge").first()).toHaveText("Executed");
+    await carol.goto(`/#/v/${vault}/proposals/${first}`);
+    await expect(carol.getByTestId("state-badge").first()).toHaveText("Cancelled");
+
+    const own = await proposeTransfer(alice, vault, Wallet.createRandom().address, "0.1");
+    await alice.getByTestId("cancel").click();
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Cancelled");
+    expect(own).toBeGreaterThan(first);
+  });
+
+  test("add a signer, change the threshold and replace a signer through proposals", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 1);
+    await alice.goto(`/#/v/${vault}/signers`);
+    await alice.getByTestId("add-signer-address").fill(addressOf(CAROL));
+    await alice.getByTestId("propose-add-signer").click();
+    await expect(alice.getByTestId("review-action")).toHaveText("Configuration change");
+    await alice.getByTestId("confirm-propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+    await alice.getByTestId("execute").click();
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
+
+    await alice.goto(`/#/v/${vault}/signers`);
+    await expect(alice.getByTestId("signer-table")).toContainText(addressOf(CAROL).slice(0, 8));
+    await alice.getByTestId("change-threshold").fill("2");
+    await alice.getByTestId("propose-threshold").click();
+    await alice.getByTestId("confirm-propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+    await alice.getByTestId("execute").click();
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
+    await alice.goto(`/#/v/${vault}`);
+    await expect(alice.getByTestId("threshold-summary")).toHaveText("2 of 3");
+  });
+
+  test("apply a security preset; later proposals wait for the timelock", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 1);
+    await fund(vault, "1");
+    await alice.goto(`/#/v/${vault}/policies`);
+    await alice.getByTestId("policy-preset").selectOption("personal");
+    await alice.getByTestId("apply-preset").click();
+    await alice.getByTestId("confirm-propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+    await alice.getByTestId("execute").click();
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
+
+    await alice.goto(`/#/v/${vault}/policies`);
+    await alice.getByTestId("default-delay-input").fill("1h");
+    await alice.getByTestId("propose-default-delay").click();
+    await alice.getByTestId("confirm-propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+    // Changing the default delay is itself delayed by the preset's 1-day admin timelock.
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Timelock running");
+    await increaseTime(86_401);
+    await alice.reload();
+    await alice.getByTestId("execute").click();
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
+
+    await proposeTransfer(alice, vault, Wallet.createRandom().address, "0.1");
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Timelock running");
+    await expect(alice.getByTestId("readiness")).toContainText("Timelock: executable in");
+  });
+
+  test("watch-only: anyone can view a vault but cannot act", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
+    await fund(vault, "1");
+    const id = await proposeTransfer(alice, vault, Wallet.createRandom().address, "0.2");
+
+    const context = await browser.newContext();
+    const watcher = await context.newPage();
+    await watcher.goto("/#/import");
+    await watcher.getByTestId("import-address").fill(vault);
+    await watcher.getByTestId("import-name").fill("Watched");
+    await watcher.getByTestId("import-submit").click();
+    await watcher.waitForURL(new RegExp(`#/v/${vault}`));
+    await expect(watcher.getByText("Watch only")).toBeVisible();
+    await watcher.goto(`/#/v/${vault}/proposals/${id}`);
+    await expect(watcher.getByTestId("review")).toBeVisible();
+    await expect(watcher.getByTestId("approve")).toHaveCount(0);
+    await expect(watcher.getByTestId("execute")).toHaveCount(0);
+  });
+});
+
+test.describe("wallet safety", () => {
+  test("flags two extensions claiming the same wallet identity", async ({ page }) => {
+    await injectWallet(page, { account: addressOf(ALICE), name: "Thanos Wallet", rdns: "fi.thanos.wallet", impostor: true });
+    await page.goto("/");
+    await page.getByTestId("connect").click();
+    await expect(page.getByText("2 extensions claim to be fi.thanos.wallet; one of them is an impostor").first()).toBeVisible();
+  });
+
+  test("refuses to connect a wallet that stays on another network", async ({ page }) => {
+    await injectWallet(page, { account: addressOf(ALICE), chainId: 1, refuseSwitch: true });
+    await page.goto("/");
+    await page.getByTestId("connect").click();
+    await page.getByTestId("wallet-dev.test.wallet").click();
+    await expect(page.getByRole("alert")).toContainText("rejected");
+    await expect(page.getByTestId("wallet-address")).toHaveCount(0);
+  });
+
+  test("the page ships a strict Content Security Policy", async ({ page }) => {
+    const response = await page.goto("/");
+    const csp = response!.headers()["content-security-policy"]!;
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).not.toContain("unsafe-inline");
+    expect(csp).not.toContain("unsafe-eval");
+    expect(csp).toContain("frame-ancestors 'none'");
+    await expect(page.getByTestId("network-badge")).toHaveText("Local test chain");
+  });
+});

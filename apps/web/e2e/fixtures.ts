@@ -1,0 +1,128 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { Contract, HDNodeWallet, JsonRpcProvider, parseEther } from "ethers";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const state = JSON.parse(readFileSync(path.join(here, ".state.json"), "utf8")) as {
+  rpcUrl: string;
+  factory: string;
+  lens: string;
+  aiGuard: string;
+  recoveryGuard: string;
+  token: string;
+  recorder: string;
+};
+
+const MNEMONIC = "test test test test test test test test test test test junk";
+export const provider = new JsonRpcProvider(state.rpcUrl, undefined, { staticNetwork: true, cacheTimeout: -1 });
+export const wallet = (i: number) => HDNodeWallet.fromPhrase(MNEMONIC, undefined, `m/44'/60'/0'/0/${i}`).connect(provider);
+export const addressOf = (i: number) => wallet(i).address;
+
+export interface InjectOptions {
+  account: string;
+  chainId?: number;
+  refuseSwitch?: boolean;
+  name?: string;
+  rdns?: string;
+  /** Announce a second provider claiming the same identity (spoofing test). */
+  impostor?: boolean;
+}
+
+/** Injects an EIP-6963 test wallet that forwards to the local Hardhat node (which signs for its accounts). */
+export async function injectWallet(page: Page, opts: InjectOptions) {
+  await page.addInitScript(
+    ({ rpcUrl, account, chainId, refuseSwitch, name, rdns, impostor }) => {
+      const make = (uuid: string, walletName: string) => {
+        let chain = chainId;
+        const provider = {
+          async request({ method, params }: { method: string; params?: unknown[] }) {
+            if (method === "eth_requestAccounts" || method === "eth_accounts") return [account];
+            if (method === "eth_chainId") return `0x${chain.toString(16)}`;
+            if (method === "wallet_switchEthereumChain") {
+              if (refuseSwitch) throw Object.assign(new Error("User rejected the request"), { code: 4001 });
+              chain = parseInt((params as { chainId: string }[])[0]!.chainId, 16);
+              return null;
+            }
+            if (method === "wallet_addEthereumChain" || method === "wallet_revokePermissions") return null;
+            const res = await fetch(rpcUrl, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params: params ?? [] }),
+            });
+            const body = await res.json();
+            if (body.error) throw Object.assign(new Error(body.error.message), { code: body.error.code, data: body.error.data?.data ?? body.error.data });
+            return body.result;
+          },
+          on() {},
+          removeListener() {},
+        };
+        const icon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxIDEiLz4=";
+        return { info: { uuid, name: walletName, icon, rdns }, provider };
+      };
+      const wallets = [make("0f6e3a1c-2b4d-4e5f-8a9b-1c2d3e4f5a6b", name)];
+      if (impostor) wallets.push(make("1f6e3a1c-2b4d-4e5f-8a9b-1c2d3e4f5a6b", name));
+      const announce = () => wallets.forEach((w) => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze(w) })));
+      window.addEventListener("eip6963:requestProvider", announce);
+    },
+    {
+      rpcUrl: state.rpcUrl,
+      account: opts.account,
+      chainId: opts.chainId ?? 31337,
+      refuseSwitch: opts.refuseSwitch ?? false,
+      name: opts.name ?? "Test Wallet",
+      rdns: opts.rdns ?? "dev.test.wallet",
+      impostor: opts.impostor ?? false,
+    },
+  );
+}
+
+/** A fresh browser context for one signer, with the app open and the wallet connected. */
+export async function signerPage(browser: Browser, index: number, path = "/") {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await injectWallet(page, { account: addressOf(index) });
+  await page.goto(`/#${path}`);
+  await connect(page);
+  return page;
+}
+
+export async function connect(page: Page, rdns = "dev.test.wallet") {
+  await page.getByTestId("connect").click();
+  await page.getByTestId(`wallet-${rdns}`).first().click();
+  await expect(page.getByTestId("wallet-address")).toBeVisible();
+}
+
+export async function fund(address: string, amount = "10") {
+  const tx = await wallet(0).sendTransaction({ to: address, value: parseEther(amount) });
+  await tx.wait();
+}
+
+export async function mintToken(to: string, amount: bigint) {
+  const token = new Contract(state.token, ["function mint(address,uint256)"], wallet(0));
+  await (await token.getFunction("mint")(to, amount)).wait();
+}
+
+export async function increaseTime(seconds: number) {
+  await provider.send("evm_increaseTime", [seconds]);
+  await provider.send("evm_mine", []);
+}
+
+/** Creates a vault through the UI and returns its address. */
+export async function createVaultViaUi(page: Page, signers: number[], threshold: number, name = "E2E vault") {
+  await page.goto("/#/create");
+  await page.getByTestId("vault-name").fill(name);
+  for (let i = 0; i < signers.length; i++) {
+    if (i >= 3) await page.getByTestId("add-signer-row").click();
+    await page.getByTestId(`signer-${i}`).fill(addressOf(signers[i]!));
+  }
+  // Remove unused default rows.
+  const rows = await page.locator(".signer-row").count();
+  for (let i = rows - 1; i >= signers.length; i--) await page.locator(".signer-row").nth(i).getByRole("button", { name: "Remove" }).click();
+  await page.getByTestId("threshold").fill(String(threshold));
+  await page.getByTestId("create-vault").click();
+  await page.waitForURL(/#\/v\/0x[0-9a-fA-F]{40}/, { timeout: 30_000 });
+  const address = page.url().match(/#\/v\/(0x[0-9a-fA-F]{40})/)![1]!;
+  return address;
+}

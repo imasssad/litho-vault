@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ContractTransactionResponse, Signer } from "ethers";
+import {
+  LithoVault,
+  RecoveryGuardClient,
+  SignerType,
+  describeError,
+  reviewDraft,
+  reviewProposal,
+  vaultHistory,
+  type Call,
+  type ProposalDetails,
+  type RecoveryRequest,
+  type TransactionReview,
+  type VaultEvent,
+  type VaultSnapshot,
+} from "@litho-vault/sdk";
+import { useApp } from "./context";
+import { signerFor } from "./session";
+
+export interface AsyncState<T> {
+  data: T | undefined;
+  error: string | null;
+  loading: boolean;
+  reload(): void;
+}
+
+/**
+ * Runs an async loader, re-running when `deps` change, when the app refreshes after a
+ * transaction, and every `pollMs` if given. Stale results from older runs are discarded.
+ */
+export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], pollMs?: number): AsyncState<T> {
+  const { refreshKey } = useApp();
+  const [state, setState] = useState<{ data: T | undefined; error: string | null; loading: boolean }>({ data: undefined, error: null, loading: true });
+  const [tick, setTick] = useState(0);
+  const run = useRef(0);
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+
+  useEffect(() => {
+    const id = ++run.current;
+    setState((s) => ({ ...s, loading: true }));
+    loader().then(
+      (data) => {
+        if (id === run.current) setState({ data, error: null, loading: false });
+      },
+      (error) => {
+        if (id === run.current) setState((s) => ({ data: s.data, error: describeError(error), loading: false }));
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, refreshKey, tick]);
+
+  useEffect(() => {
+    if (!pollMs) return;
+    const timer = setInterval(reload, pollMs);
+    return () => clearInterval(timer);
+  }, [pollMs, reload]);
+
+  return { ...state, reload };
+}
+
+export function useVault(address: string | undefined): LithoVault | null {
+  const { readProvider } = useApp();
+  return useMemo(() => (address ? new LithoVault(address, { provider: readProvider }) : null), [address, readProvider]);
+}
+
+export function useSnapshot(address: string | undefined, pollMs = 15_000) {
+  const vault = useVault(address);
+  return useAsync<VaultSnapshot | null>(async () => (vault ? vault.snapshot() : null), [vault], pollMs);
+}
+
+export type Role = "signer" | "agent" | "guardian" | "watcher";
+
+/** The connected account's role in a vault. */
+export function roleOf(snapshot: VaultSnapshot | null | undefined, account: string | null | undefined): Role {
+  const s = snapshot?.signers.find((x) => x.address.toLowerCase() === account?.toLowerCase());
+  if (!s) return "watcher";
+  if (s.type === SignerType.AGENT) return "agent";
+  if (s.type === SignerType.RECOVERY) return "guardian";
+  return "signer";
+}
+
+export function useProposalList(address: string | undefined, page: number, pageSize = 10) {
+  const vault = useVault(address);
+  return useAsync<ProposalDetails[]>(async () => (vault ? vault.listProposals({ offset: page * pageSize, limit: pageSize }) : []), [vault, page, pageSize], 20_000);
+}
+
+export function useProposalReview(address: string | undefined, id: bigint | undefined) {
+  const vault = useVault(address);
+  const { registry, userAbis, session } = useApp();
+  return useAsync<{ review: TransactionReview; details: ProposalDetails } | null>(
+    async () => (vault && id !== undefined ? reviewProposal(vault, id, { registry, userAbis, from: session?.address ?? undefined }) : null),
+    [vault, id, registry, userAbis, session?.address],
+    15_000,
+  );
+}
+
+/** Review of a draft batch, recomputed when the calls change (debounced). */
+export function useDraftReview(address: string | undefined, calls: Call[] | null) {
+  const vault = useVault(address);
+  const { registry, userAbis, session } = useApp();
+  const key = useMemo(() => JSON.stringify(calls, (_k, v) => (typeof v === "bigint" ? v.toString() : v)), [calls]);
+  const [debounced, setDebounced] = useState(key);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(key), 400);
+    return () => clearTimeout(t);
+  }, [key]);
+  return useAsync<TransactionReview | null>(
+    async () => (vault && calls && calls.length ? reviewDraft(vault, calls, { registry, userAbis, from: session?.address ?? undefined }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [vault, debounced, registry, userAbis, session?.address],
+  );
+}
+
+export function useHistory(address: string | undefined, snapshot: VaultSnapshot | null | undefined) {
+  const { readProvider, config } = useApp();
+  return useAsync<VaultEvent[]>(async () => {
+    if (!address || !snapshot) return [];
+    if (config.indexerUrl) {
+      try {
+        const res = await fetch(`${config.indexerUrl.replace(/\/$/, "")}/v1/vaults/${address}/events?limit=200`);
+        if (res.ok) {
+          const body = (await res.json()) as { events: (Omit<VaultEvent, "proposalId"> & { proposalId: string | null })[] };
+          return body.events.map((e) => ({ ...e, proposalId: e.proposalId === null ? null : BigInt(e.proposalId) }));
+        }
+      } catch {
+        // fall back to the chain
+      }
+    }
+    const latest = await readProvider.getBlockNumber();
+    const from = config.chain.contracts?.deployBlock ?? Math.max(0, latest - 50_000);
+    return vaultHistory(readProvider, address, { aiGuard: snapshot.aiGuard, recoveryGuard: snapshot.recoveryGuard }, { fromBlock: from, toBlock: latest });
+  }, [address, snapshot?.aiGuard, snapshot?.configEpoch, snapshot?.proposalCount, config.indexerUrl]);
+}
+
+export function useRecoveryRequests(snapshot: VaultSnapshot | null | undefined) {
+  const { readProvider } = useApp();
+  return useAsync<RecoveryRequest[]>(async () => {
+    if (!snapshot) return [];
+    return new RecoveryGuardClient(snapshot.recoveryGuard, readProvider).requests(snapshot.address, 20);
+  }, [snapshot?.address, snapshot?.recoveryGuard, snapshot?.configEpoch], 20_000);
+}
+
+export interface TxState {
+  pending: string | null;
+  error: string | null;
+  lastHash: string | null;
+}
+
+/**
+ * Sends a transaction from the connected wallet: re-checks the chain, sends, waits for the
+ * receipt, reports the result and refreshes every view.
+ */
+export function useTransaction() {
+  const { session, config, notify, refresh } = useApp();
+  const [state, setState] = useState<TxState>({ pending: null, error: null, lastHash: null });
+
+  const run = useCallback(
+    async <T = void>(label: string, send: (signer: Signer) => Promise<ContractTransactionResponse>, after?: (receipt: Awaited<ReturnType<ContractTransactionResponse["wait"]>>) => T) => {
+      if (!session?.address) {
+        const error = "Connect a wallet to do this";
+        setState({ pending: null, error, lastHash: null });
+        notify({ level: "error", message: error });
+        return undefined;
+      }
+      setState({ pending: label, error: null, lastHash: null });
+      try {
+        const signer = await signerFor(session, config.chain);
+        const tx = await send(signer);
+        setState({ pending: `${label} — waiting for confirmation`, error: null, lastHash: tx.hash });
+        const receipt = await tx.wait();
+        if (!receipt || receipt.status !== 1) throw new Error("The transaction failed on-chain");
+        setState({ pending: null, error: null, lastHash: tx.hash });
+        notify({ level: "success", message: `${label}: confirmed`, txHash: tx.hash });
+        refresh();
+        return after ? after(receipt) : undefined;
+      } catch (error) {
+        const message = describeError(error);
+        setState({ pending: null, error: message, lastHash: null });
+        notify({ level: "error", message: `${label}: ${message}` });
+        return undefined;
+      }
+    },
+    [session, config.chain, notify, refresh],
+  );
+
+  return { ...state, run };
+}
+
+/** Runs a signing action (no transaction), e.g. an off-chain approval. */
+export function useSigner() {
+  const { session, config } = useApp();
+  return useCallback(async () => {
+    if (!session) throw new Error("Connect a wallet to do this");
+    return signerFor(session, config.chain);
+  }, [session, config.chain]);
+}

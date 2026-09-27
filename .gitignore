@@ -24,3 +24,5 @@ test-results/
 apps/mobile/android/
 apps/mobile/ios/
 services/*/data/
+apps/web/dist-e2e/
+apps/web/e2e/.state.json

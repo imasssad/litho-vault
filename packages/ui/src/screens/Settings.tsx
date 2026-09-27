@@ -1,0 +1,168 @@
+import { Interface, isAddress } from "ethers";
+import { useState } from "react";
+import { sanitizeUserData, useApp } from "@litho-vault/app-core";
+import { AddressInput, AddressText, Button, Card, ErrorText, Field, TextInput } from "../components/common";
+
+export function Settings() {
+  const { config, userData, updateUserData, session } = useApp();
+  const [contactAddress, setContactAddress] = useState("");
+  const [contactLabel, setContactLabel] = useState("");
+  const [abiAddress, setAbiAddress] = useState("");
+  const [abiText, setAbiText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [importText, setImportText] = useState("");
+  const c = config.chain.contracts ?? {};
+
+  return (
+    <div className="stack">
+      <Card title="Network">
+        <dl className="kv">
+          <dt>Network</dt>
+          <dd data-testid="network-name">
+            {config.chain.name} (chain {config.chain.id})
+          </dd>
+          <dt>RPC endpoint</dt>
+          <dd className="mono">{config.chain.rpcUrl}</dd>
+          {c.factory && (
+            <>
+              <dt>Vault factory</dt>
+              <dd>
+                <AddressText address={c.factory} full />
+              </dd>
+            </>
+          )}
+          {c.aiGuard && (
+            <>
+              <dt>AI Transaction Guard</dt>
+              <dd>
+                <AddressText address={c.aiGuard} full />
+              </dd>
+            </>
+          )}
+          {c.recoveryGuard && (
+            <>
+              <dt>Recovery Guard</dt>
+              <dd>
+                <AddressText address={c.recoveryGuard} full />
+              </dd>
+            </>
+          )}
+          <dt>Indexer</dt>
+          <dd>{config.indexerUrl ?? "Not configured (history is read from the chain)"}</dd>
+          <dt>Wallet</dt>
+          <dd>{session ? `${session.name}${session.address ? ` · ${session.address}` : ""}` : "Not connected"}</dd>
+        </dl>
+      </Card>
+
+      <Card title="Address book">
+        <p className="field-hint">Contracts and people you trust. Calls to contracts in your address book are not flagged as unknown.</p>
+        <ul className="plain">
+          {userData.contacts.map((ct) => (
+            <li key={ct.address}>
+              <strong>{ct.label}</strong> <AddressText address={ct.address} />{" "}
+              <Button kind="ghost" onClick={() => void updateUserData((d) => ({ ...d, contacts: d.contacts.filter((x) => x.address !== ct.address) }))}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <div className="grid-2">
+          <Field label="Address">
+            <AddressInput value={contactAddress} onChange={setContactAddress} testId="contact-address" />
+          </Field>
+          <Field label="Label">
+            <TextInput value={contactLabel} onChange={setContactLabel} testId="contact-label" />
+          </Field>
+        </div>
+        <Button
+          disabled={!isAddress(contactAddress.trim()) || !contactLabel.trim()}
+          onClick={() => {
+            void updateUserData((d) => ({ ...d, contacts: [...d.contacts.filter((x) => x.address.toLowerCase() !== contactAddress.trim().toLowerCase()), { address: contactAddress.trim(), label: contactLabel.trim() }] }));
+            setContactAddress("");
+            setContactLabel("");
+          }}
+          testId="add-contact"
+        >
+          Add
+        </Button>
+      </Card>
+
+      <Card title="Contract ABIs">
+        <p className="field-hint">Save a contract's ABI to decode its calls in reviews and to build calls to it.</p>
+        <ul className="plain">
+          {userData.abis.map((a) => (
+            <li key={a.address}>
+              <AddressText address={a.address} /> <span className="muted">{new Interface(a.abi).fragments.length} entries</span>{" "}
+              <Button kind="ghost" onClick={() => void updateUserData((d) => ({ ...d, abis: d.abis.filter((x) => x.address !== a.address) }))}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <Field label="Contract">
+          <AddressInput value={abiAddress} onChange={setAbiAddress} />
+        </Field>
+        <Field label="ABI (JSON)">
+          <TextInput value={abiText} onChange={setAbiText} multiline mono />
+        </Field>
+        <Button
+          disabled={!isAddress(abiAddress.trim()) || !abiText.trim()}
+          onClick={() => {
+            setError(null);
+            try {
+              const iface = new Interface(abiText);
+              void updateUserData((d) => ({ ...d, abis: [...d.abis.filter((x) => x.address.toLowerCase() !== abiAddress.trim().toLowerCase()), { address: abiAddress.trim(), abi: iface.formatJson() }] }));
+              setAbiAddress("");
+              setAbiText("");
+            } catch {
+              setError("That is not a valid ABI");
+            }
+          }}
+        >
+          Save ABI
+        </Button>
+        <ErrorText error={error} />
+      </Card>
+
+      <Card title="Backup">
+        <p className="field-hint">Your vault list, address book and ABIs are stored only on this device. Export them to move to another device.</p>
+        <div className="actions">
+          <Button
+            onClick={() => {
+              const url = URL.createObjectURL(new Blob([JSON.stringify(userData, null, 2)], { type: "application/json" }));
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "thanos-multisig-backup.json";
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}
+          >
+            Export
+          </Button>
+        </div>
+        <Field label="Import (paste an export)">
+          <TextInput value={importText} onChange={setImportText} multiline mono />
+        </Field>
+        <Button
+          disabled={!importText.trim()}
+          onClick={() => {
+            setError(null);
+            try {
+              const incoming = sanitizeUserData(JSON.parse(importText));
+              void updateUserData((d) => ({
+                vaults: [...d.vaults, ...incoming.vaults],
+                contacts: [...d.contacts, ...incoming.contacts],
+                abis: [...d.abis, ...incoming.abis],
+              }));
+              setImportText("");
+            } catch {
+              setError("Not a valid export");
+            }
+          }}
+        >
+          Import
+        </Button>
+      </Card>
+    </div>
+  );
+}

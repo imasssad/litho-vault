@@ -1,0 +1,109 @@
+import { Interface, isAddress, getAddress, type ParamType } from "ethers";
+import { callBuilders, parseAmount, type Call, type Registry } from "@litho-vault/sdk";
+
+export type DraftCall =
+  | { id: string; kind: "native"; to: string; amount: string }
+  | { id: string; kind: "token"; token: string; to: string; amount: string }
+  | { id: string; kind: "nft"; nft: string; to: string; tokenId: string }
+  | { id: string; kind: "multi"; token: string; to: string; tokenId: string; amount: string }
+  | { id: string; kind: "contract"; target: string; abi: string; fn: string; args: string[]; value: string }
+  | { id: string; kind: "raw"; target: string; data: string; value: string }
+  | { id: string; kind: "prebuilt"; call: Call; summary: string };
+
+let counter = 0;
+export function draftId(): string {
+  counter += 1;
+  return `d${Date.now().toString(36)}${counter}`;
+}
+
+function address(value: string, label: string): string {
+  const v = value.trim();
+  if (!isAddress(v)) throw new Error(`${label}: enter a valid 0x address`);
+  return getAddress(v);
+}
+
+function integer(value: string, label: string): bigint {
+  const v = value.trim();
+  if (!/^\d+$/.test(v)) throw new Error(`${label}: enter a whole number`);
+  return BigInt(v);
+}
+
+/** Parses a text argument for one ABI parameter. Arrays and tuples are entered as JSON. */
+export function parseArg(param: ParamType, text: string): unknown {
+  const v = text.trim();
+  const label = param.name || param.type;
+  if (param.baseType === "array" || param.baseType === "tuple") {
+    try {
+      return JSON.parse(v);
+    } catch {
+      throw new Error(`${label}: enter a JSON ${param.baseType === "array" ? "array" : "array of fields"}`);
+    }
+  }
+  if (param.type === "address") return address(v, label);
+  if (param.type === "bool") {
+    if (v !== "true" && v !== "false") throw new Error(`${label}: enter true or false`);
+    return v === "true";
+  }
+  if (param.type.startsWith("uint")) return integer(v, label);
+  if (param.type.startsWith("int")) {
+    if (!/^-?\d+$/.test(v)) throw new Error(`${label}: enter a whole number`);
+    return BigInt(v);
+  }
+  if (param.type.startsWith("bytes")) {
+    if (!/^0x([0-9a-fA-F]{2})*$/.test(v)) throw new Error(`${label}: enter 0x-prefixed hex`);
+    return v;
+  }
+  return v;
+}
+
+/** Turns a draft into a Call, reading token decimals from the chain where needed. */
+export async function buildCall(draft: DraftCall, ctx: { vault: string; registry: Registry }): Promise<Call> {
+  switch (draft.kind) {
+    case "native":
+      return callBuilders.native(address(draft.to, "Recipient"), parseAmount(draft.amount, 18));
+    case "token": {
+      const token = address(draft.token, "Token");
+      const info = await ctx.registry.tokenInfo(token);
+      if (!info || info.kind !== "erc20") throw new Error("Token: this address is not an LEP100/ERC-20 token");
+      return callBuilders.tokenTransfer(token, address(draft.to, "Recipient"), parseAmount(draft.amount, info.decimals));
+    }
+    case "nft":
+      return callBuilders.nftTransfer(address(draft.nft, "NFT contract"), ctx.vault, address(draft.to, "Recipient"), integer(draft.tokenId, "Token ID"));
+    case "multi":
+      return callBuilders.multiTokenTransfer(
+        address(draft.token, "Token contract"),
+        ctx.vault,
+        address(draft.to, "Recipient"),
+        integer(draft.tokenId, "Token ID"),
+        integer(draft.amount, "Amount"),
+      );
+    case "contract": {
+      let iface: Interface;
+      try {
+        iface = new Interface(draft.abi);
+      } catch {
+        throw new Error("ABI: paste a valid JSON ABI or human-readable function signatures");
+      }
+      const fn = iface.getFunction(draft.fn);
+      if (!fn) throw new Error("Function: choose a function from the ABI");
+      const args = fn.inputs.map((input, i) => parseArg(input, draft.args[i] ?? ""));
+      return callBuilders.contractCall(address(draft.target, "Contract"), iface, fn.format(), args, draft.value.trim() ? parseAmount(draft.value, 18) : 0n);
+    }
+    case "raw":
+      return callBuilders.raw(address(draft.target, "Target"), draft.data.trim() || "0x", draft.value.trim() ? parseAmount(draft.value, 18) : 0n);
+    case "prebuilt":
+      return draft.call;
+  }
+}
+
+export async function buildCalls(drafts: readonly DraftCall[], ctx: { vault: string; registry: Registry }): Promise<Call[]> {
+  const calls: Call[] = [];
+  for (let i = 0; i < drafts.length; i++) {
+    try {
+      calls.push(await buildCall(drafts[i]!, ctx));
+    } catch (error) {
+      throw new Error(`Call #${i + 1}: ${(error as Error).message}`);
+    }
+  }
+  return calls;
+}

@@ -1,0 +1,275 @@
+import { getAddress, isAddress } from "ethers";
+import { useState, type ReactNode } from "react";
+import { useApp } from "@litho-vault/app-core";
+import {
+  PROPOSAL_STATE_LABEL,
+  ProposalState,
+  SIGNER_TYPE_LABEL,
+  explorerAddressUrl,
+  explorerTxUrl,
+  formatAmount,
+  shortAddress,
+  type SignerType,
+  type Warning,
+} from "@litho-vault/sdk";
+
+export function Card({ title, actions, children, id }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; id?: string }) {
+  return (
+    <section className="card" id={id}>
+      {(title || actions) && (
+        <header className="card-header">
+          {title && <h2>{title}</h2>}
+          {actions && <div className="card-actions">{actions}</div>}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Button({
+  children,
+  onClick,
+  kind = "secondary",
+  disabled,
+  type = "button",
+  testId,
+  title,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  kind?: "primary" | "secondary" | "danger" | "ghost";
+  disabled?: boolean;
+  type?: "button" | "submit";
+  testId?: string;
+  title?: string;
+}) {
+  return (
+    <button type={type} className={`btn btn-${kind}`} onClick={onClick} disabled={disabled} data-testid={testId} title={title}>
+      {children}
+    </button>
+  );
+}
+
+export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && !error && <span className="field-hint">{hint}</span>}
+      {error && <span className="field-error">{error}</span>}
+    </label>
+  );
+}
+
+export function TextInput(props: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  testId?: string;
+  mono?: boolean;
+  multiline?: boolean;
+  disabled?: boolean;
+}) {
+  const common = {
+    value: props.value,
+    placeholder: props.placeholder,
+    "data-testid": props.testId,
+    className: props.mono ? "input mono" : "input",
+    disabled: props.disabled,
+    spellCheck: false,
+    autoComplete: "off",
+  };
+  return props.multiline ? (
+    <textarea {...common} rows={4} onChange={(e) => props.onChange(e.target.value)} />
+  ) : (
+    <input {...common} onChange={(e) => props.onChange(e.target.value)} />
+  );
+}
+
+/** Address input that shows the checksum form and the address-book label as you type. */
+export function AddressInput({ value, onChange, placeholder = "0x…", testId }: { value: string; onChange: (v: string) => void; placeholder?: string; testId?: string }) {
+  const { registry } = useApp();
+  const v = value.trim();
+  const valid = isAddress(v);
+  const label = valid ? registry.lookup(v)?.label : null;
+  return (
+    <div className="address-input">
+      <TextInput value={value} onChange={onChange} placeholder={placeholder} testId={testId} mono />
+      {v && !valid && <span className="field-error">Not a valid address</span>}
+      {valid && <span className="field-hint mono">{getAddress(v)}{label ? ` · ${label}` : ""}</span>}
+    </div>
+  );
+}
+
+export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="btn btn-ghost btn-small"
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1200);
+        });
+      }}
+    >
+      {copied ? "Copied" : label}
+    </button>
+  );
+}
+
+/** An address with its trusted label (if any), the full checksummed value on hover, and copy. */
+export function AddressText({ address, full }: { address: string; full?: boolean }) {
+  const { registry, config } = useApp();
+  if (!isAddress(address)) return <span className="mono">{address}</span>;
+  const a = getAddress(address);
+  const label = registry.lookup(a)?.label;
+  const url = explorerAddressUrl(config.chain, a);
+  return (
+    <span className="address" title={a}>
+      {label && <span className="address-label">{label}</span>}
+      <span className="mono">{full ? a : shortAddress(a, 6)}</span>
+      <CopyButton text={a} label="⧉" />
+      {url && (
+        <a className="explorer-link" href={url} target="_blank" rel="noreferrer noopener">
+          ↗
+        </a>
+      )}
+    </span>
+  );
+}
+
+export function TxLink({ hash }: { hash: string }) {
+  const { config } = useApp();
+  const url = explorerTxUrl(config.chain, hash);
+  return url ? (
+    <a className="mono" href={url} target="_blank" rel="noreferrer noopener">
+      {hash.slice(0, 10)}…
+    </a>
+  ) : (
+    <span className="mono" title={hash}>
+      {hash.slice(0, 10)}…
+    </span>
+  );
+}
+
+export function Amount({ value, decimals = 18, symbol = "LITHO" }: { value: bigint; decimals?: number; symbol?: string }) {
+  return (
+    <span className="amount">
+      {formatAmount(value, decimals)} {symbol}
+    </span>
+  );
+}
+
+const STATE_CLASS: Record<ProposalState, string> = {
+  0: "muted",
+  1: "warning",
+  2: "info",
+  3: "success",
+  4: "muted",
+  5: "muted",
+  6: "danger",
+  7: "danger",
+};
+
+export function StateBadge({ state }: { state: ProposalState }) {
+  return (
+    <span className={`badge badge-${STATE_CLASS[state]}`} data-testid="state-badge">
+      {PROPOSAL_STATE_LABEL[state]}
+    </span>
+  );
+}
+
+export function SignerTypeBadge({ type }: { type: SignerType }) {
+  return <span className={`badge badge-type-${type}`}>{SIGNER_TYPE_LABEL[type]}</span>;
+}
+
+export function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "info" | "success" | "warning" | "danger" }) {
+  return <span className={`badge badge-${tone}`}>{children}</span>;
+}
+
+export function Warnings({ warnings }: { warnings: Warning[] }) {
+  if (!warnings.length) return null;
+  return (
+    <ul className="warnings" data-testid="warnings">
+      {warnings.map((w, i) => (
+        <li key={`${w.code}-${i}`} className={`warning warning-${w.level}`} data-code={w.code}>
+          <strong>{w.level === "danger" ? "Danger" : w.level === "warning" ? "Warning" : "Note"}:</strong> {w.message}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ErrorText({ error }: { error: string | null | undefined }) {
+  return error ? (
+    <p className="error-text" role="alert">
+      {error}
+    </p>
+  ) : null;
+}
+
+export function Loading({ what = "Loading" }: { what?: string }) {
+  return <p className="muted">{what}…</p>;
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="empty muted">{children}</p>;
+}
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <header className="modal-header">
+          <h2>{title}</h2>
+          <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Select<T extends string | number>({
+  value,
+  options,
+  onChange,
+  testId,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  testId?: string;
+}) {
+  return (
+    <select
+      className="input"
+      value={String(value)}
+      data-testid={testId}
+      onChange={(e) => {
+        const found = options.find((o) => String(o.value) === e.target.value);
+        if (found) onChange(found.value);
+      }}
+    >
+      {options.map((o) => (
+        <option key={String(o.value)} value={String(o.value)}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function Checkbox({ checked, onChange, children, testId }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; testId?: string }) {
+  return (
+    <label className="checkbox">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid={testId} />
+      <span>{children}</span>
+    </label>
+  );
+}

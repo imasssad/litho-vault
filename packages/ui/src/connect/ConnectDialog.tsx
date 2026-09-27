@@ -1,0 +1,206 @@
+import { QRCodeSVG } from "qrcode.react";
+import { useEffect, useRef, useState } from "react";
+import { connectInjected, reconnectInjected, loadLastWallet, saveLastWallet, useApp, watchOnlySession, type WalletSession } from "@litho-vault/app-core";
+import { describeError } from "@litho-vault/sdk";
+import { discoverWallets, type DiscoveredWallet } from "@litho-vault/sdk/browser";
+import { createSignClient, restoreSession, startPairing, type SignClientLike, type WalletConnectProvider } from "@litho-vault/walletconnect";
+import { Button, CopyButton, ErrorText, Modal } from "../components/common";
+import type { PlatformOptions } from "../platform";
+
+let signClient: Promise<SignClientLike> | null = null;
+
+function wcSession(provider: WalletConnectProvider): WalletSession {
+  return {
+    kind: "walletconnect",
+    name: `${provider.wallet.name} (WalletConnect)`,
+    icon: null,
+    address: provider.account,
+    provider,
+    flags: [],
+    disconnect: () => provider.disconnect(),
+  };
+}
+
+export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions; onClose: () => void }) {
+  const { config, setSession, notify, store } = useApp();
+  const [wallets, setWallets] = useState<DiscoveredWallet[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [wcUri, setWcUri] = useState<string | null>(null);
+  const cancelled = useRef(false);
+
+  useEffect(() => {
+    cancelled.current = false;
+    if (platform.injected) void discoverWallets().then((w) => !cancelled.current && setWallets(w));
+    return () => {
+      cancelled.current = true;
+    };
+  }, [platform.injected]);
+
+  const finish = (session: WalletSession, rdns?: string) => {
+    setSession(session);
+    void saveLastWallet(store, session.kind === "walletconnect" ? { kind: "walletconnect" } : rdns ? { kind: "injected", rdns } : null);
+    notify({ level: "success", message: `Connected ${session.name}` });
+    onClose();
+  };
+
+  const connectDiscovered = async (w: DiscoveredWallet) => {
+    setBusy(w.info.name);
+    setError(null);
+    try {
+      finish(await connectInjected(w.provider, { name: w.info.name, icon: w.info.icon, flags: w.flags }, config.chain), w.info.rdns);
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const connectWalletConnect = async () => {
+    setBusy("WalletConnect");
+    setError(null);
+    try {
+      signClient ??= createSignClient({
+        projectId: config.walletConnectProjectId ?? "",
+        metadata: { name: config.appName, description: "Multi-signature vaults on Lithosphere", url: window.location.origin.startsWith("http") ? window.location.origin : "https://thanos.fi", icons: [] },
+      });
+      const client = await signClient;
+      const restored = restoreSession(client, config.chain);
+      if (restored) return finish(wcSession(restored));
+      const pairing = await startPairing(client, config.chain);
+      setWcUri(pairing.uri);
+      const provider = await pairing.approved();
+      if (!cancelled.current) finish(wcSession(provider));
+    } catch (e) {
+      signClient = null;
+      setError(describeError(e));
+    } finally {
+      setBusy(null);
+      setWcUri(null);
+    }
+  };
+
+  const connectPlatform = async (id: string) => {
+    const connector = platform.connectors?.find((c) => c.id === id);
+    if (!connector) return;
+    setBusy(connector.name);
+    setError(null);
+    try {
+      finish(await connector.connect(config.chain));
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Modal title="Connect a wallet" onClose={onClose}>
+      {wcUri ? (
+        <div className="wc-pairing" data-testid="wc-pairing">
+          <p>Scan with your wallet (Thanos Wallet or any WalletConnect wallet), then approve {config.chain.name}.</p>
+          <div className="qr">
+            <QRCodeSVG value={wcUri} size={220} includeMargin />
+          </div>
+          <CopyButton text={wcUri} label="Copy pairing link" />
+        </div>
+      ) : (
+        <div className="connect-options">
+          {platform.injected && (
+            <>
+              <h3>Browser wallets</h3>
+              {wallets === null && <p className="muted">Looking for wallets…</p>}
+              {wallets?.length === 0 && <p className="muted">No browser wallet found. Install Thanos Wallet or use WalletConnect.</p>}
+              <p className="field-hint">
+                Pick your wallet yourself. Any extension can claim any name, so check the warnings below before connecting.
+              </p>
+              <ul className="wallet-list">
+                {wallets?.map((w) => (
+                  <li key={w.info.uuid}>
+                    <button type="button" className="wallet-option" onClick={() => void connectDiscovered(w)} disabled={busy !== null} data-testid={`wallet-${w.info.rdns}`}>
+                      {/^data:image\//.test(w.info.icon) && <img src={w.info.icon} alt="" width={28} height={28} />}
+                      <span>
+                        <strong>{w.info.name}</strong>
+                        <span className="muted mono"> {w.info.rdns}</span>
+                      </span>
+                    </button>
+                    {w.flags.length > 0 && (
+                      <ul className="warnings">
+                        {w.flags.map((f) => (
+                          <li key={f} className="warning warning-danger">
+                            {f}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {platform.connectors?.map((c) => (
+            <div key={c.id} className="connect-option">
+              <Button onClick={() => void connectPlatform(c.id)} disabled={busy !== null}>
+                {c.name}
+              </Button>
+              <span className="field-hint">{c.description}</span>
+            </div>
+          ))}
+          {platform.walletConnect && (
+            <div className="connect-option">
+              <Button onClick={() => void connectWalletConnect()} disabled={busy !== null || !config.walletConnectProjectId} testId="connect-walletconnect">
+                WalletConnect
+              </Button>
+              <span className="field-hint">
+                {config.walletConnectProjectId ? "Phone wallets, and hardware wallets through wallets that support them." : "Not configured for this deployment."}
+              </span>
+            </div>
+          )}
+          <div className="connect-option">
+            <Button
+              kind="ghost"
+              onClick={() => {
+                setSession(watchOnlySession());
+                onClose();
+              }}
+            >
+              Continue watch-only
+            </Button>
+            <span className="field-hint">View vaults without a wallet. Nothing can be signed.</span>
+          </div>
+          <p className="field-hint">
+            Hardware wallets (Ledger, Trezor) work through Thanos Wallet or any connected wallet that supports them; confirm the typed data on the device.
+          </p>
+        </div>
+      )}
+      {busy && <p className="muted">Waiting for {busy}…</p>}
+      <ErrorText error={error} />
+    </Modal>
+  );
+}
+
+/** Reconnects silently to the wallet used last time (after a reload), without any prompt. */
+export function useAutoReconnect(platform: PlatformOptions) {
+  const { config, setSession, store, session } = useApp();
+  const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current || session) return;
+    tried.current = true;
+    void (async () => {
+      const last = await loadLastWallet(store);
+      if (!last) return;
+      if (last.kind === "injected" && platform.injected) {
+        const restored = await reconnectInjected(await discoverWallets(), last.rdns, config.chain);
+        if (restored) setSession(restored);
+      } else if (last.kind === "walletconnect" && platform.walletConnect && config.walletConnectProjectId) {
+        try {
+          signClient ??= createSignClient({ projectId: config.walletConnectProjectId, metadata: { name: config.appName, description: "Multi-signature vaults on Lithosphere", url: "https://thanos.fi", icons: [] } });
+          const restored = restoreSession(await signClient, config.chain);
+          if (restored) setSession(wcSession(restored));
+        } catch {
+          signClient = null;
+        }
+      }
+    })();
+  }, [config, platform, session, setSession, store]);
+}

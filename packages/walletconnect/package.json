@@ -1,0 +1,24 @@
+{
+  "name": "@litho-vault/walletconnect",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "WalletConnect v2 session wrapped as a chain-checked EIP-1193 provider",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@litho-vault/sdk": "1.0.0",
+    "@walletconnect/sign-client": "2.25.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "5.0.2"
+  }
+}

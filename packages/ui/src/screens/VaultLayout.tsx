@@ -1,0 +1,66 @@
+import type { ReactNode } from "react";
+import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
+import type { VaultSnapshot } from "@litho-vault/sdk";
+import { AddressText, Badge, ErrorText, Loading } from "../components/common";
+import { Link } from "../router";
+
+const TABS = [
+  ["", "Overview"],
+  ["/proposals", "Proposals"],
+  ["/new", "New transaction"],
+  ["/signers", "Signers"],
+  ["/policies", "Policies"],
+  ["/recovery", "Recovery"],
+  ["/agents", "Agents & AI"],
+  ["/history", "History"],
+] as const;
+
+export function VaultLayout({
+  address,
+  path,
+  children,
+}: {
+  address: string;
+  path: string;
+  children: (snapshot: VaultSnapshot) => ReactNode;
+}) {
+  const { userData, session } = useApp();
+  const snapshot = useSnapshot(address);
+  const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
+  const role = roleOf(snapshot.data, session?.address);
+  const base = `/v/${address}`;
+  return (
+    <div className="vault-layout">
+      <header className="vault-header">
+        <div>
+          <h1>{saved?.name ?? "Vault"}</h1>
+          <AddressText address={address} full />
+        </div>
+        <div className="vault-header-badges">
+          {snapshot.data && (
+            <>
+              <Badge tone="info">
+                {snapshot.data.threshold.toString()} of {snapshot.data.counts.humans.toString()} humans
+              </Badge>
+              <Badge tone={role === "watcher" ? "muted" : "success"}>{role === "watcher" ? "Watch only" : `You: ${role}`}</Badge>
+            </>
+          )}
+        </div>
+      </header>
+      <nav className="tabs" aria-label="Vault sections">
+        {TABS.map(([suffix, label]) => {
+          const to = `${base}${suffix}`;
+          const active = suffix === "" ? path === base : path.startsWith(to);
+          return (
+            <Link key={suffix} to={to} className={active ? "tab active" : "tab"}>
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+      {snapshot.error && !snapshot.data && <ErrorText error={snapshot.error} />}
+      {!snapshot.data && snapshot.loading && <Loading what="Reading the vault" />}
+      {snapshot.data && children(snapshot.data)}
+    </div>
+  );
+}
