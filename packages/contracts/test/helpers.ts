@@ -1,9 +1,10 @@
-import { ethers } from "hardhat";
+import { artifacts, ethers } from "hardhat";
 import type { Signer, TypedDataDomain } from "ethers";
 import type {
   AITransactionGuard,
   LithoVaultAccount,
   LithoVaultFactory,
+  LithoVaultLens,
   RecoveryGuard,
 } from "../typechain-types";
 
@@ -250,4 +251,27 @@ export async function increaseTime(seconds: number | bigint) {
 /** Decode a custom error name from raw revert data captured by a probe contract. */
 export function errorName(iface: { parseError(data: string): { name: string } | null }, data: string): string {
   return iface.parseError(data)?.name ?? "unknown";
+}
+
+/** The stateless lens lives at a fixed test address (installed on demand, survives snapshots). */
+const LENS_ADDRESS = "0x00000000000000000000000000000000004c656e";
+
+export async function lens(): Promise<LithoVaultLens> {
+  if ((await ethers.provider.getCode(LENS_ADDRESS)) === "0x") {
+    const { deployedBytecode } = await artifacts.readArtifact("LithoVaultLens");
+    await ethers.provider.send("hardhat_setCode", [LENS_ADDRESS, deployedBytecode]);
+  }
+  return (await ethers.getContractAt("LithoVaultLens", LENS_ADDRESS)) as unknown as LithoVaultLens;
+}
+
+export async function approvalStatus(account: LithoVaultAccount, id: bigint | number) {
+  return (await lens()).approvalStatus(await account.getAddress(), id);
+}
+
+export async function proposalState(account: LithoVaultAccount, id: bigint | number) {
+  return (await lens()).proposalState(await account.getAddress(), id);
+}
+
+export async function isSigner(account: LithoVaultAccount, who: string) {
+  return (await account.signerType(who)) !== 0n;
 }

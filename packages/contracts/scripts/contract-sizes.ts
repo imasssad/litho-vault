@@ -2,7 +2,7 @@ import { artifacts } from "hardhat";
 
 // Fails when a deployable contract exceeds the EIP-170 runtime size limit (24,576 bytes).
 const LIMIT = 24_576;
-const CONTRACTS = ["LithoVaultAccount", "LithoVaultFactory", "AITransactionGuard", "RecoveryGuard"];
+const CONTRACTS = ["LithoVaultAccount", "LithoVaultFactory", "AITransactionGuard", "RecoveryGuard", "LithoVaultLens"];
 
 async function main() {
   let failed = false;

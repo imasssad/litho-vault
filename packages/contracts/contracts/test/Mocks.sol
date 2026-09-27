@@ -128,3 +128,29 @@ contract MaliciousTarget {
         }
     }
 }
+
+/// @dev LEP100 token with an ERC-1363 style `transferAndCall` that calldata decoding does not
+/// recognise, used to prove measured-outflow enforcement.
+contract MockToken1363 is ERC20 {
+    constructor() ERC20("Mock 1363", "M1363") {}
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
+
+    function transferAndCall(address to, uint256 amount, bytes calldata) external returns (bool) {
+        _transfer(msg.sender, to, amount);
+        return true;
+    }
+}
+
+/// @dev Token whose balanceOf always reverts.
+contract BrokenBalanceToken {
+    function balanceOf(address) external pure returns (uint256) {
+        revert("broken");
+    }
+
+    function ping() external pure returns (bool) {
+        return true;
+    }
+}

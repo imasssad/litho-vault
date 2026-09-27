@@ -2,7 +2,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ethers, network } from "hardhat";
 
-// Deploys the shared guards, the account implementation and the factory, then writes a record.
+// Deploys the shared guards, the account implementation, the factory and the read-only lens, then
+// writes a deployment record.
 // Mainnet (chain 9005) additionally requires CONFIRM_MAINNET=YES so it cannot happen by accident.
 async function main() {
   const { chainId } = await ethers.provider.getNetwork();
@@ -24,13 +25,14 @@ async function main() {
   const recoveryGuard = await deploy("RecoveryGuard");
   const implementation = await deploy("LithoVaultAccount", [aiGuard.address, recoveryGuard.address]);
   const factory = await deploy("LithoVaultFactory", [implementation.address]);
+  const lens = await deploy("LithoVaultLens");
 
   const record = {
     network: network.name,
     chainId: Number(chainId),
     deployer: deployer.address,
     deployedAt: new Date().toISOString(),
-    contracts: { aiGuard, recoveryGuard, implementation, factory },
+    contracts: { aiGuard, recoveryGuard, implementation, factory, lens },
   };
   const dir = path.join(__dirname, "..", "deployments");
   await mkdir(dir, { recursive: true });

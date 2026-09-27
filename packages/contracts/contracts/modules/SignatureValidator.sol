@@ -62,10 +62,6 @@ abstract contract SignatureValidator is LithoVaultBase, EIP712, IERC1271 {
         );
     }
 
-    function domainSeparator() external view returns (bytes32) {
-        return _domainSeparatorV4();
-    }
-
     /// @dev EOA signatures go through OpenZeppelin ECDSA (rejects malleable s and invalid v);
     /// contract signers are checked with EIP-1271 `isValidSignature`.
     function _isValidSignatureOf(address signer, bytes32 digest, bytes calldata signature) internal view returns (bool) {

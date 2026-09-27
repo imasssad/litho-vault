@@ -15,6 +15,7 @@ import {
   proposeAndApprove,
   selfCall,
   signatureBundle,
+  proposalState,
 } from "./helpers";
 
 describe("05 · Timelock guard", function () {
@@ -23,10 +24,10 @@ describe("05 · Timelock guard", function () {
     await govern(account, [alice, bob], "setDefaultDelay", [3600]);
     expect(await account.defaultDelay()).to.equal(3600n);
     const id = await proposeAndApprove(account, alice, [call(frank.address, "0x", 1n)], [bob]);
-    expect(await account.proposalState(id)).to.equal(ProposalState.QUEUED);
+    expect(await proposalState(account, id)).to.equal(ProposalState.QUEUED);
     await expect(account.connect(bob).execute(id)).to.be.revertedWithCustomError(account, "TimelockActive");
     await increaseTime(3600);
-    expect(await account.proposalState(id)).to.equal(ProposalState.READY);
+    expect(await proposalState(account, id)).to.equal(ProposalState.READY);
     await account.connect(bob).execute(id);
   });
 
@@ -83,5 +84,29 @@ describe("05 · Timelock guard", function () {
       const bad = await proposeAndApprove(account, alice, [await selfCall(account, fn, args)], [bob]);
       await expect(account.connect(alice).execute(bad)).to.be.revertedWithCustomError(account, "CallFailed");
     }
+  });
+
+  it("emergency actions (cancel, cancelRecovery, revokeAgent) skip the timelock; anything else in the batch does not", async function () {
+    const { account, alice, bob, carol, frank } = await loadFixture(baseFixture);
+    await govern(account, [alice, bob], "setDefaultDelay", [DAY]);
+    const target = await proposeAndApprove(account, carol, [call(frank.address, "0x", 1n)]);
+    const t0 = await now();
+    // Cancelling runs immediately despite the one-day default delay.
+    const fast = await proposeAndApprove(account, alice, [await selfCall(account, "cancel", [target])], [bob]);
+    expect((await account.proposal(fast)).executableAt).to.be.lessThanOrEqual(t0 + 5n);
+    await account.connect(alice).execute(fast);
+    expect(await proposalState(account, target)).to.equal(ProposalState.CANCELLED);
+    // cancelRecovery and revokeAgent are protective too (they may still fail for other reasons).
+    for (const c of [await selfCall(account, "cancelRecovery", [1]), await selfCall(account, "revokeAgent", [frank.address])]) {
+      const id = await proposeAndApprove(account, alice, [c]);
+      expect((await account.proposal(id)).executableAt - (await account.proposal(id)).createdAt).to.equal(0n);
+    }
+    // Mixing in any other call brings the delay back.
+    const mixed = await proposeAndApprove(account, alice, [await selfCall(account, "cancel", [target]), call(frank.address)]);
+    const pm = await account.proposal(mixed);
+    expect(pm.executableAt - pm.createdAt).to.equal(BigInt(DAY));
+    const mixedAdmin = await proposeAndApprove(account, alice, [await selfCall(account, "cancel", [target]), await selfCall(account, "changeThreshold", [2])]);
+    const pa = await account.proposal(mixedAdmin);
+    expect(pa.executableAt - pa.createdAt).to.equal(BigInt(DAY));
   });
 });

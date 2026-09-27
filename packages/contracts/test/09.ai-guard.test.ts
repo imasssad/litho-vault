@@ -16,6 +16,7 @@ import {
   proposeAndApprove,
   selfCall,
   signAssessment,
+  approvalStatus,
 } from "./helpers";
 
 function aiConfig(attester: string, overrides: Partial<Record<string, unknown>> = {}) {
@@ -82,7 +83,7 @@ describe("09 · AI transaction guard", function () {
     const f = await loadFixture(aiFixture);
     await govern(f.account, [f.alice, f.bob], "setAIConfig", [aiConfig(f.attester.address, { mode: AIMode.REQUIRED_REVIEW })]);
     const id = await proposeAndApprove(f.account, f.alice, [call(f.frank.address, "0x", 1n)], [f.bob]);
-    expect((await f.account.approvalStatus(id)).aiBlocked).to.equal(true);
+    expect((await approvalStatus(f.account, id)).aiBlocked).to.equal(true);
     await expect(f.account.connect(f.alice).execute(id)).to.be.revertedWithCustomError(f.account, "AIAssessmentRequired");
     await record(f, id, 9999, 100n);
     await increaseTime(200); // expired counts as missing
@@ -103,7 +104,7 @@ describe("09 · AI transaction guard", function () {
 
     await f.account.connect(f.alice).execute(low);
 
-    expect((await f.account.approvalStatus(moderate)).requiredApprovals).to.equal(3n);
+    expect((await approvalStatus(f.account, moderate)).requiredApprovals).to.equal(3n);
     await expect(f.account.connect(f.alice).execute(moderate)).to.be.revertedWithCustomError(f.account, "NotReady");
     await f.account.connect(f.carol).approve(moderate);
     await f.account.connect(f.alice).execute(moderate);
@@ -117,7 +118,7 @@ describe("09 · AI transaction guard", function () {
     await govern(f.account, [f.alice, f.bob], "setAIConfig", [aiConfig(f.attester.address, { moderateThreshold: 5, highThreshold: 7 })]);
     const id = await proposeAndApprove(f.account, f.alice, [call(f.frank.address, "0x", 1n)], [f.bob]);
     await record(f, id, 8000);
-    expect((await f.account.approvalStatus(id)).requiredApprovals).to.equal(3n);
+    expect((await approvalStatus(f.account, id)).requiredApprovals).to.equal(3n);
   });
 
   it("HUMAN_OVERRIDE: unanimous humans override a missing or too-risky assessment", async function () {
@@ -140,7 +141,7 @@ describe("09 · AI transaction guard", function () {
     await govern(f.account, [f.alice, f.bob], "setAIConfig", [aiConfig(f.attester.address)]);
     const id = await proposeAndApprove(f.account, f.alice, [call(f.frank.address, "0x", 1n)]);
     await record(f, id, 0);
-    const status = await f.account.approvalStatus(id);
+    const status = await approvalStatus(f.account, id);
     expect([status.humanApprovals, status.agentApprovals, status.thresholdMet]).to.deep.equal([1n, 0n, false]);
     await expect(f.account.connect(f.alice).execute(id)).to.be.revertedWithCustomError(f.account, "NotReady");
   });
@@ -228,10 +229,10 @@ describe("09 · AI transaction guard", function () {
       await selfCall(acc, "setAgentAssetLimit", [agent.address, NATIVE, 5, 5]),
     ]);
     const id = await proposeAndApprove(acc, agent, [call(f.frank.address, "0x", 1n)], [f.alice]);
-    expect((await acc.approvalStatus(id)).agentApprovals).to.equal(0n);
+    expect((await approvalStatus(acc, id)).agentApprovals).to.equal(0n);
     const a = await makeAssessment(10);
     await f.aiGuard.recordAssessment(await acc.getAddress(), id, a, await signAssessment(f.attester, f.aiGuard, acc, id, a));
-    expect((await acc.approvalStatus(id)).agentApprovals).to.equal(1n);
+    expect((await approvalStatus(acc, id)).agentApprovals).to.equal(1n);
     await acc.connect(f.alice).execute(id);
   });
 

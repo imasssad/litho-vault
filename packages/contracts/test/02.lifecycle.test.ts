@@ -11,6 +11,8 @@ import {
   now,
   proposeAndApprove,
   selfCall,
+  approvalStatus,
+  proposalState,
 } from "./helpers";
 
 describe("02 · Proposal lifecycle", function () {
@@ -22,12 +24,12 @@ describe("02 · Proposal lifecycle", function () {
       .and.to.emit(account, "ApprovalAdded")
       .withArgs(1n, alice.address);
     expect(await account.isApproved(1, alice.address)).to.equal(true);
-    expect(await account.proposalState(1)).to.equal(ProposalState.PENDING);
+    expect(await proposalState(account, 1)).to.equal(ProposalState.PENDING);
     await expect(account.connect(alice).execute(1)).to.be.revertedWithCustomError(account, "NotReady");
 
     await expect(account.connect(bob).approve(1)).to.emit(account, "ApprovalAdded").withArgs(1n, bob.address);
-    expect(await account.proposalState(1)).to.equal(ProposalState.READY);
-    const status = await account.approvalStatus(1);
+    expect(await proposalState(account, 1)).to.equal(ProposalState.READY);
+    const status = await approvalStatus(account, 1);
     expect(status.humanApprovals).to.equal(2n);
     expect(status.requiredApprovals).to.equal(2n);
     expect(status.thresholdMet).to.equal(true);
@@ -35,7 +37,7 @@ describe("02 · Proposal lifecycle", function () {
     const tx = account.connect(bob).execute(1);
     await expect(tx).to.emit(account, "ProposalExecuted").withArgs(1n, bob.address);
     await expect(tx).to.changeEtherBalance(frank, amount);
-    expect(await account.proposalState(1)).to.equal(ProposalState.EXECUTED);
+    expect(await proposalState(account, 1)).to.equal(ProposalState.EXECUTED);
     await expect(account.connect(bob).execute(1)).to.be.revertedWithCustomError(account, "NotPending");
     await expect(account.connect(carol).approve(1)).to.be.revertedWithCustomError(account, "NotPending");
   });
@@ -99,7 +101,7 @@ describe("02 · Proposal lifecycle", function () {
       .to.be.revertedWithCustomError(account, "CallFailed")
       .withArgs(1n, recorder.interface.encodeErrorResult("Error", ["CallRecorder: fail"]));
     expect(await token.balanceOf(frank.address)).to.equal(0n);
-    expect(await account.proposalState(id)).to.equal(ProposalState.READY);
+    expect(await proposalState(account, id)).to.equal(ProposalState.READY);
   });
 
   it("reverts atomically when the account lacks the LITHO for a call", async function () {
@@ -138,15 +140,15 @@ describe("02 · Proposal lifecycle", function () {
     await expect(account.connect(alice).approve(id)).to.be.revertedWithCustomError(account, "AlreadyApproved");
     await account.connect(bob).approve(id);
     await expect(account.connect(bob).approve(id)).to.be.revertedWithCustomError(account, "AlreadyApproved");
-    expect((await account.approvalStatus(id)).humanApprovals).to.equal(2n);
+    expect((await approvalStatus(account, id)).humanApprovals).to.equal(2n);
   });
 
   it("revokes approvals: READY falls back to PENDING, and revoking twice fails", async function () {
     const { account, alice, bob, frank } = await loadFixture(baseFixture);
     const id = await proposeAndApprove(account, alice, [call(frank.address)], [bob]);
-    expect(await account.proposalState(id)).to.equal(ProposalState.READY);
+    expect(await proposalState(account, id)).to.equal(ProposalState.READY);
     await expect(account.connect(bob).revoke(id)).to.emit(account, "ApprovalRevoked").withArgs(id, bob.address);
-    expect(await account.proposalState(id)).to.equal(ProposalState.PENDING);
+    expect(await proposalState(account, id)).to.equal(ProposalState.PENDING);
     await expect(account.connect(bob).revoke(id)).to.be.revertedWithCustomError(account, "NotApproved");
     await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "NotReady");
     await account.connect(bob).approve(id); // re-approve
@@ -160,7 +162,7 @@ describe("02 · Proposal lifecycle", function () {
     const id = await proposeAndApprove(account, alice, [call(frank.address)], [bob]);
     await expect(account.connect(bob).cancel(id)).to.be.revertedWithCustomError(account, "NotAuthorized");
     await expect(account.connect(alice).cancel(id)).to.emit(account, "ProposalCancelled").withArgs(id, alice.address);
-    expect(await account.proposalState(id)).to.equal(ProposalState.CANCELLED);
+    expect(await proposalState(account, id)).to.equal(ProposalState.CANCELLED);
     await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "NotPending");
     await expect(account.connect(alice).cancel(id)).to.be.revertedWithCustomError(account, "NotPending");
     await expect(account.connect(alice).cancel(99)).to.be.revertedWithCustomError(account, "ProposalNotFound");
@@ -173,7 +175,7 @@ describe("02 · Proposal lifecycle", function () {
     await expect(account.connect(alice).execute(cancelId))
       .to.emit(account, "ProposalCancelled")
       .withArgs(target, await account.getAddress());
-    expect(await account.proposalState(target)).to.equal(ProposalState.CANCELLED);
+    expect(await proposalState(account, target)).to.equal(ProposalState.CANCELLED);
   });
 
   it("respects validAfter and validUntil; expired proposals cannot be approved or executed", async function () {
@@ -183,10 +185,10 @@ describe("02 · Proposal lifecycle", function () {
       validAfter: t + 100n,
       validUntil: t + 200n,
     });
-    expect(await account.proposalState(id)).to.equal(ProposalState.QUEUED);
+    expect(await proposalState(account, id)).to.equal(ProposalState.QUEUED);
     await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "TimelockActive");
     await increaseTime(300);
-    expect(await account.proposalState(id)).to.equal(ProposalState.EXPIRED);
+    expect(await proposalState(account, id)).to.equal(ProposalState.EXPIRED);
     await expect(account.connect(carol).approve(id)).to.be.revertedWithCustomError(account, "ProposalExpired");
     await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "ProposalExpired");
     await expect(
@@ -207,7 +209,7 @@ describe("02 · Proposal lifecycle", function () {
 
   it("reports NONE for unknown proposals and reverts on unknown IDs", async function () {
     const { account, alice } = await loadFixture(baseFixture);
-    expect(await account.proposalState(42)).to.equal(ProposalState.NONE);
+    expect(await proposalState(account, 42)).to.equal(ProposalState.NONE);
     await expect(account.connect(alice).approve(42)).to.be.revertedWithCustomError(account, "ProposalNotFound");
     await expect(account.connect(alice).execute(42)).to.be.revertedWithCustomError(account, "ProposalNotFound");
   });

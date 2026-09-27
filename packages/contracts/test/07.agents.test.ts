@@ -16,6 +16,8 @@ import {
   now,
   proposeAndApprove,
   selfCall,
+  approvalStatus,
+  proposalState,
 } from "./helpers";
 import type { LithoVaultAccount } from "../typechain-types";
 
@@ -87,9 +89,9 @@ describe("07 · Agent guard", function () {
 
     const id = await proposeAndApprove(account, agent, [call(frank.address, "0x", ONE)]);
     expect(await account.isApproved(id, agent.address)).to.equal(true);
-    expect((await account.approvalStatus(id)).agentApprovals).to.equal(0n); // needs 1 human cosigner first
+    expect((await approvalStatus(account, id)).agentApprovals).to.equal(0n); // needs 1 human cosigner first
     await account.connect(alice).approve(id);
-    const status = await account.approvalStatus(id);
+    const status = await approvalStatus(account, id);
     expect([status.humanApprovals, status.agentApprovals]).to.deep.equal([1n, 1n]);
     const tx = account.connect(agent).execute(id);
     await expect(tx).to.emit(account, "AgentActivity").withArgs(agent.address, id);
@@ -104,7 +106,7 @@ describe("07 · Agent guard", function () {
     await grant(account, [alice, bob], agent.address, frank.address, permission({ minHumanCosigners: 0 }));
     await grant(account, [alice, bob], agent2.address, frank.address, permission({ minHumanCosigners: 0 }));
     const id = await proposeAndApprove(account, agent, [call(frank.address, "0x", 1n)], [agent2]);
-    const status = await account.approvalStatus(id);
+    const status = await approvalStatus(account, id);
     expect([status.humanApprovals, status.agentApprovals, status.thresholdMet]).to.deep.equal([0n, 2n, false]);
     await expect(account.connect(agent).execute(id)).to.be.revertedWithCustomError(account, "NotReady");
   });
@@ -175,10 +177,10 @@ describe("07 · Agent guard", function () {
     const { account, alice, bob, agent, frank } = await loadFixture(agentFixture);
     await grant(account, [alice, bob], agent.address, frank.address);
     const id = await proposeAndApprove(account, agent, [call(frank.address, "0x", 1n)], [alice]);
-    expect(await account.proposalState(id)).to.equal(ProposalState.READY);
+    expect(await proposalState(account, id)).to.equal(ProposalState.READY);
     await govern(account, [alice, bob], "revokeAgent", [agent.address]);
     expect((await account.agentPermission(agent.address)).enabled).to.equal(false);
-    expect(await account.proposalState(id)).to.equal(ProposalState.STALE);
+    expect(await proposalState(account, id)).to.equal(ProposalState.STALE);
     await expect(account.connect(agent).propose([call(frank.address, "0x", 1n)], 0, 0, ZERO_HASH)).to.be.revertedWithCustomError(
       account,
       "NotAuthorized",
@@ -190,9 +192,9 @@ describe("07 · Agent guard", function () {
     const t = await now();
     await grant(account, [alice, bob], agent.address, frank.address, permission({ validUntil: t + 1000n }));
     const id = await proposeAndApprove(account, agent, [call(frank.address, "0x", 1n)], [alice]);
-    expect(await account.proposalState(id)).to.equal(ProposalState.READY);
+    expect(await proposalState(account, id)).to.equal(ProposalState.READY);
     await increaseTime(2000);
-    expect((await account.approvalStatus(id)).agentApprovals).to.equal(0n);
+    expect((await approvalStatus(account, id)).agentApprovals).to.equal(0n);
     await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "NotReady");
     await expect(account.connect(agent).execute(id)).to.be.revertedWithCustomError(account, "NotAuthorized");
 
@@ -211,7 +213,7 @@ describe("07 · Agent guard", function () {
     for (let i = 0; i < 3; i++) ids.push(await proposeAndApprove(account, agent, [call(frank.address, "0x", ONE)], [alice]));
     await account.connect(alice).execute(ids[0]);
     await account.connect(alice).execute(ids[1]); // 2 LITHO today = daily cap, 2 tx = tx cap
-    expect((await account.approvalStatus(ids[2])).agentApprovals).to.equal(0n);
+    expect((await approvalStatus(account, ids[2])).agentApprovals).to.equal(0n);
     await expect(account.connect(alice).execute(ids[2])).to.be.revertedWithCustomError(account, "NotReady");
     // Humans can still complete it without the agent.
     await account.connect(bob).approve(ids[2]);

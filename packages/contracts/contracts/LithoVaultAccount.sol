@@ -11,10 +11,9 @@ import {LithoVaultBase} from "./core/LithoVaultBase.sol";
 import {
     AgentPermission,
     AIConfig,
-    ApprovalStatus,
+    OutflowSnapshot,
     Call,
     Proposal,
-    ProposalState,
     ProposalStatus,
     RecoveryConfig,
     SignerSignature,
@@ -42,8 +41,8 @@ contract LithoVaultAccount is
     IERC721Receiver,
     IERC1155Receiver
 {
-    string public constant STANDARD = "LEP100-15";
-    uint32 public constant STANDARD_VERSION = 1;
+    string internal constant STANDARD = "LEP100-15";
+    uint32 internal constant STANDARD_VERSION = 1;
 
     /// @notice Shared guard contracts. Their per-account settings are written only by self-calls.
     AITransactionGuard public immutable aiGuard;
@@ -106,7 +105,13 @@ contract LithoVaultAccount is
         }
         if (calls.length == 0 || calls.length > MAX_CALLS) revert InvalidCalls();
         for (uint256 i; i < calls.length; ++i) {
-            if (calls[i].target == address(0)) revert InvalidCalls();
+            address target = calls[i].target;
+            // The shared guards key settings by caller. Calling them directly from a proposal would
+            // change this account's AI or recovery settings without the self-call timelock, the
+            // epoch bump or the guardian check, so they are only reachable through self-calls.
+            if (target == address(0) || target == address(aiGuard) || target == address(recoveryGuard)) {
+                revert InvalidCalls();
+            }
         }
 
         _checkTargets(calls);
@@ -243,17 +248,18 @@ contract LithoVaultAccount is
     // =============================================================================================
 
     function setAIConfig(AIConfig calldata config) external onlySelf {
+        _bumpEpoch();
         aiGuard.setConfig(config);
-        _afterConfigChange();
     }
 
     function configureRecovery(RecoveryConfig calldata config) external onlySelf {
-        recoveryGuard.configure(config);
-        _afterConfigChange();
+        _bumpEpoch();
+        recoveryGuard.setConfig(config);
+        _checkInvariants();
     }
 
     function cancelRecovery(uint256 requestId) external onlySelf {
-        recoveryGuard.cancel(requestId);
+        recoveryGuard.cancelRequest(requestId);
     }
 
     /// @notice Called by the RecoveryGuard to replace a KEY or CONTRACT signer after a guardian
@@ -289,10 +295,6 @@ contract LithoVaultAccount is
         return (_humanCount, _agentCount, _guardianCount);
     }
 
-    function isSigner(address account) external view returns (bool) {
-        return signerType[account] != SignerType.NONE;
-    }
-
     function proposal(uint256 id) external view returns (Proposal memory) {
         return _proposals[id];
     }
@@ -306,26 +308,14 @@ contract LithoVaultAccount is
         return _proposalSpends[id];
     }
 
-    /// @notice Approvals that currently count for a proposal and what it needs.
-    function approvalStatus(uint256 id) public view returns (ApprovalStatus memory s) {
-        uint8 aiBlock;
-        (s.humanApprovals, s.agentApprovals,, aiBlock, s.requiredApprovals) = _evaluate(id);
-        s.requiredHumanApprovals = minHumanApprovals;
-        s.aiBlocked = aiBlock != 0;
-        s.thresholdMet = !s.aiBlocked && s.humanApprovals >= minHumanApprovals
-            && s.humanApprovals + s.agentApprovals >= s.requiredApprovals;
-    }
-
-    function proposalState(uint256 id) external view returns (ProposalState) {
-        Proposal storage p = _proposals[id];
-        if (p.status == ProposalStatus.NONE) return ProposalState.NONE;
-        if (p.status == ProposalStatus.EXECUTED) return ProposalState.EXECUTED;
-        if (p.status == ProposalStatus.CANCELLED) return ProposalState.CANCELLED;
-        if (p.configEpoch != configEpoch) return ProposalState.STALE;
-        if (p.validUntil != 0 && block.timestamp > p.validUntil) return ProposalState.EXPIRED;
-        if (!approvalStatus(id).thresholdMet) return ProposalState.PENDING;
-        if (block.timestamp < p.executableAt) return ProposalState.QUEUED;
-        return ProposalState.READY;
+    /// @notice The live approval evaluation used by `execute`, for off-chain readers and
+    /// LithoVaultLens: approvals that count now, the AI gate result and the requirement.
+    /// @return humans human approvals from current signers
+    /// @return agents agent approvals that count now
+    /// @return aiBlock 0 = not blocked, 1 = AI assessment missing or expired, 2 = AI risk too high
+    /// @return required approvals required (threshold, possibly raised by AI escalation)
+    function evaluate(uint256 id) external view returns (uint256 humans, uint256 agents, uint8 aiBlock, uint256 required) {
+        (humans, agents,, aiBlock, required) = _evaluate(id);
     }
 
     // =============================================================================================
@@ -367,10 +357,12 @@ contract LithoVaultAccount is
         if (aiBlock == 2) revert AIRiskTooHigh();
         if (humans < minHumanApprovals || humans + agents < required) revert NotReady();
 
-        // Effects before interactions: the proposal is consumed and budgets are charged before any
-        // external call. A failing call reverts all of it.
+        // Balances of limited tokens before the calls, to catch outflows calldata does not declare.
+        OutflowSnapshot memory snapshot = _snapshotLimitedAssets();
+
+        // Effects before interactions: the proposal is consumed and agent budgets are charged
+        // before any external call. A failing call or budget check reverts all of it.
         p.status = ProposalStatus.EXECUTED;
-        _consumeAccountBudget(_proposalSpends[id]);
         for (uint256 i; i < agents; ++i) {
             _consumeAgentBudget(countedAgents[i], id);
         }
@@ -382,6 +374,9 @@ contract LithoVaultAccount is
             if (!ok) revert CallFailed(i, ret);
             results[i] = ret;
         }
+        // Charge the account's budgets with declared and measured outflows; for agent-approved
+        // executions, refuse any limited-token outflow the calldata did not declare.
+        _chargeSpends(_proposalSpends[id], snapshot, agents != 0);
         emit ProposalExecuted(id, msg.sender);
     }
 
@@ -468,6 +463,12 @@ contract LithoVaultAccount is
         super._checkInvariants();
         RecoveryConfig memory recovery = recoveryGuard.configOf(address(this));
         if (recovery.enabled && recovery.threshold > _guardianCount) revert InvalidRecoveryConfig();
+    }
+
+    /// @dev Emergency actions that only reduce what the account can do run without a timelock.
+    function _isProtective(bytes4 selector) internal pure override returns (bool) {
+        return selector == this.cancel.selector || selector == this.cancelRecovery.selector
+            || selector == this.revokeAgent.selector;
     }
 
     function _onSignerRemoved(address signer, SignerType t) internal override {

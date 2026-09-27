@@ -1,7 +1,13 @@
 import { expect } from "chai";
 import { ethers } from "hardhat";
 import { loadFixture } from "@nomicfoundation/hardhat-network-helpers";
-import { SignerType, baseFixture, createAccount, deploySystem } from "./helpers";
+import {
+  SignerType,
+  baseFixture,
+  createAccount,
+  deploySystem,
+  isSigner,
+} from "./helpers";
 
 describe("01 · Factory and initialization", function () {
   async function systemFixture() {
@@ -58,7 +64,7 @@ describe("01 · Factory and initialization", function () {
     expect(await account.minHumanApprovals()).to.equal(1n);
     expect(await account.configEpoch()).to.equal(1n);
     expect(await account.signerCounts()).to.deep.equal([3n, 0n, 0n]);
-    expect(await account.isSigner(alice.address)).to.equal(true);
+    expect(await isSigner(account, alice.address)).to.equal(true);
     expect(await account.standard()).to.equal("LEP100-15");
     expect(await account.standardVersion()).to.equal(1n);
   });

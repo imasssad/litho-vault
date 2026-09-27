@@ -12,6 +12,7 @@ import {
   selfCall,
   signApproval,
   signatureBundle,
+  approvalStatus,
 } from "./helpers";
 
 const SECP256K1_N = BigInt("0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141");
@@ -19,7 +20,15 @@ const SECP256K1_N = BigInt("0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBF
 describe("04 · Off-chain signatures, replay protection and contract signers", function () {
   it("computes the same EIP-712 domain a wallet uses", async function () {
     const { account } = await loadFixture(baseFixture);
-    expect(await account.domainSeparator()).to.equal(ethers.TypedDataEncoder.hashDomain(await approvalDomain(account)));
+    // ERC-5267: wallets read the domain from eip712Domain().
+    const d = await account.eip712Domain();
+    const expected = await approvalDomain(account);
+    expect([d.name, d.version, d.chainId, d.verifyingContract]).to.deep.equal([
+      expected.name,
+      expected.version,
+      expected.chainId,
+      expected.verifyingContract,
+    ]);
     await expect(account.approvalDigest(99)).to.be.revertedWithCustomError(account, "ProposalNotFound");
   });
 
@@ -41,7 +50,7 @@ describe("04 · Off-chain signatures, replay protection and contract signers", f
     await expect(account.connect(eve).approveWithSignatures(id, bundle))
       .to.emit(account, "ApprovalAdded")
       .withArgs(id, bob.address);
-    expect((await account.approvalStatus(id)).humanApprovals).to.equal(2n);
+    expect((await approvalStatus(account, id)).humanApprovals).to.equal(2n);
   });
 
   it("an executed proposal cannot be executed again with the same signatures (replay)", async function () {

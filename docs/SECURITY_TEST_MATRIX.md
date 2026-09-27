@@ -1,8 +1,9 @@
 # Milestone 1 security test report
 
 Contracts: `packages/contracts` (Solidity 0.8.36, EVM target Paris, OpenZeppelin 5.0.2).
-Suite: 128 tests in `packages/contracts/test`, including 7 property-based fuzz tests.
+Suite: 141 tests in `packages/contracts/test`, including 8 property-based fuzz tests (one stateful, model-based) and gas-limit tests at maximum sizes.
 Coverage (solidity-coverage): **100% of lines, 96.8% of branches**. CI fails below 95% lines or 90% branches.
+Static analysis: Slither 0.11.6, triaged below.
 
 Reproduce:
 
@@ -31,10 +32,10 @@ Test names are quoted from the files below; `NN` is the file prefix in `packages
 | 8 | Reentrancy | Lock on every state-changing entry point; effects before interactions; admin functions reachable only as self-calls | 10 "blocks executing a DIFFERENT ready proposal from inside an execution (the lock, not AlreadyExecuted)", "blocks re-entering approve, propose, revoke, cancel and the signature paths", "a recovery cannot be applied from inside an execution" |
 | 9 | Transaction mutation | EIP-712 digest covers every call, value, calldata byte, validity, metadata and epoch | 04 mutated-proposal test; 11 "digests: the contract's EIP-712 digest equals a wallet's, and any mutation changes it" (fuzz); 09 assessment bound to the call list |
 | 10 | Batch failure / revert | Batches are atomic; any failed call reverts everything, including budget use | 02 "reverts the whole batch if any call fails…", "reverts atomically when the account lacks the LITHO"; 06 "a failed batch does not consume budget"; 11 "daily budget" (fuzz) |
-| 11 | Policy bypass | Policy is account-wide, not opt-in; limits aggregate per batch; token amounts decoded; malformed token calldata counts as the maximum | 06 all tests; 05 "policy changes are timelocked configuration changes that void pending proposals" |
+| 11 | Policy bypass | Policy is account-wide, not opt-in; limits aggregate per batch; token amounts decoded; malformed token calldata counts as the maximum; actual balance decreases of limited tokens are measured and charged; proposals cannot call the shared guards directly | 06 all tests, incl. "06b · Measured outflows"; 05 "policy changes are timelocked configuration changes that void pending proposals"; 10 "proposals cannot call the shared guards directly (settings bypass)" |
 | 12 | Timelock bypass | Delay fixed at creation; changing a delay is itself delayed; signatures cannot skip it | 05 "cannot be bypassed by lowering the delay first", "cannot be bypassed through the signature path"; 11 "timelock edges" (fuzz) |
 | 13 | Recovery abuse | Opt-in; guardian quorum + delay + expiry window; bound to the configuration epoch; owners can cancel; cannot move funds | 08 all tests |
-| 14 | Agent permission escalation | Envelope setters are self-call only; agents can never propose or approve self-calls; asset limits fail closed; re-adding does not revive permissions | 07 "cannot increase its own permissions", "cannot approve a human proposal outside its envelope, or any admin change", "removing and re-adding an agent does not revive its old permissions" |
+| 14 | Agent permission escalation | Envelope setters are self-call only; agents can never propose or approve self-calls; asset limits fail closed; re-adding does not revive permissions; agent-approved executions cannot move more of a limited token than declared | 07 "cannot increase its own permissions", "cannot approve a human proposal outside its envelope, or any admin change", "removing and re-adding an agent does not revive its old permissions"; 06b "agent-approved executions may not move more of a limited token than their calldata declares" |
 | 15 | Malicious calldata | Failed calls are contained; no fallback; re-initialization impossible; no DELEGATECALL/CALLCODE/SELFDESTRUCT in the bytecode | 10 "contains a return-data bomb and garbage self-calls as ordinary failures", "the account bytecode has no DELEGATECALL, CALLCODE or SELFDESTRUCT"; 06 malformed token calldata |
 | 16 | Contract signer verification | EIP-1271 via OpenZeppelin SignatureChecker; the account itself implements EIP-1271 for nesting | 04 "supports EIP-1271 contract signers", "nests multisigs: a child account approves in its parent through its own quorum"; 09 "accepts an EIP-1271 attester" |
 | 17 | Invalid / stale AI assessments | Attester signature over account, proposal, calls and epoch; expiry; newer-only replacement; open proposals only | 09 "rejects invalid, forged, mutated, stale and expired assessments", "assessments cannot be recorded for closed or stale proposals" |
@@ -80,9 +81,41 @@ The seven guard modules are no longer orphaned: every guard is wired into execut
 
 Milestone 3 turns the 43 descriptive vectors from the vendor repository into an executable conformance runner.
 
+## Hardening pass
+
+Findings from static analysis and an adversarial review of the Milestone 1 code, all fixed with regression tests.
+
+| # | Finding | Severity | Fix | Test |
+|---|---|---|---|---|
+| H1 | A proposal could call the shared AI or Recovery guard directly and change the account's settings without the self-call timelock, the epoch bump or the guardian check | High | Proposals may not target the shared guards; their settings are only reachable through the account's self-calls | 10 "proposals cannot call the shared guards directly (settings bypass)" |
+| H2 | Token limits only saw decoded calldata, so swaps, bridge burns or `transferAndCall` could move a limited token uncounted | High | Balances of limited tokens (max 16) are measured before and after each batch; the larger of declared and measured is charged, using limits captured before the batch; agent-approved batches may not exceed what they declare | 06b "Measured outflows" (7 tests) |
+| H3 | `RecoveryGuard.approve(address,uint256)` shared the ERC-20 `approve` selector (Slither `erc20-interface`): wallets and the spend decoder would read a recovery approval as a token approval | Medium | Guard functions renamed (`proposeRecovery`, `approveRecovery`, `executeRecovery`, `setConfig`, `cancelRequest`) | 08 all tests |
+| H4 | Emergency responses (cancel a proposal, cancel a recovery, revoke an agent) waited for the default timelock | Medium | Proposals made only of these protective self-calls run without delay; anything else in the batch restores the delay | 05 "emergency actions … skip the timelock" |
+| H5 | External calls before state writes in the guard forwarders, the factory and the recovery guard (Slither `reentrancy-benign` / `reentrancy-events`) | Low | Reordered to checks-effects-interactions | Slither re-run |
+| H6 | Account bytecode close to the 24,576-byte limit after H1–H2 | — | Status views moved to the stateless `LithoVaultLens` (built on the account's `evaluate` view, same counting as execution); duplicate getters removed | `npm run size`; all status assertions now go through the lens |
+
+Slither triage (remaining results after the fixes):
+
+| Detector | Location | Verdict |
+|---|---|---|
+| `uninitialized-state` | `_proposalCalls` | False positive: written through `push()` storage references |
+| `uninitialized-local` | `previous`, `count` | Intentional zero start values |
+| `reentrancy-benign` | `_execute` budget write after calls | By design: the measured outflow can only be known after the calls; runs under the reentrancy lock and any failure reverts the whole batch |
+| `calls-loop`, `timestamp`, `low-level-calls` | Batch execution, timelocks | By design; validator timestamp influence (seconds) is irrelevant to delays of hours or days |
+
+Gas at maximum sizes (Hardhat, Paris; Lithosphere's block gas limit to be confirmed in the mainnet rehearsal):
+
+| Operation | Gas |
+|---|---|
+| Propose a 64-call batch | 7.76M |
+| Execute it with 25 off-chain signatures, 50 signers | 2.68M |
+| Execute with 16 limited tokens and a native limit, 50 signers | 1.58M |
+| Typical 2-of-3: create account / propose / approve / execute | 389k / 284k / 61k / 114k |
+
 ## Known limits (documented, by design)
 
-- Token spend decoding covers ERC-20 `transfer`, `transferFrom` (from this account), `approve` and `increaseAllowance`. Other token-moving patterns (for example router swaps) are not decoded; restrict them with the target allowlist, or give agents only specific targets and selectors.
+- Token spend decoding covers ERC-20 `transfer`, `transferFrom` (from this account), `approve` and `increaseAllowance`; for tokens with a limit, the actual balance decrease is measured as well. Tokens **without** a limit are not measured, and allowances granted through undecoded functions are not counted; restrict those with the target allowlist, and give agents only specific targets and selectors.
+- Daily budgets reset at 00:00 UTC (calendar days, not a rolling 24-hour window), so up to two days' budget can move within a few minutes around midnight.
 - Every configuration change voids all pending proposals (they must be re-proposed). This is deliberately strict.
 - An agent's daily budget is consumed whenever its approval counts toward an execution, even when humans alone would have been enough.
 - The EVM target is Paris for compatibility. Moving to a newer EVM version needs confirmation of Lithosphere mainnet support.

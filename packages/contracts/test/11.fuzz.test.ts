@@ -14,6 +14,7 @@ import {
   proposeAndApprove,
   selfCall,
   signApproval,
+  approvalStatus,
 } from "./helpers";
 import type { LithoVaultAccount } from "../typechain-types";
 
@@ -83,7 +84,7 @@ describe("11 · Property-based fuzz tests", function () {
           await account.connect(signers[0]).propose([call(pool[19].address)], 0, 0, ZERO_HASH);
           const approvers = new Set([0, ...approverIdx]);
           for (const i of approvers) if (i !== 0) await account.connect(signers[i]).approve(1);
-          const status = await account.approvalStatus(1);
+          const status = await approvalStatus(account, 1);
           expect(Number(status.humanApprovals)).to.equal(approvers.size);
           expect(status.thresholdMet).to.equal(approvers.size >= m);
           if (approvers.size >= m) {
@@ -121,7 +122,7 @@ describe("11 · Property-based fuzz tests", function () {
           } else {
             await expect(account.connect(signers[who]).revoke(1)).to.be.revertedWithCustomError(account, "NotApproved");
           }
-          const status = await account.approvalStatus(1);
+          const status = await approvalStatus(account, 1);
           expect(Number(status.humanApprovals)).to.equal(model.size);
           expect(status.thresholdMet).to.equal(model.size >= 3);
         }
@@ -291,6 +292,121 @@ describe("11 · Property-based fuzz tests", function () {
         await account.connect(signers[0]).execute(id);
       }),
       params(),
+    );
+  });
+
+  it("stateful: random propose/approve/revoke/execute/cancel/threshold sequences always match a reference model", async function () {
+    const { factory, pool } = await loadFixture(systemFixture);
+    const op = fc.oneof(
+      fc.record({ kind: fc.constant("propose" as const), who: fc.nat({ max: 4 }), value: fc.integer({ min: 0, max: 5 }) }),
+      fc.record({ kind: fc.constant("approve" as const), who: fc.nat({ max: 4 }), pick: fc.nat() }),
+      fc.record({ kind: fc.constant("revoke" as const), who: fc.nat({ max: 4 }), pick: fc.nat() }),
+      fc.record({ kind: fc.constant("execute" as const), who: fc.nat({ max: 4 }), pick: fc.nat() }),
+      fc.record({ kind: fc.constant("cancel" as const), who: fc.nat({ max: 4 }), pick: fc.nat() }),
+      fc.record({ kind: fc.constant("threshold" as const), value: fc.integer({ min: 0, max: 6 }) }),
+    );
+    // `newThreshold` marks a governance proposal (changeThreshold) and its argument.
+    type P = {
+      proposer: number;
+      value: bigint;
+      approvals: Set<number>;
+      status: "pending" | "executed" | "cancelled";
+      epoch: number;
+      newThreshold?: number;
+    };
+    await fc.assert(
+      fc.asyncProperty(fc.array(op, { minLength: 1, maxLength: 20 }), async (ops) => {
+        const signers = pool.slice(1, 6);
+        const account = await createAccount(factory, signers.map((s) => s.address), signers.map(() => SignerType.KEY), 3, 1, freshSalt());
+        const addr = await account.getAddress();
+        await pool[0].sendTransaction({ to: addr, value: 100n });
+        const sink = pool[19].address;
+        const model = { threshold: 3, epoch: 1, balance: 100n, proposals: new Map<bigint, P>() };
+        const ids = () => [...model.proposals.keys()];
+        const pickId = (n: number) => (ids().length ? ids()[n % ids().length] : 999n);
+        const attempt = async (fn: () => Promise<unknown>) => {
+          try {
+            await ((await fn()) as { wait(): Promise<unknown> }).wait();
+            return true;
+          } catch {
+            return false;
+          }
+        };
+
+        for (const o of ops) {
+          if (o.kind === "propose") {
+            const ok = await attempt(() => account.connect(signers[o.who]).propose([call(sink, "0x", BigInt(o.value))], 0, 0, ZERO_HASH));
+            expect(ok).to.equal(true);
+            model.proposals.set(await account.proposalCount(), {
+              proposer: o.who, value: BigInt(o.value), approvals: new Set([o.who]), status: "pending", epoch: model.epoch,
+            });
+          } else if (o.kind === "approve") {
+            const id = pickId(o.pick);
+            const p = model.proposals.get(id);
+            const expectOk = !!p && p.status === "pending" && p.epoch === model.epoch && !p.approvals.has(o.who);
+            expect(await attempt(() => account.connect(signers[o.who]).approve(id))).to.equal(expectOk);
+            if (expectOk) p!.approvals.add(o.who);
+          } else if (o.kind === "revoke") {
+            const id = pickId(o.pick);
+            const p = model.proposals.get(id);
+            const expectOk = !!p && p.status === "pending" && p.approvals.has(o.who);
+            expect(await attempt(() => account.connect(signers[o.who]).revoke(id))).to.equal(expectOk);
+            if (expectOk) p!.approvals.delete(o.who);
+          } else if (o.kind === "execute") {
+            const id = pickId(o.pick);
+            const p = model.proposals.get(id);
+            const callSucceeds = p?.newThreshold === undefined || (p.newThreshold >= 1 && p.newThreshold <= 5);
+            const expectOk =
+              !!p &&
+              p.status === "pending" &&
+              p.epoch === model.epoch &&
+              p.approvals.size >= model.threshold &&
+              model.balance >= p.value &&
+              callSucceeds;
+            expect(await attempt(() => account.connect(signers[o.who]).execute(id))).to.equal(expectOk);
+            if (expectOk) {
+              p!.status = "executed";
+              model.balance -= p!.value;
+              if (p!.newThreshold !== undefined) {
+                model.threshold = p!.newThreshold;
+                model.epoch += 1;
+              }
+            }
+          } else if (o.kind === "cancel") {
+            const id = pickId(o.pick);
+            const p = model.proposals.get(id);
+            const expectOk = !!p && p.status === "pending" && p.proposer === o.who;
+            expect(await attempt(() => account.connect(signers[o.who]).cancel(id))).to.equal(expectOk);
+            if (expectOk) p!.status = "cancelled";
+          } else {
+            // Threshold change through governance by the first `threshold` signers.
+            const quorum = signers.slice(0, model.threshold);
+            const id = await proposeAndApprove(account, quorum[0], [await selfCall(account, "changeThreshold", [o.value])], quorum.slice(1));
+            const valid = o.value >= 1 && o.value <= 5;
+            expect(await attempt(() => account.connect(quorum[0]).execute(id))).to.equal(valid);
+            model.proposals.set(id, {
+              proposer: 0,
+              value: 0n,
+              approvals: new Set(quorum.map((_, i) => i)),
+              status: valid ? "executed" : "pending",
+              epoch: model.epoch,
+              newThreshold: o.value,
+            });
+            if (valid) {
+              model.threshold = o.value;
+              model.epoch += 1;
+            }
+          }
+          // Global invariants after every step.
+          expect(await ethers.provider.getBalance(addr)).to.equal(model.balance);
+          expect(Number(await account.threshold())).to.equal(model.threshold);
+          for (const [id, p] of model.proposals) {
+            const onChain = await account.proposal(id);
+            expect(Number(onChain.status)).to.equal(p.status === "pending" ? 1 : p.status === "executed" ? 2 : 3);
+          }
+        }
+      }),
+      params(Math.max(10, Math.round(RUNS / 2))),
     );
   });
 });

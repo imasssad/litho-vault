@@ -15,6 +15,8 @@ import {
   proposeAndApprove,
   selfCall,
   signatureBundle,
+  SignerType,
+  createAccount,
 } from "./helpers";
 
 describe("06 · Policy and budget guards", function () {
@@ -142,5 +144,124 @@ describe("06 · Policy and budget guards", function () {
     const pay = await proposeAndApprove(account, alice, [call(frank.address, "0x", ethers.parseEther("2"))], [bob]);
     await govern(account, [alice, bob], "setAssetLimit", [NATIVE, ethers.parseEther("1"), 0]);
     await expect(account.connect(bob).execute(pay)).to.be.revertedWithCustomError(account, "StaleProposal");
+  });
+});
+
+describe("06b · Measured outflows (hardening)", function () {
+  async function outflowFixture() {
+    const f = await baseFixture();
+    const t1363 = await (await ethers.getContractFactory("MockToken1363")).deploy();
+    await t1363.mint(await f.account.getAddress(), 1000n);
+    return { ...f, t1363 };
+  }
+  const tac = (t: { interface: { encodeFunctionData(n: string, a: unknown[]): string } }, to: string, n: bigint) =>
+    t.interface.encodeFunctionData("transferAndCall", [to, n, "0x"]);
+
+  it("charges undeclared token outflows against the per-transaction limit", async function () {
+    const { account, alice, bob, frank, t1363 } = await loadFixture(outflowFixture);
+    const tk = await t1363.getAddress();
+    await govern(account, [alice, bob], "setAssetLimit", [tk, 100n, 0]);
+    expect(await account.limitedAssets()).to.deep.equal([tk]);
+    // transferAndCall is not decoded, so the proposal is accepted...
+    const id = await proposeAndApprove(account, alice, [call(tk, tac(t1363, frank.address, 150n))], [bob]);
+    expect((await account.proposalSpends(id)).length).to.equal(0);
+    // ...but the measured balance drop is enforced at execution.
+    await expect(account.connect(bob).execute(id))
+      .to.be.revertedWithCustomError(account, "TxLimitExceeded")
+      .withArgs(tk, 150n, 100n);
+    expect(await t1363.balanceOf(frank.address)).to.equal(0n);
+  });
+
+  it("charges undeclared token outflows to the daily budget", async function () {
+    const { account, alice, bob, frank, t1363 } = await loadFixture(outflowFixture);
+    const tk = await t1363.getAddress();
+    await govern(account, [alice, bob], "setAssetLimit", [tk, 0, 150n]);
+    const a = await proposeAndApprove(account, alice, [call(tk, tac(t1363, frank.address, 100n))], [bob]);
+    const b = await proposeAndApprove(account, alice, [call(tk, tac(t1363, frank.address, 100n))], [bob]);
+    await account.connect(bob).execute(a);
+    expect(await account.spentPerDay(tk, await account.currentDay())).to.equal(100n);
+    await expect(account.connect(bob).execute(b)).to.be.revertedWithCustomError(account, "BudgetExceeded");
+    await increaseTime(DAY);
+    await account.connect(bob).execute(b);
+  });
+
+  it("counts the larger of declared and measured amounts (no double charge)", async function () {
+    const { account, alice, bob, frank, token } = await loadFixture(outflowFixture);
+    const tk = await token.getAddress();
+    await govern(account, [alice, bob], "setAssetLimit", [tk, 0, 1000n]);
+    const id = await proposeAndApprove(account, alice, [call(tk, token.interface.encodeFunctionData("transfer", [frank.address, 70n]))], [bob]);
+    await account.connect(bob).execute(id);
+    expect(await account.spentPerDay(tk, await account.currentDay())).to.equal(70n);
+  });
+
+  it("measures with the limits in force before the batch (a same-batch limit removal does not help)", async function () {
+    const { account, alice, bob, frank, t1363 } = await loadFixture(outflowFixture);
+    const tk = await t1363.getAddress();
+    await govern(account, [alice, bob], "setAssetLimit", [tk, 100n, 0]);
+    const id = await proposeAndApprove(
+      account,
+      alice,
+      [await selfCall(account, "setAssetLimit", [tk, 0, 0]), call(tk, tac(t1363, frank.address, 500n))],
+      [bob],
+    );
+    await expect(account.connect(bob).execute(id)).to.be.revertedWithCustomError(account, "TxLimitExceeded");
+  });
+
+  it("agent-approved executions may not move more of a limited token than their calldata declares", async function () {
+    const { factory, deployer, alice, bob, frank } = await loadFixture(outflowFixture);
+    const [, , , , , , , , agent] = await ethers.getSigners();
+    const acc = await createAccount(factory, [alice.address, bob.address, agent.address], [SignerType.KEY, SignerType.KEY, SignerType.AGENT], 2, 1, ethers.id("outflow-agent"));
+    const t = await (await ethers.getContractFactory("MockToken1363")).deploy();
+    await t.mint(await acc.getAddress(), 1000n);
+    const tk = await t.getAddress();
+    const tacSel = t.interface.getFunction("transferAndCall")!.selector;
+    await governBatch(acc, [alice, bob], [
+      await selfCall(acc, "setAssetLimit", [tk, 0, 10_000n]),
+      await selfCall(acc, "setAgentPermission", [
+        agent.address,
+        { enabled: true, canPropose: true, canApprove: true, canExecute: true, requireAIAssessment: false, minHumanCosigners: 1, maxTxPerDay: 0, validAfter: 0, validUntil: 0 },
+      ]),
+      await selfCall(acc, "setAgentTarget", [agent.address, tk, true]),
+      await selfCall(acc, "setAgentSelector", [agent.address, tacSel, true]),
+    ]);
+    const id = await proposeAndApprove(acc, agent, [call(tk, tac(t, frank.address, 5n))], [alice]);
+    await expect(acc.connect(alice).execute(id))
+      .to.be.revertedWithCustomError(acc, "UndeclaredOutflow")
+      .withArgs(tk, 0n, 5n);
+    // With a second human instead, the agent is not needed and the (limited) outflow is charged.
+    await acc.connect(bob).approve(id);
+    await acc.connect(agent).revoke(id);
+    await acc.connect(alice).execute(id);
+    expect(await acc.spentPerDay(tk, await acc.currentDay())).to.equal(5n);
+    void deployer;
+  });
+
+  it("a limited token whose balanceOf fails cannot block execution", async function () {
+    const { account, alice, bob } = await loadFixture(outflowFixture);
+    const broken = await (await ethers.getContractFactory("BrokenBalanceToken")).deploy();
+    const b = await broken.getAddress();
+    await govern(account, [alice, bob], "setAssetLimit", [b, 1n, 1n]);
+    const id = await proposeAndApprove(account, alice, [call(b, broken.interface.encodeFunctionData("ping"))], [bob]);
+    await account.connect(bob).execute(id);
+  });
+
+  it("tracks limited tokens (add, remove) and caps them at 16", async function () {
+    const { account, alice, bob } = await loadFixture(outflowFixture);
+    const tokens = Array.from({ length: 16 }, () => ethers.Wallet.createRandom().address);
+    await governBatch(account, [alice, bob], await Promise.all(tokens.map((t) => selfCall(account, "setAssetLimit", [t, 1n, 0]))));
+    expect((await account.limitedAssets()).length).to.equal(16);
+    const extra = await proposeAndApprove(account, alice, [await selfCall(account, "setAssetLimit", [ethers.Wallet.createRandom().address, 1n, 0])], [bob]);
+    await expect(account.connect(alice).execute(extra)).to.be.revertedWithCustomError(account, "CallFailed");
+    await governBatch(account, [alice, bob], [
+      await selfCall(account, "setAssetLimit", [tokens[3], 0, 0]),
+      await selfCall(account, "setAssetLimit", [tokens[5], 2n, 0]), // update keeps it listed
+    ]);
+    const listed = [...(await account.limitedAssets())];
+    expect(listed.length).to.equal(15);
+    expect(listed).to.not.include(tokens[3]);
+    expect(listed).to.include(tokens[5]);
+    // Native limits are not listed (native is always measured).
+    await govern(account, [alice, bob], "setAssetLimit", [NATIVE, 1n, 0]);
+    expect((await account.limitedAssets()).length).to.equal(15);
   });
 });

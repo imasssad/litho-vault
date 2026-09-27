@@ -9,7 +9,8 @@ import {Call} from "../core/LithoVaultTypes.sol";
 /// (configuration change) waits at least `selfCallDelay[selector]`, so signer replacement,
 /// threshold changes or policy changes can be given longer delays than payments.
 /// @dev The delay is fixed when the proposal is created. Changing a delay is itself a self-call
-/// subject to the current delay, so a delay cannot be bypassed by lowering it first.
+/// subject to the current delay, so a delay cannot be bypassed by lowering it first. Protective
+/// actions (see `delayFor`) are exempt.
 abstract contract TimelockGuard is LithoVaultBase {
     uint64 public constant MAX_DELAY = 30 days;
 
@@ -35,16 +36,27 @@ abstract contract TimelockGuard is LithoVaultBase {
         _bumpEpoch();
     }
 
-    /// @notice The delay a proposal with these calls would get.
+    /// @dev The delay a proposal with these calls gets: the longest of the default delay and the
+    /// per-function delays of its self-calls. A proposal made only of protective self-calls
+    /// (cancelling a proposal or a recovery request, revoking an agent) runs without delay, so an
+    /// emergency response is never slowed down by the timelock.
     function delayFor(Call[] calldata calls) internal view returns (uint64 delay) {
-        delay = defaultDelay;
+        bool protective = true;
         for (uint256 i; i < calls.length; ++i) {
             if (calls[i].target == address(this)) {
-                uint64 d = selfCallDelay[_selectorOf(calls[i].data)];
+                bytes4 selector = _selectorOf(calls[i].data);
+                if (!_isProtective(selector)) protective = false;
+                uint64 d = selfCallDelay[selector];
                 if (d > delay) delay = d;
+            } else {
+                protective = false;
             }
         }
+        if (protective) return 0;
+        if (defaultDelay > delay) delay = defaultDelay;
     }
+
+    function _isProtective(bytes4 selector) internal pure virtual returns (bool);
 
     function _selectorOf(bytes calldata data) internal pure returns (bytes4) {
         return data.length >= 4 ? bytes4(data[:4]) : bytes4(0);

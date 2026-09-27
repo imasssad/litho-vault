@@ -25,13 +25,15 @@ Guards (Tasklist §1–2):
 | Signature Validator | EIP-712 approval digests bound to chain, account, proposal, calls, validity and epoch; EOA and EIP-1271 verification; the account's own EIP-1271 |
 | Timelock Guard | A default delay for every proposal, plus longer per-function delays for configuration changes |
 | Policy Guard | Target deny/allow lists and per-transaction limits for LITHO and tokens, applied to every proposal |
-| Budget Guard | Daily spending caps per asset, counted on-chain at execution |
+| Budget Guard | Daily spending caps per asset, counted on-chain at execution. For limited tokens the account also measures its actual balance change, so swaps, bridge burns and `transferAndCall` transfers count too |
 | Agent Guard | Per-agent envelope: validity window, allowed targets and functions, per-asset limits (fail closed), daily transaction cap, human cosigners. Agents can never change settings or raise their own permissions |
 | AI Transaction Guard | Optional. Assessments signed by a configured attester, bound to the exact proposal, with expiry. Modes: off, advisory, required review, policy guard (raises the approval requirement by risk, or blocks). AI never approves anything |
 | Recovery Guard | Optional. Guardians can replace a lost key after a quorum and a delay; owners can cancel; requests expire and are voided by any configuration change. Guardians cannot move funds |
 | Trace events | Every state change emits a typed event for indexers and monitoring |
 
-The account contract, factory and the Signature, Timelock, Policy, Budget and Agent guards live in the account. The AI Transaction Guard and Recovery Guard are shared contracts (deployed once) that keep separate state per account; each account's settings in them can only be written by that account's own self-calls.
+The Signature, Timelock, Policy, Budget and Agent guards live in the account. The AI Transaction Guard and Recovery Guard are shared contracts (deployed once) that keep separate state per account; each account's settings in them can only be written by that account's own self-calls, and proposals are not allowed to call them directly. `LithoVaultLens` is a stateless read helper (approval status, proposal state) built on the account's own `evaluate` view.
+
+Emergency actions (cancelling a proposal or a recovery request, revoking an agent) skip the timelock, so a response is never slowed down by it.
 
 ## Repository layout
 
@@ -40,11 +42,12 @@ packages/contracts/
   contracts/
     LithoVaultAccount.sol        account (proposals, execution, administration)
     LithoVaultFactory.sol        deterministic CREATE2 factory (EIP-1167 clones)
+    LithoVaultLens.sol           read-only helper for wallets, SDKs and indexers
     core/                        shared types, storage, events, errors
     modules/                     Signature, Timelock, Policy, Budget and Agent guards
     guards/                      shared AI Transaction and Recovery guards
     test/Mocks.sol               test-only contracts
-  test/                          128 tests incl. property-based fuzzing
+  test/                          141 tests incl. property-based and stateful fuzzing, gas limits
   scripts/                       deploy, contract-size gate, coverage gate
 docs/SECURITY_TEST_MATRIX.md     Milestone 1 test report
 .github/workflows/contracts.yml  contract CI
@@ -62,7 +65,7 @@ npm test                            # all tests
 npm run coverage                    # coverage report; fails below 95% lines / 90% branches
 npm run test:fuzz                   # fuzz tests at 150 runs per property
 npm run size                        # fails if a contract exceeds 24,576 bytes
-npm run deploy:local                # deploys guards, implementation and factory on a local chain
+npm run deploy:local                # deploys guards, implementation, factory and lens on a local chain
 ```
 
 `npm run deploy:lithosphere` deploys to chain 9005 using `DEPLOYER_PRIVATE_KEY` and `LITHO_RPC_URL`, and refuses to run without `CONFIRM_MAINNET=YES`. Mainnet deployment is part of Milestone 3 and comes after the external audit.

@@ -10,6 +10,8 @@ import {
   governBatch,
   proposeAndApprove,
   selfCall,
+  proposalState,
+  isSigner,
 } from "./helpers";
 
 describe("03 · Signer administration and configuration epoch", function () {
@@ -44,7 +46,7 @@ describe("03 · Signer administration and configuration epoch", function () {
   it("removes a signer; the removed signer's approval no longer counts", async function () {
     const { account, alice, bob, carol, frank } = await loadFixture(baseFixture);
     await govern(account, [alice, bob], "removeSigner", [carol.address, 2]);
-    expect(await account.isSigner(carol.address)).to.equal(false);
+    expect(await isSigner(account, carol.address)).to.equal(false);
     const [signers] = await account.getSigners();
     expect([...signers]).to.have.members([alice.address, bob.address]);
     await expect(account.connect(carol).propose([call(frank.address)], 0, 0, ethers.ZeroHash)).to.be.revertedWithCustomError(
@@ -58,7 +60,7 @@ describe("03 · Signer administration and configuration epoch", function () {
     // Removing one of three with threshold 3 leaves 2 < 3: the whole execution reverts.
     const id = await proposeAndApprove(account, alice, [await selfCall(account, "removeSigner", [carol.address, 3])], [bob]);
     await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "CallFailed");
-    expect(await account.isSigner(carol.address)).to.equal(true);
+    expect(await isSigner(account, carol.address)).to.equal(true);
     // Removing an unknown signer fails too.
     const id2 = await proposeAndApprove(account, alice, [await selfCall(account, "removeSigner", [ethers.Wallet.createRandom().address, 2])], [bob]);
     await expect(account.connect(alice).execute(id2)).to.be.revertedWithCustomError(account, "CallFailed");
@@ -119,12 +121,12 @@ describe("03 · Signer administration and configuration epoch", function () {
   it("every configuration change bumps the epoch and makes older proposals stale", async function () {
     const { account, alice, bob, carol, dave, frank } = await loadFixture(baseFixture);
     const payment = await proposeAndApprove(account, alice, [call(frank.address, "0x", 1n)], [bob]);
-    expect(await account.proposalState(payment)).to.equal(ProposalState.READY);
+    expect(await proposalState(account, payment)).to.equal(ProposalState.READY);
     await govern(account, [alice, bob], "addSigner", [dave.address, SignerType.KEY, 2]);
     const changes = await account.queryFilter(account.filters.ConfigurationChanged());
     expect(changes.map((e) => [e.args.previousEpoch, e.args.newEpoch])).to.deep.equal([[1n, 2n]]);
     expect(await account.configEpoch()).to.equal(2n);
-    expect(await account.proposalState(payment)).to.equal(ProposalState.STALE);
+    expect(await proposalState(account, payment)).to.equal(ProposalState.STALE);
     await expect(account.connect(alice).execute(payment)).to.be.revertedWithCustomError(account, "StaleProposal");
     await expect(account.connect(carol).approve(payment)).to.be.revertedWithCustomError(account, "StaleProposal");
     // A stale proposal can still be cancelled by its proposer.

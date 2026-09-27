@@ -41,9 +41,9 @@ contract LithoVaultFactory {
     ) external returns (address account) {
         bytes32 effectiveSalt = _effectiveSalt(msg.sender, signers, types, threshold, minHumanApprovals, salt);
         account = Clones.cloneDeterministic(implementation, effectiveSalt);
-        LithoVaultAccount(payable(account)).initialize(signers, types, threshold, minHumanApprovals);
         isAccount[account] = true;
         emit AccountCreated(account, msg.sender, salt, signers, types, threshold, minHumanApprovals);
+        LithoVaultAccount(payable(account)).initialize(signers, types, threshold, minHumanApprovals);
     }
 
     function predictAddress(

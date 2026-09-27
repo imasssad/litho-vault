@@ -68,6 +68,13 @@ struct Spend {
     uint256 amount;
 }
 
+/// @notice Balances and limits of the limited tokens, captured before a batch runs (memory only).
+struct OutflowSnapshot {
+    address[] assets;
+    uint256[] balances;
+    AssetLimit[] limits;
+}
+
 struct SignerSignature {
     address signer;
     bytes signature;

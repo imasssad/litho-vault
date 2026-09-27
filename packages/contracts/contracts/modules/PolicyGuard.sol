@@ -2,16 +2,20 @@
 pragma solidity 0.8.36;
 
 import {LithoVaultBase} from "../core/LithoVaultBase.sol";
-import {AssetLimit, Call, Spend} from "../core/LithoVaultTypes.sol";
+import {AssetLimit, Call, OutflowSnapshot, Spend} from "../core/LithoVaultTypes.sol";
 
 /// @title PolicyGuard
 /// @notice Account-wide transaction policy (LEP100-15 §36-37). Unlike an opt-in policy, it applies
 /// to every proposal: target deny/allow lists and per-transaction limits for native LITHO and for
 /// LEP100/ERC-20 tokens.
-/// @dev Token amounts are decoded from ERC-20 `transfer`, `transferFrom` (from this account),
-/// `approve` and `increaseAllowance` calldata. Other token-moving patterns (for example router swaps)
-/// are not decoded; restrict those with the target allowlist. Self-calls are configuration changes
-/// and are exempt from the target lists, but still pass the timelock and quorum.
+/// @dev Two layers protect token limits:
+/// 1. Declared spends: amounts decoded from ERC-20/LEP100 `transfer`, `transferFrom` (from this
+///    account), `approve` and `increaseAllowance` calldata, checked when a proposal is created.
+/// 2. Measured outflows: for every token with a limit, the account's balance is read before and
+///    after the batch, and any decrease beyond the declared amount is charged too (see
+///    BudgetGuard). This catches swaps, bridge burns and `transferAndCall`-style patterns.
+/// Self-calls are configuration changes and are exempt from the target lists, but still pass the
+/// timelock and quorum.
 abstract contract PolicyGuard is LithoVaultBase {
     bytes4 internal constant ERC20_TRANSFER = 0xa9059cbb;
     bytes4 internal constant ERC20_TRANSFER_FROM = 0x23b872dd;
@@ -20,6 +24,9 @@ abstract contract PolicyGuard is LithoVaultBase {
 
     /// @notice Spending limits per asset; address(0) is native LITHO. Zero means no limit.
     mapping(address asset => AssetLimit) public assetLimit;
+    uint256 public constant MAX_LIMITED_ASSETS = 16;
+    /// @dev Tokens (not native LITHO) that have a limit; their balances are measured on execution.
+    address[] internal _limitedAssets;
     bool public targetAllowlistEnabled;
     mapping(address target => bool) public targetAllowed;
     mapping(address target => bool) public targetDenied;
@@ -33,9 +40,11 @@ abstract contract PolicyGuard is LithoVaultBase {
     error TargetDenied(address target); // LEP15_POLICY_VIOLATION
     error TargetNotAllowed(address target); // LEP15_POLICY_VIOLATION
     error TxLimitExceeded(address asset, uint256 amount, uint256 limit); // LEP15_POLICY_VIOLATION
+    error TooManyLimitedAssets();
 
     function setAssetLimit(address asset, uint128 maxPerTx, uint128 maxPerDay) external onlySelf {
         assetLimit[asset] = AssetLimit(maxPerTx, maxPerDay);
+        if (asset != address(0)) _trackLimitedAsset(asset, maxPerTx != 0 || maxPerDay != 0);
         emit AssetLimitSet(asset, maxPerTx, maxPerDay);
         _bumpEpoch();
     }
@@ -60,9 +69,54 @@ abstract contract PolicyGuard is LithoVaultBase {
         _bumpEpoch();
     }
 
+    function limitedAssets() external view returns (address[] memory) {
+        return _limitedAssets;
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Internal checks
     // ---------------------------------------------------------------------------------------------
+
+    function _trackLimitedAsset(address asset, bool limited) private {
+        uint256 n = _limitedAssets.length;
+        for (uint256 i; i < n; ++i) {
+            if (_limitedAssets[i] == asset) {
+                if (!limited) {
+                    _limitedAssets[i] = _limitedAssets[n - 1];
+                    _limitedAssets.pop();
+                }
+                return;
+            }
+        }
+        if (limited) {
+            if (n >= MAX_LIMITED_ASSETS) revert TooManyLimitedAssets();
+            _limitedAssets.push(asset);
+        }
+    }
+
+    /// @dev Captures native LITHO (index 0) and the limited tokens, their balances and their limits
+    /// before a batch runs, so a configuration change inside the same batch cannot change how the
+    /// batch is measured.
+    function _snapshotLimitedAssets() internal view returns (OutflowSnapshot memory snapshot) {
+        uint256 n = _limitedAssets.length + 1;
+        snapshot.assets = new address[](n);
+        snapshot.balances = new uint256[](n);
+        snapshot.limits = new AssetLimit[](n);
+        snapshot.limits[0] = assetLimit[address(0)];
+        for (uint256 i = 1; i < n; ++i) {
+            address asset = _limitedAssets[i - 1];
+            snapshot.assets[i] = asset;
+            snapshot.balances[i] = _tokenBalance(asset);
+            snapshot.limits[i] = assetLimit[asset];
+        }
+    }
+
+    /// @dev A token whose `balanceOf` fails or returns malformed data reads as zero, so it can only
+    /// ever look like an inflow, never make execution revert.
+    function _tokenBalance(address token) internal view returns (uint256) {
+        (bool ok, bytes memory ret) = token.staticcall(abi.encodeWithSelector(0x70a08231, address(this)));
+        return ok && ret.length >= 32 ? abi.decode(ret, (uint256)) : 0;
+    }
 
     function _checkTargets(Call[] calldata calls) internal view {
         for (uint256 i; i < calls.length; ++i) {

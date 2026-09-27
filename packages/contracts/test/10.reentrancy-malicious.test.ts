@@ -88,22 +88,38 @@ describe("10 · Reentrancy and malicious calldata", function () {
     expect(await reenter(f, f.account.interface.encodeFunctionData("changeThreshold", [1]))).to.equal("OnlySelf");
   });
 
+  it("proposals cannot call the shared guards directly (settings bypass)", async function () {
+    const f = await loadFixture(probeFixture);
+    const ai = f.aiGuard.interface.encodeFunctionData("setConfig", [
+      { mode: 0, failMode: 0, attester: ethers.ZeroAddress, maxRiskScore: 0, moderateRisk: 0, highRisk: 0, moderateThreshold: 0, highThreshold: 0 },
+    ]);
+    const rec = f.recoveryGuard.interface.encodeFunctionData("setConfig", [{ enabled: true, threshold: 9, delay: DAY, window: DAY }]);
+    for (const c of [call(await f.aiGuard.getAddress(), ai), call(await f.recoveryGuard.getAddress(), rec)]) {
+      await expect(f.account.connect(f.alice).propose([c], 0, 0, ZERO_HASH)).to.be.revertedWithCustomError(f.account, "InvalidCalls");
+    }
+  });
+
   it("a recovery cannot be applied from inside an execution", async function () {
     const f = await loadFixture(probeFixture);
     const addr = await f.account.getAddress();
     await govern(f.account, [f.alice, f.bob], "configureRecovery", [{ enabled: true, threshold: 2, delay: DAY, window: DAY }]);
-    await f.recoveryGuard.connect(f.g1).propose(addr, f.alice.address, f.frank.address);
-    await f.recoveryGuard.connect(f.g2).approve(addr, 1);
+    await f.recoveryGuard.connect(f.g1).proposeRecovery(addr, f.alice.address, f.frank.address);
+    await f.recoveryGuard.connect(f.g2).approveRecovery(addr, 1);
     await increaseTime(DAY);
+    // A contract called during execution asks the guard to execute the matured request.
+    await f.probe.configure(
+      await f.recoveryGuard.getAddress(),
+      f.recoveryGuard.interface.encodeFunctionData("executeRecovery", [addr, 1]),
+    );
     const id = await proposeAndApprove(
       f.account,
       f.alice,
-      [call(await f.recoveryGuard.getAddress(), f.recoveryGuard.interface.encodeFunctionData("execute", [addr, 1]))],
+      [call(await f.probe.getAddress(), f.probe.interface.encodeFunctionData("trigger"))],
       [f.bob],
     );
-    await expect(f.account.connect(f.alice).execute(id))
-      .to.be.revertedWithCustomError(f.account, "CallFailed")
-      .withArgs(0n, f.account.interface.encodeErrorResult("Reentrancy", []));
+    await f.account.connect(f.alice).execute(id);
+    expect(await f.probe.callbackSucceeded()).to.equal(false);
+    expect(errorName(f.account.interface, await f.probe.callbackRevertData())).to.equal("Reentrancy");
     expect((await f.recoveryGuard.requestOf(addr, 1)).executed).to.equal(false);
   });
 

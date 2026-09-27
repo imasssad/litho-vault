@@ -6,8 +6,12 @@ import {RecoveryConfig, RecoveryRequest, SignerType} from "../core/LithoVaultTyp
 
 /// @title RecoveryGuard
 /// @notice Opt-in delayed signer recovery shared by all Litho Vault accounts (LEP100-15 §71-73).
-/// State is kept per account; an account's configuration can only be written by that account.
-/// @dev Guarantees:
+/// State is kept per account; an account's configuration can only be written by that account, and
+/// accounts refuse proposals that call this contract directly, so it is only reachable through the
+/// account's own timelocked self-calls.
+/// @dev Function names deliberately avoid ERC-20 selectors (e.g. `approve(address,uint256)`) so
+/// wallets and decoders never mistake a recovery action for a token approval.
+/// Guarantees:
 /// - Recovery is disabled until the account enables it through a self-call.
 /// - Guardians are the account's RECOVERY signers. They can only replace a KEY or CONTRACT signer;
 ///   they cannot move funds, touch policies, or replace guardians or agents.
@@ -52,7 +56,7 @@ contract RecoveryGuard {
 
     /// @notice Set the caller's recovery configuration. Accounts call this from a self-call and
     /// then check that the threshold fits their guardian set.
-    function configure(RecoveryConfig calldata config) external {
+    function setConfig(RecoveryConfig calldata config) external {
         if (config.enabled) {
             if (config.threshold == 0) revert InvalidRecoveryConfig();
             if (config.delay < MIN_RECOVERY_DELAY || config.window < MIN_RECOVERY_WINDOW) revert InvalidRecoveryConfig();
@@ -63,7 +67,7 @@ contract RecoveryGuard {
     }
 
     /// @notice Cancel one of the caller's requests. Accounts call this from a self-call.
-    function cancel(uint256 requestId) external {
+    function cancelRequest(uint256 requestId) external {
         RecoveryRequest storage request = _requests[msg.sender][requestId];
         if (request.proposer == address(0)) revert RecoveryNotFound();
         if (request.executed || request.cancelled) revert RecoveryNotOpen();
@@ -71,7 +75,7 @@ contract RecoveryGuard {
         emit RecoveryCancelled(msg.sender, requestId);
     }
 
-    function propose(address account, address oldSigner, address newSigner) external returns (uint256 requestId) {
+    function proposeRecovery(address account, address oldSigner, address newSigner) external returns (uint256 requestId) {
         RecoveryConfig memory config = _configs[account];
         if (!config.enabled) revert RecoveryDisabled();
         ILithoVaultAccount vault = ILithoVaultAccount(account);
@@ -99,21 +103,21 @@ contract RecoveryGuard {
         _approve(account, requestId, msg.sender);
     }
 
-    function approve(address account, uint256 requestId) external {
+    function approveRecovery(address account, uint256 requestId) external {
         if (ILithoVaultAccount(account).signerType(msg.sender) != SignerType.RECOVERY) revert NotGuardian();
         _approve(account, requestId, msg.sender);
     }
 
     /// @notice Execute a matured request. Anyone may call it; the guardian quorum is the authority.
-    function execute(address account, uint256 requestId) external {
+    function executeRecovery(address account, uint256 requestId) external {
         RecoveryConfig memory config = _configs[account];
         if (!config.enabled) revert RecoveryDisabled();
         RecoveryRequest storage request = _requireOpen(account, requestId);
         if (block.timestamp < request.executeAfter) revert RecoveryNotReady();
         if (approvals(account, requestId) < config.threshold) revert RecoveryNotReady();
         request.executed = true;
-        ILithoVaultAccount(account).applyRecovery(request.oldSigner, request.newSigner);
         emit RecoveryExecuted(account, requestId, request.oldSigner, request.newSigner);
+        ILithoVaultAccount(account).applyRecovery(request.oldSigner, request.newSigner);
     }
 
     function configOf(address account) external view returns (RecoveryConfig memory) {
