@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+pragma solidity 0.8.36;
+
+import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import {ERC1155} from "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+
+/// @dev Test-only contracts. Not deployed to any network.
+
+contract MockToken is ERC20 {
+    constructor() ERC20("Mock LEP100", "MLEP") {}
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
+}
+
+contract MockNFT is ERC721 {
+    constructor() ERC721("Mock NFT", "MNFT") {}
+
+    function mint(address to, uint256 id) external {
+        _mint(to, id);
+    }
+}
+
+contract MockMultiToken is ERC1155 {
+    constructor() ERC1155("") {}
+
+    function mint(address to, uint256 id, uint256 amount) external {
+        _mint(to, id, amount, "");
+    }
+}
+
+/// @dev Records calls so tests can check execution order and values.
+contract CallRecorder {
+    uint256 public count;
+    uint256 public lastValue;
+    bytes public lastData;
+    address public lastSender;
+
+    function record(uint256 tag) external payable returns (uint256) {
+        count += 1;
+        lastValue = msg.value;
+        lastData = msg.data;
+        lastSender = msg.sender;
+        return tag * 2;
+    }
+
+    function fail() external pure {
+        revert("CallRecorder: fail");
+    }
+
+    receive() external payable {}
+}
+
+/// @dev EIP-1271 contract signer controlled by one EOA (e.g. a hardware-wallet-backed contract).
+contract MockContractSigner {
+    address public owner;
+    bool public forceInvalid;
+
+    constructor(address owner_) {
+        owner = owner_;
+    }
+
+    function setForceInvalid(bool value) external {
+        forceInvalid = value;
+    }
+
+    function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4) {
+        if (forceInvalid) return 0xffffffff;
+        (address recovered, ECDSA.RecoverError err,) = ECDSA.tryRecover(hash, signature);
+        return err == ECDSA.RecoverError.NoError && recovered == owner ? bytes4(0x1626ba7e) : bytes4(0xffffffff);
+    }
+
+    /// @dev Lets the controlling EOA act on-chain through this contract.
+    function forward(address target, bytes calldata data) external returns (bytes memory) {
+        require(msg.sender == owner, "not owner");
+        (bool ok, bytes memory ret) = target.call(data);
+        if (!ok) {
+            assembly {
+                revert(add(ret, 0x20), mload(ret))
+            }
+        }
+        return ret;
+    }
+}
+
+/// @dev A call target that, when executed by the account, calls back into it with preset calldata
+/// and records how the callback ended. Used to prove the reentrancy lock on every entry point.
+contract ReentrancyProbe {
+    address public account;
+    bytes public callbackData;
+    bool public callbackSucceeded;
+    bytes public callbackRevertData;
+
+    function configure(address account_, bytes calldata callbackData_) external {
+        account = account_;
+        callbackData = callbackData_;
+    }
+
+    function trigger() external payable {
+        (bool ok, bytes memory ret) = account.call(callbackData);
+        callbackSucceeded = ok;
+        callbackRevertData = ret;
+    }
+
+    /// @dev Lets the probe act as a signer (it is registered as a CONTRACT signer in tests).
+    function forward(bytes calldata data) external {
+        (bool ok, bytes memory ret) = account.call(data);
+        if (!ok) {
+            assembly {
+                revert(add(ret, 0x20), mload(ret))
+            }
+        }
+    }
+
+    function isValidSignature(bytes32, bytes calldata) external pure returns (bytes4) {
+        return 0xffffffff;
+    }
+}
+
+/// @dev Returns a huge revert payload or burns gas; used for malicious-call tests.
+contract MaliciousTarget {
+    function returnBomb() external pure {
+        assembly {
+            revert(0, 10000)
+        }
+    }
+}

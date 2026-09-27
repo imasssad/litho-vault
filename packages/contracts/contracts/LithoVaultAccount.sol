@@ -1,0 +1,478 @@
+// SPDX-License-Identifier: Apache-2.0
+pragma solidity 0.8.36;
+
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
+import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
+import {IERC1155Receiver} from "@openzeppelin/contracts/token/ERC1155/IERC1155Receiver.sol";
+
+import {LithoVaultBase} from "./core/LithoVaultBase.sol";
+import {
+    AgentPermission,
+    AIConfig,
+    ApprovalStatus,
+    Call,
+    Proposal,
+    ProposalState,
+    ProposalStatus,
+    RecoveryConfig,
+    SignerSignature,
+    SignerType,
+    Spend
+} from "./core/LithoVaultTypes.sol";
+import {AITransactionGuard} from "./guards/AITransactionGuard.sol";
+import {RecoveryGuard} from "./guards/RecoveryGuard.sol";
+import {AgentGuard} from "./modules/AgentGuard.sol";
+import {BudgetGuard} from "./modules/BudgetGuard.sol";
+import {SignatureValidator} from "./modules/SignatureValidator.sol";
+import {TimelockGuard} from "./modules/TimelockGuard.sol";
+
+/// @title LithoVaultAccount
+/// @notice LEP100-15 multisignature smart account for Lithosphere (EVM profile).
+/// @dev Deployed as EIP-1167 clones by LithoVaultFactory. Only CALL is supported; there is no
+/// delegatecall path and no upgrade mechanism. Every configuration change is a self-call that must
+/// pass the same proposal, approval, timelock and execution lifecycle as a payment.
+contract LithoVaultAccount is
+    SignatureValidator,
+    TimelockGuard,
+    BudgetGuard,
+    AgentGuard,
+    IERC721Receiver,
+    IERC1155Receiver
+{
+    string public constant STANDARD = "LEP100-15";
+    uint32 public constant STANDARD_VERSION = 1;
+
+    /// @notice Shared guard contracts. Their per-account settings are written only by self-calls.
+    AITransactionGuard public immutable aiGuard;
+    RecoveryGuard public immutable recoveryGuard;
+
+    error AIAssessmentRequired(); // LEP15_AI_REQUIRED / LEP15_AI_ASSESSMENT_EXPIRED
+    error AIRiskTooHigh(); // LEP15_AI_RISK_EXCEEDED
+    error InvalidRecoveryConfig();
+
+    /// @dev Locks the implementation contract; clones are initialized by the factory. Clones share
+    /// the implementation's code, so they share these immutable guard addresses.
+    constructor(AITransactionGuard aiGuard_, RecoveryGuard recoveryGuard_) EIP712("LithoVault", "1") {
+        if (address(aiGuard_).code.length == 0 || address(recoveryGuard_).code.length == 0) revert NotAuthorized();
+        aiGuard = aiGuard_;
+        recoveryGuard = recoveryGuard_;
+        _initialized = true;
+    }
+
+    function initialize(
+        address[] calldata signers,
+        SignerType[] calldata types,
+        uint256 threshold_,
+        uint256 minHumanApprovals_
+    ) external {
+        if (_initialized) revert AlreadyInitialized();
+        _initialized = true;
+        if (signers.length == 0 || signers.length != types.length) revert InvalidThreshold();
+        for (uint256 i; i < signers.length; ++i) {
+            _addSigner(signers[i], types[i]);
+        }
+        threshold = threshold_;
+        minHumanApprovals = minHumanApprovals_;
+        configEpoch = 1;
+        _checkInvariants();
+        emit AccountInitialized(signers, types, threshold_, minHumanApprovals_);
+    }
+
+    receive() external payable {
+        emit Deposit(msg.sender, msg.value);
+    }
+
+    // =============================================================================================
+    // Proposal lifecycle
+    // =============================================================================================
+
+    /// @notice Create a proposal: an atomic batch of calls. The proposer's approval is added.
+    /// @param validAfter earliest execution time (0 = as soon as the timelock allows).
+    /// @param validUntil latest execution time (0 = no expiry).
+    function propose(Call[] calldata calls, uint64 validAfter, uint64 validUntil, bytes32 metadataHash)
+        external
+        nonReentrant
+        returns (uint256 id)
+    {
+        SignerType proposerType = signerType[msg.sender];
+        bool isAgent = proposerType == SignerType.AGENT;
+        if (!_isHuman(proposerType)) {
+            if (!isAgent || !_agentActive(msg.sender) || !_agentPermission[msg.sender].canPropose) {
+                revert NotAuthorized();
+            }
+        }
+        if (calls.length == 0 || calls.length > MAX_CALLS) revert InvalidCalls();
+        for (uint256 i; i < calls.length; ++i) {
+            if (calls[i].target == address(0)) revert InvalidCalls();
+        }
+
+        _checkTargets(calls);
+        Spend[] memory spends = _collectSpends(calls);
+        _checkTxLimits(spends);
+
+        uint64 earliest = uint64(block.timestamp) + delayFor(calls);
+        uint64 executableAt = validAfter > earliest ? validAfter : earliest;
+        if (validUntil != 0 && validUntil < executableAt) revert InvalidValidity();
+
+        id = ++proposalCount;
+        Proposal storage p = _proposals[id];
+        p.proposer = msg.sender;
+        p.status = ProposalStatus.PENDING;
+        p.configEpoch = configEpoch;
+        p.createdAt = uint64(block.timestamp);
+        p.executableAt = executableAt;
+        p.validUntil = validUntil;
+        p.callsHash = hashCalls(calls);
+        p.metadataHash = metadataHash;
+
+        Call[] storage storedCalls = _proposalCalls[id];
+        for (uint256 i; i < calls.length; ++i) {
+            Call storage c = storedCalls.push();
+            c.target = calls[i].target;
+            c.value = calls[i].value;
+            c.data = calls[i].data;
+        }
+        Spend[] storage storedSpends = _proposalSpends[id];
+        for (uint256 i; i < spends.length; ++i) {
+            storedSpends.push(spends[i]);
+        }
+
+        emit ProposalCreated(id, msg.sender, p.callsHash, executableAt, validUntil, metadataHash, p.configEpoch);
+
+        if (isAgent) {
+            _checkAgentEnvelope(msg.sender, id);
+            if (_agentPermission[msg.sender].canApprove) _recordApproval(id, msg.sender);
+        } else {
+            _recordApproval(id, msg.sender);
+        }
+    }
+
+    function approve(uint256 id) external nonReentrant {
+        _requireOpen(id);
+        _approveAs(id, msg.sender);
+    }
+
+    /// @notice Record approvals signed off-chain (EIP-712). Anyone may submit them.
+    /// @dev Signatures must be sorted by strictly increasing signer address. Signers who already
+    /// approved on-chain are skipped.
+    function approveWithSignatures(uint256 id, SignerSignature[] calldata signatures) external nonReentrant {
+        _approveWithSignatures(id, signatures);
+    }
+
+    function revoke(uint256 id) external nonReentrant {
+        Proposal storage p = _proposals[id];
+        if (p.status == ProposalStatus.NONE) revert ProposalNotFound();
+        if (p.status != ProposalStatus.PENDING) revert NotPending();
+        if (!isApproved[id][msg.sender]) revert NotApproved();
+        isApproved[id][msg.sender] = false;
+        emit ApprovalRevoked(id, msg.sender);
+    }
+
+    /// @notice Cancel a pending proposal. The proposer may cancel their own proposal directly;
+    /// any proposal can be cancelled by the account itself through an approved self-call.
+    function cancel(uint256 id) external {
+        Proposal storage p = _proposals[id];
+        if (p.status == ProposalStatus.NONE) revert ProposalNotFound();
+        if (p.status != ProposalStatus.PENDING) revert NotPending();
+        if (msg.sender != address(this)) {
+            _requireNotEntered();
+            if (msg.sender != p.proposer) revert NotAuthorized();
+        }
+        p.status = ProposalStatus.CANCELLED;
+        emit ProposalCancelled(id, msg.sender);
+    }
+
+    /// @notice Execute a ready proposal. Callable by human signers and by agents allowed to execute.
+    function execute(uint256 id) external nonReentrant returns (bytes[] memory results) {
+        SignerType t = signerType[msg.sender];
+        if (!_isHuman(t)) {
+            if (t != SignerType.AGENT || !_agentActive(msg.sender) || !_agentPermission[msg.sender].canExecute) {
+                revert NotAuthorized();
+            }
+        }
+        return _execute(id);
+    }
+
+    /// @notice Record off-chain approvals and execute in one transaction (relayer friendly).
+    function executeWithSignatures(uint256 id, SignerSignature[] calldata signatures)
+        external
+        nonReentrant
+        returns (bytes[] memory results)
+    {
+        _approveWithSignatures(id, signatures);
+        return _execute(id);
+    }
+
+    // =============================================================================================
+    // Signer administration (self-call only)
+    // =============================================================================================
+
+    function addSigner(address signer, SignerType t, uint256 newThreshold) external onlySelf {
+        _addSigner(signer, t);
+        _setThreshold(newThreshold);
+        _afterConfigChange();
+    }
+
+    function removeSigner(address signer, uint256 newThreshold) external onlySelf {
+        _removeSigner(signer);
+        _setThreshold(newThreshold);
+        _afterConfigChange();
+    }
+
+    function replaceSigner(address oldSigner, address newSigner) external onlySelf {
+        _replaceSigner(oldSigner, newSigner);
+        _afterConfigChange();
+    }
+
+    function changeThreshold(uint256 newThreshold) external onlySelf {
+        _setThreshold(newThreshold);
+        _afterConfigChange();
+    }
+
+    function setMinHumanApprovals(uint256 value) external onlySelf {
+        minHumanApprovals = value;
+        emit MinHumanApprovalsChanged(value);
+        _afterConfigChange();
+    }
+
+    // =============================================================================================
+    // Guard configuration (self-call only; stored in the shared guard contracts)
+    // =============================================================================================
+
+    function setAIConfig(AIConfig calldata config) external onlySelf {
+        aiGuard.setConfig(config);
+        _afterConfigChange();
+    }
+
+    function configureRecovery(RecoveryConfig calldata config) external onlySelf {
+        recoveryGuard.configure(config);
+        _afterConfigChange();
+    }
+
+    function cancelRecovery(uint256 requestId) external onlySelf {
+        recoveryGuard.cancel(requestId);
+    }
+
+    /// @notice Called by the RecoveryGuard to replace a KEY or CONTRACT signer after a guardian
+    /// quorum and delay.
+    function applyRecovery(address oldSigner, address newSigner) external nonReentrant {
+        if (msg.sender != address(recoveryGuard)) revert NotAuthorized();
+        if (!_isHuman(signerType[oldSigner])) revert InvalidSigner(oldSigner);
+        _replaceSigner(oldSigner, newSigner);
+        _afterConfigChange();
+    }
+
+    // =============================================================================================
+    // Views
+    // =============================================================================================
+
+    function standard() external pure returns (string memory) {
+        return STANDARD;
+    }
+
+    function standardVersion() external pure returns (uint32) {
+        return STANDARD_VERSION;
+    }
+
+    function getSigners() external view returns (address[] memory signers, SignerType[] memory types) {
+        signers = _signers;
+        types = new SignerType[](signers.length);
+        for (uint256 i; i < signers.length; ++i) {
+            types[i] = signerType[signers[i]];
+        }
+    }
+
+    function signerCounts() external view returns (uint256 humans, uint256 agents, uint256 guardians) {
+        return (_humanCount, _agentCount, _guardianCount);
+    }
+
+    function isSigner(address account) external view returns (bool) {
+        return signerType[account] != SignerType.NONE;
+    }
+
+    function proposal(uint256 id) external view returns (Proposal memory) {
+        return _proposals[id];
+    }
+
+    function proposalCalls(uint256 id) external view returns (Call[] memory) {
+        return _proposalCalls[id];
+    }
+
+    /// @notice Amount per asset the proposal moves out of the account (policy and budget input).
+    function proposalSpends(uint256 id) external view returns (Spend[] memory) {
+        return _proposalSpends[id];
+    }
+
+    /// @notice Approvals that currently count for a proposal and what it needs.
+    function approvalStatus(uint256 id) public view returns (ApprovalStatus memory s) {
+        uint8 aiBlock;
+        (s.humanApprovals, s.agentApprovals,, aiBlock, s.requiredApprovals) = _evaluate(id);
+        s.requiredHumanApprovals = minHumanApprovals;
+        s.aiBlocked = aiBlock != 0;
+        s.thresholdMet = !s.aiBlocked && s.humanApprovals >= minHumanApprovals
+            && s.humanApprovals + s.agentApprovals >= s.requiredApprovals;
+    }
+
+    function proposalState(uint256 id) external view returns (ProposalState) {
+        Proposal storage p = _proposals[id];
+        if (p.status == ProposalStatus.NONE) return ProposalState.NONE;
+        if (p.status == ProposalStatus.EXECUTED) return ProposalState.EXECUTED;
+        if (p.status == ProposalStatus.CANCELLED) return ProposalState.CANCELLED;
+        if (p.configEpoch != configEpoch) return ProposalState.STALE;
+        if (p.validUntil != 0 && block.timestamp > p.validUntil) return ProposalState.EXPIRED;
+        if (!approvalStatus(id).thresholdMet) return ProposalState.PENDING;
+        if (block.timestamp < p.executableAt) return ProposalState.QUEUED;
+        return ProposalState.READY;
+    }
+
+    // =============================================================================================
+    // Token receivers and interface detection
+    // =============================================================================================
+
+    function onERC721Received(address, address, uint256, bytes calldata) external pure returns (bytes4) {
+        return IERC721Receiver.onERC721Received.selector;
+    }
+
+    function onERC1155Received(address, address, uint256, uint256, bytes calldata) external pure returns (bytes4) {
+        return IERC1155Receiver.onERC1155Received.selector;
+    }
+
+    function onERC1155BatchReceived(address, address, uint256[] calldata, uint256[] calldata, bytes calldata)
+        external
+        pure
+        returns (bytes4)
+    {
+        return IERC1155Receiver.onERC1155BatchReceived.selector;
+    }
+
+    function supportsInterface(bytes4 interfaceId) external pure returns (bool) {
+        return interfaceId == type(IERC165).interfaceId || interfaceId == type(IERC721Receiver).interfaceId
+            || interfaceId == type(IERC1155Receiver).interfaceId || interfaceId == type(IERC1271).interfaceId;
+    }
+
+    // =============================================================================================
+    // Internals
+    // =============================================================================================
+
+    function _execute(uint256 id) internal returns (bytes[] memory results) {
+        Proposal storage p = _requireOpen(id);
+        if (block.timestamp < p.executableAt) revert TimelockActive(p.executableAt);
+
+        (uint256 humans, uint256 agents, address[] memory countedAgents, uint8 aiBlock, uint256 required) =
+            _evaluate(id);
+        if (aiBlock == 1) revert AIAssessmentRequired();
+        if (aiBlock == 2) revert AIRiskTooHigh();
+        if (humans < minHumanApprovals || humans + agents < required) revert NotReady();
+
+        // Effects before interactions: the proposal is consumed and budgets are charged before any
+        // external call. A failing call reverts all of it.
+        p.status = ProposalStatus.EXECUTED;
+        _consumeAccountBudget(_proposalSpends[id]);
+        for (uint256 i; i < agents; ++i) {
+            _consumeAgentBudget(countedAgents[i], id);
+        }
+
+        Call[] storage calls = _proposalCalls[id];
+        results = new bytes[](calls.length);
+        for (uint256 i; i < calls.length; ++i) {
+            (bool ok, bytes memory ret) = calls[i].target.call{value: calls[i].value}(calls[i].data);
+            if (!ok) revert CallFailed(i, ret);
+            results[i] = ret;
+        }
+        emit ProposalExecuted(id, msg.sender);
+    }
+
+    function _approveWithSignatures(uint256 id, SignerSignature[] calldata signatures) internal {
+        _requireOpen(id);
+        bytes32 digest = approvalDigest(id);
+        address previous;
+        for (uint256 i; i < signatures.length; ++i) {
+            address signer = signatures[i].signer;
+            if (signer <= previous) revert UnsortedSignatures();
+            previous = signer;
+            if (!_isValidSignatureOf(signer, digest, signatures[i].signature)) revert InvalidSignature(signer);
+            if (isApproved[id][signer]) continue;
+            _approveAs(id, signer);
+        }
+    }
+
+    /// @dev Caller must have checked that the proposal is open.
+    function _approveAs(uint256 id, address signer) internal {
+        SignerType t = signerType[signer];
+        if (t == SignerType.AGENT) {
+            if (!_agentActive(signer) || !_agentPermission[signer].canApprove) revert AgentNotAuthorized(signer);
+            _checkAgentEnvelope(signer, id);
+        } else if (!_isHuman(t)) {
+            revert NotAuthorized();
+        }
+        if (isApproved[id][signer]) revert AlreadyApproved();
+        _recordApproval(id, signer);
+    }
+
+    function _recordApproval(uint256 id, address signer) internal {
+        isApproved[id][signer] = true;
+        emit ApprovalAdded(id, signer);
+    }
+
+    /// @dev Counts approvals live from the current signer set, so removed signers, revoked or
+    /// expired agents, and agents without human cosigners or budget never count. Then applies the
+    /// AI gate: the requirement is the threshold, raised (never lowered) by AI escalation.
+    /// `aiBlock`: 0 = not blocked, 1 = assessment missing or expired, 2 = risk too high.
+    function _evaluate(uint256 id)
+        internal
+        view
+        returns (uint256 humans, uint256 agents, address[] memory counted, uint8 aiBlock, uint256 required)
+    {
+        uint256 n = _signers.length;
+        for (uint256 i; i < n; ++i) {
+            address s = _signers[i];
+            if (isApproved[id][s] && _isHuman(signerType[s])) ++humans;
+        }
+        uint256 escalated;
+        bool assessed;
+        (aiBlock, escalated, assessed) = aiGuard.gate(address(this), id, humans == _humanCount);
+        required = threshold;
+        if (escalated > required) {
+            uint256 approvers = _approverCount();
+            required = escalated > approvers ? approvers : escalated;
+        }
+        counted = new address[](n);
+        for (uint256 i; i < n; ++i) {
+            address s = _signers[i];
+            if (signerType[s] == SignerType.AGENT && isApproved[id][s] && _agentApprovalCounts(s, id, humans, assessed)) {
+                counted[agents++] = s;
+            }
+        }
+    }
+
+    function _agentApprovalCounts(address agent, uint256 id, uint256 humans, bool assessed) internal view returns (bool) {
+        AgentPermission storage perm = _agentPermission[agent];
+        if (!_agentActive(agent) || !perm.canApprove) return false;
+        if (humans < perm.minHumanCosigners) return false;
+        if (perm.requireAIAssessment && !assessed) return false;
+        return _agentBudgetAvailable(agent, id);
+    }
+
+    function _setThreshold(uint256 newThreshold) private {
+        threshold = newThreshold;
+        emit ThresholdChanged(newThreshold);
+    }
+
+    function _afterConfigChange() private {
+        _bumpEpoch();
+        _checkInvariants();
+    }
+
+    /// @dev Also keeps an enabled recovery quorum reachable when guardians are removed.
+    function _checkInvariants() internal view override {
+        super._checkInvariants();
+        RecoveryConfig memory recovery = recoveryGuard.configOf(address(this));
+        if (recovery.enabled && recovery.threshold > _guardianCount) revert InvalidRecoveryConfig();
+    }
+
+    function _onSignerRemoved(address signer, SignerType t) internal override {
+        if (t == SignerType.AGENT) _clearAgent(signer);
+    }
+}

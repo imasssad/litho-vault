@@ -1,0 +1,24 @@
+{
+  "name": "@litho-vault/contracts",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "coverage": "hardhat coverage && node scripts/check-coverage.js",
+    "size": "hardhat run scripts/contract-sizes.ts"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "6.1.2",
+    "@types/node": "22.10.7",
+    "fast-check": "3.23.2",
+    "hardhat": "2.29.1",
+    "solc": "0.8.36",
+    "ts-node": "10.9.2",
+    "typescript": "5.6.3"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.0.2"
+  }
+}
