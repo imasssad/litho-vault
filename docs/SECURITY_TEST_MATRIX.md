@@ -1,0 +1,89 @@
+# Milestone 1 security test report
+
+Contracts: `packages/contracts` (Solidity 0.8.36, EVM target Paris, OpenZeppelin 5.0.2).
+Suite: 128 tests in `packages/contracts/test`, including 7 property-based fuzz tests.
+Coverage (solidity-coverage): **100% of lines, 96.8% of branches**. CI fails below 95% lines or 90% branches.
+
+Reproduce:
+
+```bash
+npm ci
+cd packages/contracts
+npm test            # all tests
+npm run coverage    # coverage + gate
+npm run test:fuzz   # fuzz tests at 150 runs per property
+npm run size        # EIP-170 contract size gate
+```
+
+## Tasklist §8 — Security validation
+
+Test names are quoted from the files below; `NN` is the file prefix in `packages/contracts/test/`.
+
+| # | §8 item | How it is prevented | Tests |
+|---|---|---|---|
+| 1 | Threshold bypass | Approvals are counted live from the current signer set; the human minimum always applies; AI can only raise the requirement | 02 "proposes, auto-approves the proposer, approves, executes once"; 07 "agents alone never satisfy the human minimum"; 09 "AI never adds approvals"; 11 "threshold boundary" (fuzz) |
+| 2 | Duplicate approvals | One approval per signer per proposal; signature bundles must be strictly sorted | 02 "rejects duplicate approvals and does not double count"; 04 "rejects unsorted or duplicated signer entries"; 08 recovery `AlreadyApproved`; 11 "approval and revocation ordering" (fuzz) |
+| 3 | Replay attacks | One execution path; a proposal is marked executed before any call and can never run again | 04 "an executed proposal cannot be executed again with the same signatures (replay)"; 02 execute-once; 11 "nonces" (fuzz) |
+| 4 | Cross-chain replay | EIP-712 domain binds chain ID and account address | 04 "signatures for one chain are rejected on another"; 04 "signatures for one account are rejected by another with the same proposal ID" |
+| 5 | Signer removal | Invariants re-checked after every change; removed signers stop counting immediately | 03 "removes a signer…", "refuses to remove a signer when the threshold or human minimum would break", "cannot remove the last human even with agents present"; 08 "cannot remove guardians below an enabled recovery quorum" |
+| 6 | Malicious signer replacement | Replacement keeps slot and type; new signer must be fresh, non-zero, not the account; agent permissions never carry over | 03 "refuses malicious replacements"; 07 "replacing an agent gives the new key no permissions"; 08 "guardians can only replace KEY or CONTRACT signers with a fresh address" |
+| 7 | Nonce reuse | Proposal IDs are sequential and unique; the digest includes the ID | 11 "nonces: proposal IDs are unique and strictly increasing" (fuzz); 04 "a signature for one proposal cannot approve a different (mutated) proposal" |
+| 8 | Reentrancy | Lock on every state-changing entry point; effects before interactions; admin functions reachable only as self-calls | 10 "blocks executing a DIFFERENT ready proposal from inside an execution (the lock, not AlreadyExecuted)", "blocks re-entering approve, propose, revoke, cancel and the signature paths", "a recovery cannot be applied from inside an execution" |
+| 9 | Transaction mutation | EIP-712 digest covers every call, value, calldata byte, validity, metadata and epoch | 04 mutated-proposal test; 11 "digests: the contract's EIP-712 digest equals a wallet's, and any mutation changes it" (fuzz); 09 assessment bound to the call list |
+| 10 | Batch failure / revert | Batches are atomic; any failed call reverts everything, including budget use | 02 "reverts the whole batch if any call fails…", "reverts atomically when the account lacks the LITHO"; 06 "a failed batch does not consume budget"; 11 "daily budget" (fuzz) |
+| 11 | Policy bypass | Policy is account-wide, not opt-in; limits aggregate per batch; token amounts decoded; malformed token calldata counts as the maximum | 06 all tests; 05 "policy changes are timelocked configuration changes that void pending proposals" |
+| 12 | Timelock bypass | Delay fixed at creation; changing a delay is itself delayed; signatures cannot skip it | 05 "cannot be bypassed by lowering the delay first", "cannot be bypassed through the signature path"; 11 "timelock edges" (fuzz) |
+| 13 | Recovery abuse | Opt-in; guardian quorum + delay + expiry window; bound to the configuration epoch; owners can cancel; cannot move funds | 08 all tests |
+| 14 | Agent permission escalation | Envelope setters are self-call only; agents can never propose or approve self-calls; asset limits fail closed; re-adding does not revive permissions | 07 "cannot increase its own permissions", "cannot approve a human proposal outside its envelope, or any admin change", "removing and re-adding an agent does not revive its old permissions" |
+| 15 | Malicious calldata | Failed calls are contained; no fallback; re-initialization impossible; no DELEGATECALL/CALLCODE/SELFDESTRUCT in the bytecode | 10 "contains a return-data bomb and garbage self-calls as ordinary failures", "the account bytecode has no DELEGATECALL, CALLCODE or SELFDESTRUCT"; 06 malformed token calldata |
+| 16 | Contract signer verification | EIP-1271 via OpenZeppelin SignatureChecker; the account itself implements EIP-1271 for nesting | 04 "supports EIP-1271 contract signers", "nests multisigs: a child account approves in its parent through its own quorum"; 09 "accepts an EIP-1271 attester" |
+| 17 | Invalid / stale AI assessments | Attester signature over account, proposal, calls and epoch; expiry; newer-only replacement; open proposals only | 09 "rejects invalid, forged, mutated, stale and expired assessments", "assessments cannot be recorded for closed or stale proposals" |
+
+## Design flaws found in the Lithic reference, and how this implementation avoids them
+
+| # | Flaw in `LSCLMultiSigAccount.lithic` | Fix | Test |
+|---|---|---|---|
+| 1 | `execute_with_signatures` never checked executed, cancelled, epoch or expiry (signature replay could drain funds) | Signatures only add approvals; every execution goes through one path that checks all of them | 04 replay and stale-epoch tests |
+| 2 | `cancel` could never succeed (it ran inside `execute`'s reentrancy lock) | Self-call cancel does not take the lock; the proposer can also cancel directly | 02 "quorum can cancel any proposal through a self-call (no reentrancy deadlock)" |
+| 3 | Policies were optional per proposal; admin changes were never timelocked | Account-wide policy and per-function timelocks for self-calls | 05, 06 |
+| 4 | Budgets counted only native LITHO, not tokens | ERC-20/LEP100 `transfer`, `transferFrom`, `approve`, `increaseAllowance` amounts are decoded and counted | 06 "counts LEP100/ERC-20 transfer, approve, increaseAllowance and transferFrom(from account)" |
+| 5 | A revoked agent's pending approvals still counted | Revocation bumps the epoch (voids pending proposals); approvals are counted live | 07 "revoking an agent voids every pending proposal it approved" |
+| 6 | Recovery approvals from removed guardians still counted; requests never expired | Requests are bound to the epoch, expire after a window, and approvals are counted live | 08 "any configuration change … voids pending requests", "expires after the execution window" |
+| 7 | Removing and re-adding a signer duplicated its ID and double counted it | One array of unique signers (swap-and-pop removal); invariants fuzzed | 03 remove tests; 11 governance-sequence fuzz |
+| 8 | The threshold counted recovery and agent signers (unreachable or agent-controlled quorums) | Threshold ≤ human signers; guardians never count | 01 "guardians do not count toward the threshold", "threshold that would need an agent" |
+| 9 | Anyone could overwrite a proposal's AI assessment | Only the configured attester's signature counts; only a newer assessment can replace an older one | 09 forged/stale assessment tests |
+| 10 | The factory's predicted address did not match the deployed one | `predictAddress` and `createAccount` use the same salt derivation | 01 "predicts the CREATE2 address and deploys there" |
+
+The seven guard modules are no longer orphaned: every guard is wired into execution and has its own tests (files 05–09).
+
+## LEP100-15 conformance areas (Tasklist §9)
+
+| Area | Tests |
+|---|---|
+| Initialization | 01 |
+| Proposals | 02 |
+| Approvals | 02, 04, 11 |
+| Revocation | 02, 11 |
+| Execution | 02, 11 |
+| Cancellation | 02 (proposer and quorum), 03 (stale proposals) |
+| Batching | 02, 06 |
+| Signer rotation | 03, 08 |
+| Threshold changes | 03, 11 |
+| Signature validation | 04 |
+| Replay protection | 04, 11 |
+| Policies | 06 |
+| Recovery | 08 |
+| Agent permissions | 07 |
+| AI assessments | 09 |
+| Provenance | 09 (receipt hash is part of the signed assessment, stored and emitted) |
+| Expiry / timelock | 02, 05, 11 |
+
+Milestone 3 turns the 43 descriptive vectors from the vendor repository into an executable conformance runner.
+
+## Known limits (documented, by design)
+
+- Token spend decoding covers ERC-20 `transfer`, `transferFrom` (from this account), `approve` and `increaseAllowance`. Other token-moving patterns (for example router swaps) are not decoded; restrict them with the target allowlist, or give agents only specific targets and selectors.
+- Every configuration change voids all pending proposals (they must be re-proposed). This is deliberately strict.
+- An agent's daily budget is consumed whenever its approval counts toward an execution, even when humans alone would have been enough.
+- The EVM target is Paris for compatibility. Moving to a newer EVM version needs confirmation of Lithosphere mainnet support.
+- These tests are not a substitute for the independent audit in Tasklist §14.

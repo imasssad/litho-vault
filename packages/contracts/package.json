@@ -6,8 +6,12 @@
   "scripts": {
     "compile": "hardhat compile",
     "test": "hardhat test",
+    "test:fuzz": "FUZZ_RUNS=150 hardhat test test/11.fuzz.test.ts",
     "coverage": "hardhat coverage && node scripts/check-coverage.js",
-    "size": "hardhat run scripts/contract-sizes.ts"
+    "size": "hardhat run scripts/contract-sizes.ts",
+    "deploy:local": "hardhat run scripts/deploy.ts",
+    "deploy:lithosphere": "hardhat run scripts/deploy.ts --network lithosphere",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "6.1.2",

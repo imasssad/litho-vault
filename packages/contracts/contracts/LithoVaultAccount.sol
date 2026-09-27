@@ -30,9 +30,10 @@ import {TimelockGuard} from "./modules/TimelockGuard.sol";
 
 /// @title LithoVaultAccount
 /// @notice LEP100-15 multisignature smart account for Lithosphere (EVM profile).
-/// @dev Deployed as EIP-1167 clones by LithoVaultFactory. Only CALL is supported; there is no
-/// delegatecall path and no upgrade mechanism. Every configuration change is a self-call that must
-/// pass the same proposal, approval, timelock and execution lifecycle as a payment.
+/// @dev Deployed as EIP-1167 clones by LithoVaultFactory: each clone forwards to this one fixed
+/// implementation, which cannot be changed (no upgrade mechanism). Proposals can only CALL; this
+/// contract contains no DELEGATECALL, CALLCODE or SELFDESTRUCT. Every configuration change is a
+/// self-call that must pass the same proposal, approval, timelock and execution lifecycle as a payment.
 contract LithoVaultAccount is
     SignatureValidator,
     TimelockGuard,
