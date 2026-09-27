@@ -12,3 +12,15 @@ packages/contracts/typechain-types/
 packages/contracts/coverage/
 packages/contracts/coverage.json
 packages/contracts/deployments/*.local.json
+
+# Builds and test output
+dist/
+dist-electron/
+release/
+*.tsbuildinfo
+playwright-report/
+test-results/
+.expo/
+apps/mobile/android/
+apps/mobile/ios/
+services/*/data/

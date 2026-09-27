@@ -1,0 +1,84 @@
+import type { Address } from "./types";
+
+export interface ChainConfig {
+  id: number;
+  name: string;
+  rpcUrl: string;
+  explorerUrl?: string;
+  nativeCurrency: { name: string; symbol: string; decimals: number };
+  /** Litho Vault system contracts on this chain, when deployed. */
+  contracts?: {
+    factory?: Address;
+    lens?: Address;
+    aiGuard?: Address;
+    recoveryGuard?: Address;
+    implementation?: Address;
+    /** Block the factory was deployed at; history scans start here. */
+    deployBlock?: number;
+  };
+  testnet?: boolean;
+}
+
+export const LITHOSPHERE_MAINNET: ChainConfig = {
+  id: 9005,
+  name: "Lithosphere Mainnet",
+  rpcUrl: "https://rpc-mainnet.litho.ai",
+  explorerUrl: "https://lithoscan.ai",
+  nativeCurrency: { name: "LITHO", symbol: "LITHO", decimals: 18 },
+};
+
+/** Local Hardhat chain used for development, tests and the scripted rehearsal. */
+export const LOCAL_CHAIN: ChainConfig = {
+  id: 31337,
+  name: "Local development chain",
+  rpcUrl: "http://127.0.0.1:8545",
+  nativeCurrency: { name: "LITHO", symbol: "LITHO", decimals: 18 },
+  testnet: true,
+};
+
+export function toHexChainId(id: number | bigint): string {
+  return `0x${BigInt(id).toString(16)}`;
+}
+
+export function explorerTxUrl(chain: ChainConfig, hash: string): string | null {
+  return chain.explorerUrl ? `${chain.explorerUrl.replace(/\/$/, "")}/tx/${hash}` : null;
+}
+
+export function explorerAddressUrl(chain: ChainConfig, address: string): string | null {
+  return chain.explorerUrl ? `${chain.explorerUrl.replace(/\/$/, "")}/address/${address}` : null;
+}
+
+/**
+ * Builds a chain configuration from environment-style values, so apps can target mainnet, a
+ * testnet or a local chain without code changes. Only http(s) RPC URLs are accepted.
+ */
+export function chainFromEnv(env: Record<string, string | undefined>, prefix = ""): ChainConfig {
+  const get = (key: string) => env[`${prefix}${key}`]?.trim() || undefined;
+  const id = Number(get("CHAIN_ID") ?? LITHOSPHERE_MAINNET.id);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`Invalid chain ID: ${get("CHAIN_ID")}`);
+  const base = id === LITHOSPHERE_MAINNET.id ? LITHOSPHERE_MAINNET : id === LOCAL_CHAIN.id ? LOCAL_CHAIN : null;
+  const rpcUrl = get("RPC_URL") ?? base?.rpcUrl;
+  if (!rpcUrl || !/^https?:\/\//.test(rpcUrl)) throw new Error(`Invalid RPC URL for chain ${id}`);
+  const address = (key: string) => {
+    const value = get(key);
+    if (value && !/^0x[0-9a-fA-F]{40}$/.test(value)) throw new Error(`Invalid address in ${prefix}${key}`);
+    return value;
+  };
+  const deployBlock = get("DEPLOY_BLOCK");
+  return {
+    id,
+    name: get("CHAIN_NAME") ?? base?.name ?? `Chain ${id}`,
+    rpcUrl,
+    explorerUrl: get("EXPLORER_URL") ?? base?.explorerUrl,
+    nativeCurrency: base?.nativeCurrency ?? { name: "LITHO", symbol: "LITHO", decimals: 18 },
+    testnet: id !== LITHOSPHERE_MAINNET.id,
+    contracts: {
+      factory: address("FACTORY"),
+      lens: address("LENS"),
+      aiGuard: address("AI_GUARD"),
+      recoveryGuard: address("RECOVERY_GUARD"),
+      implementation: address("IMPLEMENTATION"),
+      deployBlock: deployBlock ? Number(deployBlock) : undefined,
+    },
+  };
+}

@@ -1,0 +1,233 @@
+import { Interface, MaxUint256, parseEther, parseUnits } from "ethers";
+import { describe, expect, it } from "vitest";
+import {
+  Registry,
+  SignerType,
+  UNKNOWN_CALL_WARNING,
+  adminCalls,
+  buildReview,
+  callBuilders,
+  decodeCall,
+  proposalIdFromReceipt,
+  reviewDraft,
+  reviewFields,
+  reviewProposal,
+  sanitize,
+} from "../src";
+import { account, addresses, createVault, deployMock, keys, mock, provider, randomWallet } from "./helpers";
+
+const alice = account(1);
+const bob = account(2);
+
+function registry() {
+  return new Registry(provider).label(addresses.recorder, "Payroll contract", "contract", true);
+}
+
+describe("calldata decoding", () => {
+  it("decodes transfers, approvals, NFTs and configuration changes", async () => {
+    const { vault } = await createVault(keys(1, 2), 1);
+    const ctx = { vault: vault.address, registry: registry() };
+    const to = randomWallet().address;
+
+    const native = await decodeCall(callBuilders.native(to, parseEther("1.5")), 0, ctx);
+    expect(native.kind).toBe("native-transfer");
+    expect(native.summary).toContain("1.5 LITHO");
+    expect(native.warnings).toEqual([]);
+
+    const transfer = await decodeCall(callBuilders.tokenTransfer(addresses.token, to, parseUnits("12", 18)), 0, ctx);
+    expect(transfer.kind).toBe("token-transfer");
+    expect(transfer.asset?.symbol).toBe("MLEP");
+    expect(transfer.amount).toBe(parseUnits("12", 18));
+    expect(transfer.recipient).toBe(to);
+    expect(transfer.unknownContract).toBe(true);
+    expect(transfer.warnings.map((w) => w.code)).toContain("unknown-token");
+
+    const unlimited = await decodeCall(callBuilders.tokenApprove(addresses.token, to, MaxUint256), 0, ctx);
+    expect(unlimited.kind).toBe("token-approval");
+    expect(unlimited.warnings.map((w) => w.code)).toContain("unlimited-approval");
+
+    const nft = await decodeCall(callBuilders.nftTransfer(addresses.nft, vault.address, to, 7n), 0, ctx);
+    expect(nft.kind).toBe("nft-transfer");
+    expect(nft.tokenId).toBe(7n);
+
+    const nftAll = await decodeCall(
+      callBuilders.contractCall(addresses.nft, ["function setApprovalForAll(address,bool)"], "setApprovalForAll", [to, true]),
+      0,
+      ctx,
+    );
+    expect(nftAll.warnings.map((w) => w.code)).toContain("approval-for-all");
+
+    const multi = await decodeCall(callBuilders.multiTokenTransfer(addresses.multi, vault.address, to, 3n, 4n), 0, ctx);
+    expect(multi.kind).toBe("nft-transfer");
+    expect(multi.amount).toBe(4n);
+
+    const admin = await decodeCall(adminCalls(vault.address).addSigner(to, SignerType.KEY, 2), 0, ctx);
+    expect(admin.kind).toBe("configuration");
+    expect(admin.adminFunction).toBe("addSigner");
+    expect(admin.summary).toMatch(/Add signer .* threshold to 2/);
+    expect(admin.warnings.map((w) => w.code)).toEqual(expect.arrayContaining(["configuration-change", "signer-change"]));
+
+    const hash = await decodeCall(adminCalls(vault.address).approveHash(`0x${"ab".repeat(32)}`, true), 0, ctx);
+    expect(hash.warnings.map((w) => w.code)).toContain("vault-signs-hash");
+  });
+
+  it("flags unknown functions, unknown contracts and calldata to addresses without code", async () => {
+    const { vault } = await createVault(keys(1, 2), 1);
+    const ctx = { vault: vault.address, registry: registry() };
+    const other = await deployMock("CallRecorder");
+    const unknown = await decodeCall(callBuilders.raw(await other.getAddress(), "0xdeadbeef00"), 0, ctx);
+    expect(unknown.kind).toBe("unknown-call");
+    expect(unknown.decoded).toBe(false);
+    expect(unknown.unknownContract).toBe(true);
+    expect(unknown.warnings.map((w) => w.code)).toEqual(expect.arrayContaining(["unknown-function", "unknown-contract"]));
+
+    // Trusted contract, unknown function: still a strong warning.
+    const trusted = await decodeCall(callBuilders.raw(addresses.recorder, "0xdeadbeef"), 0, ctx);
+    expect(trusted.unknownContract).toBe(false);
+    expect(trusted.warnings.map((w) => w.code)).toContain("unknown-function");
+
+    // User-supplied ABI decodes it.
+    const abi = new Interface(["function record(uint256 tag) payable returns (uint256)"]);
+    const decoded = await decodeCall(callBuilders.contractCall(addresses.recorder, abi, "record", [5]), 0, {
+      ...ctx,
+      userAbis: new Map([[addresses.recorder.toLowerCase(), abi]]),
+    });
+    expect(decoded.kind).toBe("contract-call");
+    expect(decoded.args).toEqual([{ name: "tag", type: "uint256", display: "5" }]);
+    expect(decoded.warnings).toEqual([]);
+
+    const eoa = await decodeCall(callBuilders.raw(randomWallet().address, "0xa9059cbb"), 0, ctx);
+    expect(eoa.warnings.map((w) => w.code)).toContain("data-to-eoa");
+
+    const bogusSelf = await decodeCall(callBuilders.raw(vault.address, "0xdeadbeef"), 0, ctx);
+    expect(bogusSelf.warnings.map((w) => w.code)).toContain("invalid-self-call");
+  });
+
+  it("recognizes approvals of proposals on another vault (nested multisig)", async () => {
+    const { vault: parent } = await createVault(keys(1, 2), 1);
+    const { vault: child } = await createVault(keys(3, 4), 1);
+    const decoded = await decodeCall(
+      { target: child.address, value: 0n, data: new Interface(["function approve(uint256)"]).encodeFunctionData("approve", [9]) },
+      0,
+      { vault: parent.address, registry: new Registry(provider) },
+    );
+    expect(decoded.kind).toBe("nested-approval");
+    expect(decoded.summary).toContain("#9");
+  });
+
+  it("strips control and bidirectional characters from token metadata", () => {
+    expect(sanitize("US‮DC")).toBe("USDC");
+    expect(sanitize("\u0000")).toBe("?");
+    expect(sanitize("x".repeat(50))).toHaveLength(33);
+  });
+});
+
+describe("transaction review", () => {
+  it("fills all 14 fields in a fixed order and simulates the batch", async () => {
+    const { vault } = await createVault(keys(1, 2), 2, 1, parseEther("3"));
+    const to = randomWallet().address;
+    const review = await reviewDraft(vault, [callBuilders.native(to, parseEther("1"))], { registry: registry(), from: alice.address });
+    const fields = reviewFields(review);
+    expect(fields.map((f) => f.label)).toEqual([
+      "Action type",
+      "Asset",
+      "Amount",
+      "Recipient",
+      "Contract",
+      "Function",
+      "Decoded calldata",
+      "Raw calldata",
+      "Simulation result",
+      "Required approvals",
+      "Current approvals",
+      "Expiration / timelock",
+      "Policy warnings",
+      "Estimated fee",
+    ]);
+    expect(review.actionType).toBe("LITHO transfer");
+    expect(review.amounts).toEqual(["1.0 LITHO"]);
+    expect(review.recipients).toEqual([to]);
+    expect(review.simulation.status).toBe("success");
+    expect(review.simulation.result?.balanceChanges[0]?.delta).toBe(-parseEther("1"));
+    expect(review.fees.propose?.maxFee).toBeGreaterThan(0n);
+    expect(review.unknownContractCall).toBe(false);
+    expect(review.requiresAcknowledgement).toBe(false);
+  });
+
+  it("shows the strong warning for unknown contract calls, also when approving an existing proposal", async () => {
+    const { vault } = await createVault(keys(1, 2), 2, 1, parseEther("1"));
+    const unknown = await deployMock("CallRecorder");
+    const calls = [callBuilders.raw(await unknown.getAddress(), "0xdeadbeef")];
+    const draft = await reviewDraft(vault, calls, { registry: registry() });
+    expect(draft.unknownContractCall).toBe(true);
+    expect(draft.requiresAcknowledgement).toBe(true);
+    expect(draft.warnings[0]?.message).toBe(UNKNOWN_CALL_WARNING);
+
+    const id = proposalIdFromReceipt(await (await vault.withSigner(alice).propose(calls)).wait());
+    const { review } = await reviewProposal(vault, id, { registry: registry(), from: bob.address });
+    expect(review.unknownContractCall).toBe(true);
+    expect(review.requiresAcknowledgement).toBe(true);
+    expect(review.currentApprovals?.approvers.map((a) => a.signer)).toEqual([alice.address]);
+    expect(review.requiredApprovals.total).toBe(2n);
+    expect(review.simulation.status).toBe("failed"); // the recorder has no such function
+    expect(review.blocked).toBe(true);
+  });
+
+  it("reports policy violations, timelocks and daily budgets", async () => {
+    const { vault } = await createVault(keys(1, 2), 1, 1, parseEther("10"));
+    const admin = adminCalls(vault.address);
+    const denied = randomWallet().address;
+    const setup = [
+      admin.setAssetLimit("0x0000000000000000000000000000000000000000", parseEther("2"), parseEther("3")),
+      admin.setTargetDenied(denied, true),
+      admin.setDefaultDelay(600),
+    ];
+    const setupId = proposalIdFromReceipt(await (await vault.withSigner(alice).propose(setup)).wait());
+    await (await vault.withSigner(alice).execute(setupId)).wait();
+
+    const review = await reviewDraft(
+      vault,
+      [callBuilders.native(randomWallet().address, parseEther("2.5")), callBuilders.native(denied, 1n)],
+      { registry: registry() },
+    );
+    const codes = review.warnings.map((w) => w.code);
+    expect(codes).toEqual(expect.arrayContaining(["tx-limit", "target-denied", "timelock"]));
+    expect(review.blocked).toBe(true);
+    expect(review.timing.delaySeconds).toBe(600n);
+
+    const budget = await reviewDraft(vault, [callBuilders.native(randomWallet().address, parseEther("1.5"))], { registry: registry() });
+    expect(budget.warnings.map((w) => w.code)).not.toContain("daily-budget");
+  });
+
+  it("detects outflows the calldata does not declare", async () => {
+    const { vault } = await createVault(keys(1, 2), 1, 1, parseEther("1"));
+    const t1363 = mock("MockToken1363", addresses.token1363);
+    await (await t1363.getFunction("mint")(vault.address, 1000n)).wait();
+    const setId = proposalIdFromReceipt(
+      await (await vault.withSigner(alice).propose([adminCalls(vault.address).setAssetLimit(addresses.token1363, 0n, 10_000n)])).wait(),
+    );
+    await (await vault.withSigner(alice).execute(setId)).wait();
+    const call = callBuilders.contractCall(
+      addresses.token1363,
+      ["function transferAndCall(address,uint256,bytes)"],
+      "transferAndCall",
+      [bob.address, 400n, "0x"],
+    );
+    const review = await reviewDraft(vault, [call], { registry: registry() });
+    expect(review.simulation.result?.balanceChanges.find((c) => c.asset === addresses.token1363)?.delta).toBe(-400n);
+    expect(review.warnings.map((w) => w.code)).toContain("undeclared-outflow");
+  });
+
+  it("buildReview works from supplied data without a chain round-trip for policy", async () => {
+    const { vault } = await createVault(keys(1, 2), 1);
+    const snapshot = await vault.snapshot();
+    const review = await buildReview({
+      snapshot,
+      calls: [callBuilders.native(bob.address, 1n)],
+      registry: registry(),
+      targets: new Map(),
+    });
+    expect(review.simulation.status).toBe("unavailable");
+    expect(reviewFields(review).find((f) => f.key === "simulation")?.value).toBe("Simulation unavailable");
+  });
+});

@@ -1,0 +1,282 @@
+import { formatUnits, type Interface } from "ethers";
+import { decodeCalls, type DecodedCall, type Warning } from "./decode";
+import { AIBlock, NATIVE_ASSET, PROPOSAL_STATE_LABEL, ProposalState } from "./constants";
+import type { FeeEstimate } from "./fees";
+import { formatDuration, formatTimestamp, shortAddress } from "./format";
+import { checkPolicy, type TargetStatus } from "./policy";
+import type { Registry } from "./registry";
+import type { SimulationResult } from "./simulate";
+import type { ApprovalEntry, ApprovalStatus, Call, Proposal, VaultSnapshot } from "./types";
+
+export interface ReviewInput {
+  snapshot: VaultSnapshot;
+  calls: readonly Call[];
+  registry: Registry;
+  targets: Map<string, TargetStatus>;
+  userAbis?: Map<string, Interface>;
+  /** Present when reviewing an existing proposal. */
+  proposal?: Proposal;
+  state?: ProposalState;
+  status?: ApprovalStatus;
+  approvals?: ApprovalEntry[];
+  simulation?: SimulationResult | null;
+  fees?: { propose?: FeeEstimate | null; approve?: FeeEstimate | null; execute?: FeeEstimate | null };
+}
+
+export interface TransactionReview {
+  /** 1. What kind of action this is. */
+  actionType: string;
+  /** 2. Assets involved. */
+  assets: string[];
+  /** 3. Amounts, one per movement. */
+  amounts: string[];
+  /** 4. Who receives assets or permissions. */
+  recipients: string[];
+  /** 5. Contracts called. */
+  contracts: { address: string; label: string | null; known: boolean }[];
+  /** 6. Functions called. */
+  functions: string[];
+  /** 7. Decoded calldata per call. */
+  decodedCalls: DecodedCall[];
+  /** 8. Raw calldata per call. */
+  rawCalls: { target: string; value: bigint; data: string }[];
+  /** 9. Simulation result. */
+  simulation: { status: "success" | "failed" | "unavailable"; summary: string; result: SimulationResult | null };
+  /** 10. Approvals required. */
+  requiredApprovals: { total: bigint; humans: bigint; raisedByAI: boolean };
+  /** 11. Approvals so far (null for a batch not yet proposed). */
+  currentApprovals: { total: bigint; humans: bigint; agents: bigint; approvers: ApprovalEntry[] } | null;
+  /** 12. Timelock and expiry. */
+  timing: { delaySeconds: bigint; executableAt: bigint | null; validUntil: bigint | null; summary: string };
+  /** 13. Policy warnings and violations (plus per-call warnings). */
+  warnings: Warning[];
+  /** 14. Estimated fees in LITHO. */
+  fees: { propose: FeeEstimate | null; approve: FeeEstimate | null; execute: FeeEstimate | null };
+
+  state: ProposalState | null;
+  /** At least one call targets a contract or function that is not known. */
+  unknownContractCall: boolean;
+  /** The vault will refuse this batch as it stands. */
+  blocked: boolean;
+  /** Signers must explicitly acknowledge the danger warnings before approving. */
+  requiresAcknowledgement: boolean;
+}
+
+export const UNKNOWN_CALL_WARNING =
+  "This transaction calls a contract or function that is not known. It could transfer all funds or hand over control of the vault. Approve only if you have verified the target address and calldata with the proposer through a separate, trusted channel.";
+
+function amountOf(call: DecodedCall): string | null {
+  if (call.amount === null || !call.asset) {
+    return call.tokenId !== null && call.asset ? `${call.asset.symbol} #${call.tokenId}` : null;
+  }
+  if (call.kind === "nft-transfer" && call.tokenId !== null) {
+    return `${call.amount > 1n ? `${call.amount} × ` : ""}${call.asset.symbol} #${call.tokenId}`;
+  }
+  const max = 2n ** 255n;
+  if (call.amount >= max) return `unlimited ${call.asset.symbol}`;
+  return `${formatUnits(call.amount, call.asset.decimals)} ${call.asset.symbol}`;
+}
+
+function actionTypeOf(decoded: DecodedCall[]): string {
+  const kinds = new Set(decoded.map((d) => d.kind));
+  const label: Record<string, string> = {
+    "native-transfer": "LITHO transfer",
+    "token-transfer": "Token transfer",
+    "token-approval": "Token approval",
+    "nft-transfer": "NFT transfer",
+    "nft-approval": "NFT approval",
+    configuration: "Configuration change",
+    "nested-approval": "Approval on another vault",
+    "contract-call": "Contract call",
+    "unknown-call": "Unknown contract call",
+    "empty-call": "Empty call",
+  };
+  if (decoded.length === 1) return label[decoded[0]!.kind] ?? "Contract call";
+  if (kinds.size === 1) return `Batch of ${decoded.length} × ${label[[...kinds][0]!] ?? "calls"}`;
+  return `Batch of ${decoded.length} calls (${[...kinds].map((k) => label[k] ?? k).join(", ")})`;
+}
+
+function simulationSummary(sim: SimulationResult | null | undefined): TransactionReview["simulation"] {
+  if (!sim || sim.method === "unavailable") {
+    return { status: "unavailable", summary: "Simulation unavailable", result: sim ?? null };
+  }
+  if (sim.success) {
+    const changes = sim.balanceChanges
+      .filter((c) => c.delta !== 0n)
+      .map((c) => `${c.asset === NATIVE_ASSET ? "LITHO" : shortAddress(c.asset)} ${c.delta > 0n ? "+" : ""}${c.delta}`);
+    const scope = sim.method === "execute" ? "Execution" : sim.method === "batch" ? "All calls" : "Each call";
+    return {
+      status: "success",
+      summary: `${scope} succeeded in simulation${changes.length ? `; balance changes (base units): ${changes.join(", ")}` : ""}`,
+      result: sim,
+    };
+  }
+  const failed = sim.calls.find((c) => c.outcome === "failed");
+  return {
+    status: "failed",
+    summary: `Simulation failed${failed ? ` at call #${failed.index + 1}` : ""}: ${sim.error?.message ?? "reverted"}`,
+    result: sim,
+  };
+}
+
+/** Builds the pre-approval review of a batch or proposal (Tasklist §6). */
+export async function buildReview(input: ReviewInput): Promise<TransactionReview> {
+  const { snapshot, calls } = input;
+  const decodedCalls = await decodeCalls(calls, {
+    vault: snapshot.address,
+    registry: input.registry,
+    userAbis: input.userAbis,
+  });
+  const decimals = new Map<string, number>();
+  for (const d of decodedCalls) if (d.asset) decimals.set(d.asset.address.toLowerCase(), d.asset.decimals);
+  const policy = checkPolicy({ snapshot, calls, targets: input.targets, decimals, simulation: input.simulation });
+
+  const assets = [...new Set(decodedCalls.flatMap((d) => (d.asset ? [d.asset.symbol === "LITHO" && d.asset.address === NATIVE_ASSET ? "LITHO" : `${d.asset.symbol} (${shortAddress(d.asset.address)})`] : [])))];
+  const amounts = decodedCalls.map(amountOf).filter((a): a is string => a !== null);
+  const recipients = [...new Set(decodedCalls.flatMap((d) => (d.recipient ? [d.recipient] : [])))];
+  const contracts = decodedCalls
+    .filter((d) => d.targetIsContract)
+    .map((d) => ({ address: d.target, label: d.isSelfCall ? "This vault" : d.targetLabel?.label ?? null, known: !d.unknownContract }));
+  const functions = decodedCalls.map((d) => d.signature ?? (d.data === "0x" ? "(plain transfer)" : `unknown ${d.selector}`));
+
+  const unknownContractCall = decodedCalls.some((d) => d.targetIsContract && !d.isSelfCall && (!d.decoded || d.unknownContract));
+  const warnings: Warning[] = [...policy.violations, ...decodedCalls.flatMap((d) => d.warnings), ...policy.warnings];
+
+  const status = input.status;
+  const required = status?.requiredApprovals ?? snapshot.threshold;
+  const timing = (() => {
+    const p = input.proposal;
+    if (p) {
+      const parts = [
+        p.executableAt > snapshot.blockTimestamp ? `executable from ${formatTimestamp(p.executableAt)}` : "no timelock remaining",
+        p.validUntil !== 0n ? `expires ${formatTimestamp(p.validUntil)}` : "no expiry",
+      ];
+      return { delaySeconds: p.executableAt > p.createdAt ? p.executableAt - p.createdAt : 0n, executableAt: p.executableAt, validUntil: p.validUntil || null, summary: parts.join("; ") };
+    }
+    return {
+      delaySeconds: policy.delay,
+      executableAt: null,
+      validUntil: null,
+      summary: policy.delay > 0n ? `timelock of ${formatDuration(policy.delay)} after proposing` : "no timelock",
+    };
+  })();
+
+  if (status?.aiBlock === AIBlock.MISSING) warnings.push({ level: "warning", code: "ai-missing", message: "Blocked until a valid AI assessment is recorded" });
+  if (status?.aiBlock === AIBlock.TOO_RISKY) warnings.push({ level: "danger", code: "ai-too-risky", message: "The AI assessment's risk exceeds the vault's limit" });
+  if (input.state === ProposalState.STALE) warnings.push({ level: "danger", code: "stale", message: "The vault's configuration changed; this proposal can never be executed" });
+  if (input.state === ProposalState.EXPIRED) warnings.push({ level: "danger", code: "expired", message: "This proposal has expired" });
+
+  const simulation = simulationSummary(input.simulation);
+  if (simulation.status === "failed") warnings.unshift({ level: "danger", code: "simulation-failed", message: simulation.summary });
+  // The unknown-call warning always comes first so no platform can bury it.
+  if (unknownContractCall) warnings.unshift({ level: "danger", code: "unknown-contract-call", message: UNKNOWN_CALL_WARNING });
+
+  const blocked = policy.violations.length > 0 || simulation.status === "failed" || input.state === ProposalState.STALE || input.state === ProposalState.EXPIRED;
+  return {
+    actionType: actionTypeOf(decodedCalls),
+    assets,
+    amounts,
+    recipients,
+    contracts,
+    functions,
+    decodedCalls,
+    rawCalls: calls.map((c) => ({ target: c.target, value: c.value, data: c.data })),
+    simulation,
+    requiredApprovals: {
+      total: required,
+      humans: status?.requiredHumanApprovals ?? snapshot.minHumanApprovals,
+      raisedByAI: required > snapshot.threshold,
+    },
+    currentApprovals: status
+      ? {
+          total: status.humanApprovals + status.agentApprovals,
+          humans: status.humanApprovals,
+          agents: status.agentApprovals,
+          approvers: (input.approvals ?? []).filter((a) => a.approved),
+        }
+      : null,
+    timing,
+    warnings: dedupe(warnings),
+    fees: { propose: input.fees?.propose ?? null, approve: input.fees?.approve ?? null, execute: input.fees?.execute ?? null },
+    state: input.state ?? null,
+    unknownContractCall,
+    blocked,
+    requiresAcknowledgement: unknownContractCall || warnings.some((w) => w.level === "danger"),
+  };
+}
+
+function dedupe(warnings: Warning[]): Warning[] {
+  const seen = new Set<string>();
+  return warnings.filter((w) => {
+    const key = `${w.code}:${w.callIndex ?? ""}:${w.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export interface ReviewField {
+  key: string;
+  label: string;
+  value: string;
+}
+
+/**
+ * The 14 review fields in a fixed order, as plain text, so every platform shows the same review.
+ */
+export function reviewFields(review: TransactionReview): ReviewField[] {
+  const fee = (f: FeeEstimate | null) => (f ? f.formatted : "—");
+  const approvals = review.currentApprovals;
+  return [
+    { key: "actionType", label: "Action type", value: review.actionType },
+    { key: "asset", label: "Asset", value: review.assets.join(", ") || "None" },
+    { key: "amount", label: "Amount", value: review.amounts.join(", ") || "None" },
+    { key: "recipient", label: "Recipient", value: review.recipients.join(", ") || "None" },
+    {
+      key: "contract",
+      label: "Contract",
+      value: review.contracts.map((c) => `${c.label ? `${c.label} ` : ""}${c.address}${c.known ? "" : " (UNKNOWN)"}`).join(", ") || "None",
+    },
+    { key: "function", label: "Function", value: review.functions.join(", ") },
+    {
+      key: "decoded",
+      label: "Decoded calldata",
+      value: review.decodedCalls
+        .map((d) => `#${d.index + 1} ${d.summary}${d.args.length ? ` — ${d.args.map((a) => `${a.name}: ${a.display}`).join(", ")}` : ""}`)
+        .join("\n"),
+    },
+    {
+      key: "raw",
+      label: "Raw calldata",
+      value: review.rawCalls.map((c, i) => `#${i + 1} to ${c.target}, value ${c.value}, data ${c.data}`).join("\n"),
+    },
+    { key: "simulation", label: "Simulation result", value: review.simulation.summary },
+    {
+      key: "required",
+      label: "Required approvals",
+      value: `${review.requiredApprovals.total} (at least ${review.requiredApprovals.humans} human)${review.requiredApprovals.raisedByAI ? " — raised by AI risk" : ""}`,
+    },
+    {
+      key: "current",
+      label: "Current approvals",
+      value: approvals
+        ? `${approvals.total} (${approvals.humans} human, ${approvals.agents} agent)${approvals.approvers.length ? `: ${approvals.approvers.map((a) => a.signer).join(", ")}` : ""}`
+        : "Not proposed yet",
+    },
+    { key: "timing", label: "Expiration / timelock", value: review.timing.summary },
+    {
+      key: "warnings",
+      label: "Policy warnings",
+      value: review.warnings.length ? review.warnings.map((w) => `[${w.level}] ${w.message}`).join("\n") : "None",
+    },
+    {
+      key: "fee",
+      label: "Estimated fee",
+      value: `propose ${fee(review.fees.propose)}, approve ${fee(review.fees.approve)}, execute ${fee(review.fees.execute)}`,
+    },
+  ];
+}
+
+export function stateLabel(state: ProposalState | null): string {
+  return state === null ? "Draft" : PROPOSAL_STATE_LABEL[state];
+}

@@ -11,16 +11,17 @@
     "size": "hardhat run scripts/contract-sizes.ts",
     "deploy:local": "hardhat run scripts/deploy.ts",
     "deploy:lithosphere": "hardhat run scripts/deploy.ts --network lithosphere",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "export-abi": "node scripts/export-abi.mjs"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "6.1.2",
-    "@types/node": "22.10.7",
+    "@types/node": "22.20.4",
     "fast-check": "3.23.2",
     "hardhat": "2.29.1",
     "solc": "0.8.36",
     "ts-node": "10.9.2",
-    "typescript": "5.6.3"
+    "typescript": "5.9.3"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2"

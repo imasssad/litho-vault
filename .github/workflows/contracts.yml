@@ -2,7 +2,7 @@ name: contracts
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
     paths: ["packages/contracts/**", "package.json", "package-lock.json", ".github/workflows/contracts.yml"]
   pull_request:
     paths: ["packages/contracts/**", "package.json", "package-lock.json", ".github/workflows/contracts.yml"]

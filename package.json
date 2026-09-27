@@ -1,18 +1,22 @@
 {
   "name": "litho-vault",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Litho Vault + Thanos MultiSig: LEP100-15 smart-account infrastructure for Lithosphere",
   "license": "Apache-2.0",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*",
+    "services/*"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "scripts": {
     "compile": "npm run compile -w @litho-vault/contracts",
     "test": "npm test -w @litho-vault/contracts",
-    "coverage": "npm run coverage -w @litho-vault/contracts"
+    "coverage": "npm run coverage -w @litho-vault/contracts",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:sdk": "npm test -w @litho-vault/sdk"
   }
 }

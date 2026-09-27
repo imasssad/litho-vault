@@ -1,0 +1,534 @@
+import { Interface, MaxUint256, formatUnits, getAddress, type Result } from "ethers";
+import { accountInterface, erc1155Interface, erc20Interface, erc721Interface } from "./abi";
+import { adminFunctionForSelector, selectorOf, type AdminFunction } from "./calls";
+import { AI_MODE_LABEL, NATIVE_ASSET, SIGNER_TYPE_LABEL, type AIMode, type SignerType } from "./constants";
+import { formatDuration, shortAddress } from "./format";
+import { NATIVE_TOKEN, type AddressLabel, type Registry, type TokenInfo } from "./registry";
+import type { Address, Call, Hex } from "./types";
+
+export type CallKind =
+  | "native-transfer"
+  | "token-transfer"
+  | "token-approval"
+  | "nft-transfer"
+  | "nft-approval"
+  | "configuration"
+  | "nested-approval"
+  | "contract-call"
+  | "unknown-call"
+  | "empty-call";
+
+export type WarningLevel = "danger" | "warning" | "info";
+
+export interface Warning {
+  level: WarningLevel;
+  code: string;
+  message: string;
+  callIndex?: number;
+}
+
+export interface DecodedArg {
+  name: string;
+  type: string;
+  display: string;
+}
+
+export interface DecodedCall {
+  index: number;
+  target: Address;
+  targetLabel: AddressLabel | null;
+  targetIsContract: boolean;
+  isSelfCall: boolean;
+  value: bigint;
+  data: Hex;
+  selector: Hex | null;
+  kind: CallKind;
+  functionName: string | null;
+  signature: string | null;
+  args: DecodedArg[];
+  asset: TokenInfo | null;
+  amount: bigint | null;
+  tokenId: bigint | null;
+  recipient: Address | null;
+  adminFunction: AdminFunction | null;
+  summary: string;
+  /** The function could be decoded. */
+  decoded: boolean;
+  /** The target is a contract that is not in the trusted registry. */
+  unknownContract: boolean;
+  warnings: Warning[];
+}
+
+export interface DecodeContext {
+  vault: Address;
+  registry: Registry;
+  /** ABIs the user supplied for specific contracts (address → ABI). */
+  userAbis?: Map<string, Interface>;
+  /** Decimals for amounts in configuration calls (asset limits). */
+  nativeSymbol?: string;
+}
+
+const UNLIMITED = MaxUint256 / 2n;
+
+function display(value: unknown): string {
+  if (typeof value === "bigint") return value.toString();
+  if (Array.isArray(value)) return `[${value.map(display).join(", ")}]`;
+  if (value && typeof value === "object" && "toArray" in value) return display((value as Result).toArray());
+  return String(value);
+}
+
+function argsOf(iface: Interface, data: Hex): { fn: string; signature: string; args: DecodedArg[]; values: Result } | null {
+  try {
+    const parsed = iface.parseTransaction({ data });
+    if (!parsed) return null;
+    return {
+      fn: parsed.name,
+      signature: parsed.signature,
+      values: parsed.args,
+      args: parsed.fragment.inputs.map((input, i) => ({
+        name: input.name || `arg${i}`,
+        type: input.type,
+        display: display(parsed.args[i]),
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function amountText(amount: bigint, token: TokenInfo | null) {
+  if (!token) return amount.toString();
+  if (amount >= UNLIMITED) return `unlimited ${token.symbol}`;
+  return `${formatUnits(amount, token.decimals)} ${token.symbol}`;
+}
+
+function label(ctx: DecodeContext, address: string) {
+  const known = ctx.registry.lookup(address);
+  return known ? `${known.label} (${shortAddress(address)})` : shortAddress(address);
+}
+
+const TOKEN_SELECTORS = new Set([
+  "0xa9059cbb", // transfer(address,uint256)
+  "0x23b872dd", // transferFrom(address,address,uint256)
+  "0x095ea7b3", // approve(address,uint256)
+  "0x39509351", // increaseAllowance(address,uint256)
+  "0xa457c2d7", // decreaseAllowance(address,uint256)
+  "0x4000aea0", // transferAndCall(address,uint256,bytes)
+  "0x42842e0e", // safeTransferFrom(address,address,uint256)
+  "0xb88d4fde", // safeTransferFrom(address,address,uint256,bytes)
+  "0xf242432a", // safeTransferFrom(address,address,uint256,uint256,bytes)
+  "0x2eb2c2d6", // safeBatchTransferFrom(address,address,uint256[],uint256[],bytes)
+  "0xa22cb465", // setApprovalForAll(address,bool)
+]);
+
+export async function decodeCall(call: Call, index: number, ctx: DecodeContext): Promise<DecodedCall> {
+  const target = getAddress(call.target);
+  const isSelfCall = target.toLowerCase() === ctx.vault.toLowerCase();
+  const selector = selectorOf(call.data);
+  const targetIsContract = isSelfCall || (await ctx.registry.hasCode(target));
+  const base: DecodedCall = {
+    index,
+    target,
+    targetLabel: ctx.registry.lookup(target),
+    targetIsContract,
+    isSelfCall,
+    value: call.value,
+    data: call.data,
+    selector,
+    kind: "unknown-call",
+    functionName: null,
+    signature: null,
+    args: [],
+    asset: null,
+    amount: null,
+    tokenId: null,
+    recipient: null,
+    adminFunction: null,
+    summary: "",
+    decoded: false,
+    unknownContract: false,
+    warnings: [],
+  };
+  const warn = (level: Warning["level"], code: string, message: string) =>
+    base.warnings.push({ level, code, message, callIndex: index });
+
+  // Self-calls: configuration changes.
+  if (isSelfCall) {
+    const parsed = argsOf(accountInterface, call.data);
+    const admin = selector ? adminFunctionForSelector(selector) : null;
+    if (!parsed || !admin) {
+      base.kind = "unknown-call";
+      base.summary = "Unrecognized call to the vault itself";
+      warn("danger", "invalid-self-call", "This call to the vault is not a configuration function and will fail");
+      return base;
+    }
+    Object.assign(base, {
+      kind: "configuration",
+      functionName: parsed.fn,
+      signature: parsed.signature,
+      args: parsed.args,
+      adminFunction: admin,
+      decoded: true,
+    });
+    base.summary = describeAdmin(admin, parsed.values, ctx);
+    for (const w of adminWarnings(admin, parsed.values)) warn(w.level, w.code, w.message);
+    if (call.value !== 0n) warn("warning", "value-to-self", "This configuration call also sends LITHO to the vault itself");
+    return base;
+  }
+
+  // Plain value transfer.
+  if (call.data === "0x") {
+    base.decoded = true;
+    if (call.value === 0n) {
+      base.kind = "empty-call";
+      base.summary = `Empty call to ${label(ctx, target)}`;
+      warn("warning", "empty-call", "This call sends nothing and has no calldata");
+      if (targetIsContract) {
+        base.unknownContract = !ctx.registry.isTrusted(target);
+        warn("warning", "contract-fallback", "An empty call runs the target contract's fallback code");
+      }
+      return base;
+    }
+    Object.assign(base, { kind: "native-transfer", asset: NATIVE_TOKEN, amount: call.value, recipient: target });
+    base.summary = `Send ${amountText(call.value, NATIVE_TOKEN)} to ${label(ctx, target)}`;
+    if (targetIsContract) {
+      base.unknownContract = !ctx.registry.isTrusted(target);
+      warn(
+        base.unknownContract ? "danger" : "info",
+        "value-to-contract",
+        "The recipient is a contract; sending LITHO runs its code",
+      );
+    }
+    return base;
+  }
+
+  if (!targetIsContract) {
+    base.summary = `Calldata sent to ${label(ctx, target)}, which has no contract code`;
+    warn(
+      "danger",
+      "data-to-eoa",
+      "The target has no contract code, so this calldata does nothing (it may be a contract on another network)",
+    );
+    if (call.value > 0n) {
+      Object.assign(base, { kind: "native-transfer", asset: NATIVE_TOKEN, amount: call.value, recipient: target });
+      base.summary = `Send ${amountText(call.value, NATIVE_TOKEN)} to ${label(ctx, target)} with calldata`;
+    }
+    return base;
+  }
+
+  base.unknownContract = !ctx.registry.isTrusted(target);
+
+  // User-supplied ABI for this contract.
+  const userAbi = ctx.userAbis?.get(target.toLowerCase());
+  const token = selector && TOKEN_SELECTORS.has(selector) ? await ctx.registry.tokenInfo(target) : null;
+
+  if (token && selector) {
+    const decoded = decodeTokenCall(token, selector, call.data, ctx);
+    if (decoded) {
+      Object.assign(base, decoded.fields, { decoded: true, asset: token });
+      base.summary = decoded.summary;
+      for (const w of decoded.warnings) warn(w.level, w.code, w.message);
+      if (call.value > 0n) warn("warning", "value-with-token-call", `This call also sends ${amountText(call.value, NATIVE_TOKEN)}`);
+      if (base.unknownContract) {
+        warn(
+          "danger",
+          "unknown-token",
+          `${token.symbol} at ${shortAddress(target)} is not in your known-token list. Anyone can deploy a token with any name; verify the address.`,
+        );
+      }
+      return base;
+    }
+  }
+
+  // Nested multisig: approving a proposal on another Litho Vault.
+  if (selector === accountInterface.getFunction("approve")!.selector && (await ctx.registry.isLithoVault(target))) {
+    const parsed = argsOf(accountInterface, call.data)!;
+    Object.assign(base, {
+      kind: "nested-approval",
+      functionName: parsed.fn,
+      signature: parsed.signature,
+      args: parsed.args,
+      decoded: true,
+    });
+    base.summary = `Approve proposal #${display(parsed.values[0])} on vault ${label(ctx, target)}`;
+    return base;
+  }
+
+  const parsed = userAbi ? argsOf(userAbi, call.data) : null;
+  if (parsed) {
+    Object.assign(base, {
+      kind: "contract-call",
+      functionName: parsed.fn,
+      signature: parsed.signature,
+      args: parsed.args,
+      decoded: true,
+    });
+    base.summary = `Call ${parsed.fn} on ${label(ctx, target)}`;
+  } else {
+    base.kind = "unknown-call";
+    base.summary = `Unknown function ${selector ?? "(no selector)"} on ${label(ctx, target)}`;
+  }
+  if (call.value > 0n) {
+    base.amount = call.value;
+    base.asset = NATIVE_TOKEN;
+    warn("warning", "value-to-contract", `This call sends ${amountText(call.value, NATIVE_TOKEN)} to the contract`);
+  }
+  if (!base.decoded) {
+    warn(
+      "danger",
+      "unknown-function",
+      "UNKNOWN CONTRACT CALL: this function cannot be decoded. Do not approve unless you have verified exactly what it does with the proposer through a separate channel.",
+    );
+  }
+  if (base.unknownContract) {
+    warn(
+      "danger",
+      "unknown-contract",
+      `UNKNOWN CONTRACT: ${shortAddress(target)} is not in your address book or the known-contract list. A malicious contract can take funds or permissions.`,
+    );
+  }
+  return base;
+}
+
+function decodeTokenCall(token: TokenInfo, selector: string, data: Hex, ctx: DecodeContext) {
+  const warnings: Omit<Warning, "callIndex">[] = [];
+  const vault = ctx.vault.toLowerCase();
+  if (token.kind === "erc20") {
+    const parsed = argsOf(erc20Interface, data);
+    if (!parsed) return null;
+    const v = parsed.values;
+    const fields = { functionName: parsed.fn, signature: parsed.signature, args: parsed.args };
+    switch (parsed.fn) {
+      case "transfer":
+      case "transferAndCall": {
+        const [to, amount] = [getAddress(v[0] as string), v[1] as bigint];
+        if (parsed.fn === "transferAndCall") {
+          warnings.push({ level: "warning", code: "transfer-and-call", message: "transferAndCall also runs code on the recipient" });
+        }
+        return {
+          fields: { ...fields, kind: "token-transfer" as const, amount, recipient: to },
+          summary: `Send ${amountText(amount, token)} to ${label(ctx, to)}`,
+          warnings,
+        };
+      }
+      case "transferFrom": {
+        const [from, to, amount] = [getAddress(v[0] as string), getAddress(v[1] as string), v[2] as bigint];
+        if (from.toLowerCase() !== vault) {
+          warnings.push({
+            level: "warning",
+            code: "transfer-from-other",
+            message: `Moves tokens from ${shortAddress(from)}, not from this vault`,
+          });
+        }
+        return {
+          fields: { ...fields, kind: "token-transfer" as const, amount, recipient: to },
+          summary: `Transfer ${amountText(amount, token)} from ${label(ctx, from)} to ${label(ctx, to)}`,
+          warnings,
+        };
+      }
+      case "approve":
+      case "increaseAllowance": {
+        const [spender, amount] = [getAddress(v[0] as string), v[1] as bigint];
+        if (amount >= UNLIMITED) {
+          warnings.push({
+            level: "danger",
+            code: "unlimited-approval",
+            message: `Unlimited approval: ${shortAddress(spender)} could move ALL of the vault's ${token.symbol}, now and in the future`,
+          });
+        } else if (amount > 0n) {
+          warnings.push({ level: "warning", code: "token-approval", message: `Lets ${shortAddress(spender)} spend the vault's ${token.symbol}` });
+        }
+        return {
+          fields: { ...fields, kind: "token-approval" as const, amount, recipient: spender },
+          summary: `${parsed.fn === "approve" ? "Approve" : "Increase allowance for"} ${label(ctx, spender)} to spend ${amountText(amount, token)}`,
+          warnings,
+        };
+      }
+      case "decreaseAllowance": {
+        const [spender, amount] = [getAddress(v[0] as string), v[1] as bigint];
+        return {
+          fields: { ...fields, kind: "token-approval" as const, amount, recipient: spender },
+          summary: `Reduce ${label(ctx, spender)}'s allowance by ${amountText(amount, token)}`,
+          warnings,
+        };
+      }
+      default:
+        return null;
+    }
+  }
+  const iface = token.kind === "erc721" ? erc721Interface : erc1155Interface;
+  const parsed = argsOf(iface, data);
+  if (!parsed) return null;
+  const v = parsed.values;
+  const fields = { functionName: parsed.fn, signature: parsed.signature, args: parsed.args };
+  if (parsed.fn === "setApprovalForAll") {
+    const [operator, approved] = [getAddress(v[0] as string), v[1] as boolean];
+    if (approved) {
+      warnings.push({
+        level: "danger",
+        code: "approval-for-all",
+        message: `Gives ${shortAddress(operator)} control of ALL of the vault's ${token.symbol} tokens`,
+      });
+    }
+    return {
+      fields: { ...fields, kind: "nft-approval" as const, recipient: operator },
+      summary: `${approved ? "Allow" : "Revoke"} ${label(ctx, operator)} as operator for all ${token.symbol}`,
+      warnings,
+    };
+  }
+  if (parsed.fn === "approve" && token.kind === "erc721") {
+    const [spender, tokenId] = [getAddress(v[0] as string), v[1] as bigint];
+    return {
+      fields: { ...fields, kind: "nft-approval" as const, recipient: spender, tokenId },
+      summary: `Allow ${label(ctx, spender)} to move ${token.symbol} #${tokenId}`,
+      warnings,
+    };
+  }
+  if (parsed.fn === "safeTransferFrom" || parsed.fn === "transferFrom") {
+    const [from, to] = [getAddress(v[0] as string), getAddress(v[1] as string)];
+    const tokenId = v[2] as bigint;
+    const amount = token.kind === "erc1155" ? (v[3] as bigint) : 1n;
+    if (from.toLowerCase() !== vault) {
+      warnings.push({ level: "warning", code: "transfer-from-other", message: `Moves an NFT owned by ${shortAddress(from)}, not this vault` });
+    }
+    if (parsed.fn === "transferFrom") {
+      warnings.push({
+        level: "warning",
+        code: "unsafe-nft-transfer",
+        message: "transferFrom does not check that the recipient can hold NFTs; it can be lost if sent to a contract",
+      });
+    }
+    return {
+      fields: { ...fields, kind: "nft-transfer" as const, recipient: to, tokenId, amount },
+      summary: `Send ${token.kind === "erc1155" ? `${amount} × ` : ""}${token.symbol} #${tokenId} to ${label(ctx, to)}`,
+      warnings,
+    };
+  }
+  if (parsed.fn === "safeBatchTransferFrom") {
+    const to = getAddress(v[1] as string);
+    const ids = (v[2] as Result).toArray() as bigint[];
+    return {
+      fields: { ...fields, kind: "nft-transfer" as const, recipient: to },
+      summary: `Send ${ids.length} kinds of ${token.symbol} to ${label(ctx, to)}`,
+      warnings,
+    };
+  }
+  return null;
+}
+
+function describeAdmin(fn: AdminFunction, v: Result, ctx: DecodeContext): string {
+  const a = (i: number) => label(ctx, String(v[i]));
+  switch (fn) {
+    case "addSigner":
+      return `Add signer ${a(0)} (${SIGNER_TYPE_LABEL[Number(v[1]) as SignerType]}) and set threshold to ${display(v[2])}`;
+    case "removeSigner":
+      return `Remove signer ${a(0)} and set threshold to ${display(v[1])}`;
+    case "replaceSigner":
+      return `Replace signer ${a(0)} with ${a(1)}`;
+    case "changeThreshold":
+      return `Change threshold to ${display(v[0])}`;
+    case "setMinHumanApprovals":
+      return `Require at least ${display(v[0])} human approvals`;
+    case "setDefaultDelay":
+      return `Set the default timelock to ${formatDuration(Number(v[0]))}`;
+    case "setSelfCallDelay": {
+      const target = adminFunctionForSelector(String(v[0]));
+      return `Set the timelock for ${target ?? String(v[0])} to ${formatDuration(Number(v[1]))}`;
+    }
+    case "setAssetLimit": {
+      const asset = String(v[0]) === NATIVE_ASSET ? "LITHO" : a(0);
+      const fmt = (x: unknown) => (BigInt(x as bigint) === 0n ? "no limit" : display(x));
+      return `Set limits for ${asset}: per transaction ${fmt(v[1])}, per day ${fmt(v[2])} (base units)`;
+    }
+    case "setTargetAllowlistEnabled":
+      return v[0] ? "Turn on the target allow list" : "Turn off the target allow list";
+    case "setTargetAllowed":
+      return `${v[1] ? "Add" : "Remove"} ${a(0)} ${v[1] ? "to" : "from"} the allow list`;
+    case "setTargetDenied":
+      return `${v[1] ? "Add" : "Remove"} ${a(0)} ${v[1] ? "to" : "from"} the deny list`;
+    case "setAgentPermission":
+      return `Set permissions for agent ${a(0)}`;
+    case "setAgentTarget":
+      return `${v[2] ? "Allow" : "Disallow"} agent ${a(0)} to call ${a(1)}`;
+    case "setAgentSelector":
+      return `${v[2] ? "Allow" : "Disallow"} agent ${a(0)} to use function ${String(v[1])}`;
+    case "setAgentAssetLimit":
+      return `Set agent ${a(0)} limits for ${String(v[1]) === NATIVE_ASSET ? "LITHO" : a(1)}`;
+    case "revokeAgent":
+      return `Revoke agent ${a(0)}`;
+    case "setAIConfig": {
+      const cfg = v[0] as Result;
+      return `Set AI transaction guard to ${AI_MODE_LABEL[Number(cfg[0]) as AIMode]}`;
+    }
+    case "configureRecovery": {
+      const cfg = v[0] as Result;
+      return cfg[0]
+        ? `Turn on recovery: ${display(cfg[1])} guardians, ${formatDuration(Number(cfg[2]))} delay`
+        : "Turn off recovery";
+    }
+    case "cancelRecovery":
+      return `Cancel recovery request #${display(v[0])}`;
+    case "approveHash":
+      return `${v[1] ? "Sign" : "Withdraw signature of"} hash ${String(v[0]).slice(0, 18)}… as this vault (EIP-1271)`;
+    case "cancel":
+      return `Cancel proposal #${display(v[0])}`;
+  }
+}
+
+function adminWarnings(fn: AdminFunction, v: Result): Omit<Warning, "callIndex">[] {
+  const out: Omit<Warning, "callIndex">[] = [];
+  const configChange = {
+    level: "warning" as const,
+    code: "configuration-change",
+    message: "Configuration change: executing this invalidates every other pending proposal",
+  };
+  if (fn !== "cancel" && fn !== "cancelRecovery" && fn !== "approveHash") out.push(configChange);
+  switch (fn) {
+    case "addSigner":
+    case "removeSigner":
+    case "replaceSigner":
+      out.push({ level: "warning", code: "signer-change", message: "Changes who controls the vault" });
+      break;
+    case "changeThreshold":
+    case "setMinHumanApprovals":
+      out.push({ level: "warning", code: "threshold-change", message: "Changes how many approvals the vault needs" });
+      break;
+    case "setDefaultDelay":
+    case "setSelfCallDelay":
+      if (BigInt(v[fn === "setDefaultDelay" ? 0 : 1] as bigint) === 0n) {
+        out.push({ level: "warning", code: "timelock-removed", message: "Removes a timelock delay" });
+      }
+      break;
+    case "setTargetAllowlistEnabled":
+      if (!v[0]) out.push({ level: "warning", code: "allowlist-off", message: "Lets proposals call any contract again" });
+      break;
+    case "setAIConfig":
+      if (Number((v[0] as Result)[0]) === 0) out.push({ level: "warning", code: "ai-off", message: "Turns off AI assessments" });
+      break;
+    case "approveHash":
+      if (v[1]) {
+        out.push({
+          level: "danger",
+          code: "vault-signs-hash",
+          message:
+            "The vault will sign an opaque hash. Any contract that checks this vault's signature will accept it. Only approve if you know exactly what the hash authorizes.",
+        });
+      }
+      break;
+    case "setAgentPermission":
+    case "setAgentAssetLimit":
+    case "setAgentTarget":
+    case "setAgentSelector":
+      out.push({ level: "info", code: "agent-change", message: "Changes what an automated agent may do" });
+      break;
+    default:
+      break;
+  }
+  return out;
+}
+
+export async function decodeCalls(calls: readonly Call[], ctx: DecodeContext): Promise<DecodedCall[]> {
+  const out: DecodedCall[] = [];
+  for (let i = 0; i < calls.length; i++) out.push(await decodeCall(calls[i]!, i, ctx));
+  return out;
+}

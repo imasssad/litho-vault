@@ -1,0 +1,88 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { ContractFactory, JsonRpcProvider, Wallet } from "ethers";
+import type { TestProject } from "vitest/node";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const contractsDir = path.resolve(here, "../../contracts");
+export const PORT = 8546;
+export const MNEMONIC = "test test test test test test test test test test test junk";
+
+function artifact(file: string) {
+  const json = JSON.parse(readFileSync(path.join(contractsDir, "artifacts/contracts", file), "utf8"));
+  return { abi: json.abi, bytecode: json.bytecode as string };
+}
+
+let node: ChildProcess | undefined;
+
+async function waitForNode(url: string, timeoutMs = 60_000) {
+  const start = Date.now();
+  for (;;) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+      });
+      if (res.ok) return;
+    } catch {
+      // not up yet
+    }
+    if (Date.now() - start > timeoutMs) throw new Error("Hardhat node did not start");
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+export default async function setup(project: TestProject) {
+  const url = `http://127.0.0.1:${PORT}`;
+  node = spawn("npx", ["hardhat", "node", "--port", String(PORT)], { cwd: contractsDir, stdio: "ignore" });
+  await waitForNode(url);
+
+  const provider = new JsonRpcProvider(url, undefined, { staticNetwork: true, batchMaxCount: 1 });
+  const deployer = Wallet.fromPhrase(MNEMONIC).connect(provider);
+  let nonce = await provider.getTransactionCount(deployer.address);
+  const deploy = async (file: string, args: unknown[] = []) => {
+    const { abi, bytecode } = artifact(file);
+    const contract = await new ContractFactory(abi, bytecode, deployer).deploy(...args, { nonce: nonce++ });
+    await contract.waitForDeployment();
+    return contract.getAddress();
+  };
+  const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json");
+  const recoveryGuard = await deploy("guards/RecoveryGuard.sol/RecoveryGuard.json");
+  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [aiGuard, recoveryGuard]);
+  const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation]);
+  const lens = await deploy("LithoVaultLens.sol/LithoVaultLens.json");
+  const token = await deploy("test/Mocks.sol/MockToken.json");
+  const token1363 = await deploy("test/Mocks.sol/MockToken1363.json");
+  const nft = await deploy("test/Mocks.sol/MockNFT.json");
+  const multi = await deploy("test/Mocks.sol/MockMultiToken.json");
+  const recorder = await deploy("test/Mocks.sol/CallRecorder.json");
+
+  project.provide("rpcUrl", url);
+  project.provide("addresses", { aiGuard, recoveryGuard, implementation, factory, lens, token, token1363, nft, multi, recorder });
+  provider.destroy();
+
+  return () => {
+    node?.kill("SIGTERM");
+  };
+}
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    rpcUrl: string;
+    addresses: {
+      aiGuard: string;
+      recoveryGuard: string;
+      implementation: string;
+      factory: string;
+      lens: string;
+      token: string;
+      token1363: string;
+      nft: string;
+      multi: string;
+      recorder: string;
+    };
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "@litho-vault/sdk",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "TypeScript SDK for Litho Vault (LEP100-15) multisignature accounts on Lithosphere",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./browser": "./src/browser.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "ethers": "6.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.4",
+    "typescript": "5.9.3",
+    "vitest": "5.0.2"
+  }
+}
