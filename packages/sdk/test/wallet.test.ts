@@ -9,6 +9,7 @@ import {
   formatDuration,
   parseAmount,
   parseDuration,
+  toHexChainId,
   type Eip1193Provider,
 } from "../src";
 
@@ -58,6 +59,11 @@ describe("chain enforcement", () => {
     expect(await guarded.request({ method: "eth_blockNumber" })).toBe("ok");
     w.setChain(9005n);
     await expect(guarded.request({ method: "eth_sign", params: [] })).rejects.toThrow(/disabled/);
+  });
+
+  it("uses the correct hex chain ID for Lithosphere (the vendor code had 0x2325, which is chain 8997)", () => {
+    expect(toHexChainId(LITHOSPHERE_MAINNET.id)).toBe("0x232d");
+    expect(Number.parseInt("0x2325", 16)).toBe(8997);
   });
 
   it("builds chain configs from environment values and rejects bad input", () => {

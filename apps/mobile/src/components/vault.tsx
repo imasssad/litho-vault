@@ -1,0 +1,51 @@
+import { router } from "expo-router";
+import type { ReactNode } from "react";
+import { ScrollView, View } from "react-native";
+import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
+import type { VaultSnapshot } from "@litho-vault/sdk";
+import { AddressText, Badge, Button, ErrorText, Loading, Screen, T } from "./ui";
+
+const SECTIONS = [
+  ["", "Overview"],
+  ["/proposals", "Proposals"],
+  ["/new", "New"],
+  ["/signers", "Signers"],
+  ["/policies", "Policies"],
+  ["/recovery", "Recovery"],
+  ["/agents", "Agents & AI"],
+  ["/history", "History"],
+] as const;
+
+/** Loads the vault and renders one section with the section switcher on top. */
+export function VaultScreen({ address, children }: { address: string; children: (snapshot: VaultSnapshot) => ReactNode }) {
+  const { userData, session } = useApp();
+  const snapshot = useSnapshot(address);
+  const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
+  const role = roleOf(snapshot.data, session?.address);
+  return (
+    <Screen>
+      <View style={{ gap: 4 }}>
+        <T bold style={{ fontSize: 20 }}>
+          {saved?.name ?? "Vault"}
+        </T>
+        <AddressText address={address} full />
+        {snapshot.data && (
+          <View style={{ flexDirection: "row", gap: 6 }}>
+            <Badge tone="info">
+              {`${snapshot.data.threshold} of ${snapshot.data.counts.humans} humans`}
+            </Badge>
+            <Badge tone={role === "watcher" ? "muted" : "success"}>{role === "watcher" ? "Watch only" : `You: ${role}`}</Badge>
+          </View>
+        )}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {SECTIONS.map(([suffix, label]) => (
+          <Button key={suffix} title={label} onPress={() => router.replace(`/vault/${address}${suffix}`)} />
+        ))}
+      </ScrollView>
+      {snapshot.error && !snapshot.data && <ErrorText error={snapshot.error} />}
+      {!snapshot.data && snapshot.loading && <Loading what="Reading the vault" />}
+      {snapshot.data && children(snapshot.data)}
+    </Screen>
+  );
+}

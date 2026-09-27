@@ -1,0 +1,302 @@
+import * as Clipboard from "expo-clipboard";
+import { getAddress, isAddress } from "ethers";
+import type { ReactNode } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useColorScheme, type TextStyle, type ViewStyle } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useApp } from "@litho-vault/app-core";
+import { PROPOSAL_STATE_LABEL, SIGNER_TYPE_LABEL, shortAddress, type ProposalState, type SignerType, type Warning } from "@litho-vault/sdk";
+
+const LIGHT = {
+  bg: "#f6f7fb",
+  panel: "#ffffff",
+  text: "#151a2d",
+  muted: "#5c6378",
+  border: "#dde1ec",
+  primary: "#4b3fd9",
+  danger: "#c62b3b",
+  dangerBg: "#fdecee",
+  warning: "#a35d00",
+  warningBg: "#fff4e0",
+  success: "#17804a",
+  successBg: "#e6f6ed",
+  info: "#2457b8",
+  infoBg: "#e8effc",
+};
+const DARK: typeof LIGHT = {
+  bg: "#0f1220",
+  panel: "#171b2e",
+  text: "#e8eaf4",
+  muted: "#9aa1b8",
+  border: "#2a3050",
+  primary: "#7b70ff",
+  danger: "#ff6b7a",
+  dangerBg: "#3a1920",
+  warning: "#ffb547",
+  warningBg: "#3a2c12",
+  success: "#4cd38a",
+  successBg: "#12301f",
+  info: "#7aa7ff",
+  infoBg: "#16254a",
+};
+
+export function useTheme() {
+  return useColorScheme() === "dark" ? DARK : LIGHT;
+}
+
+export function Screen({ children, testID }: { children: ReactNode; testID?: string }) {
+  const t = useTheme();
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["bottom", "left", "right"]}>
+      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled" testID={testID}>
+        {children}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+export function Card({ title, children, right }: { title?: string; children: ReactNode; right?: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={[styles.card, { backgroundColor: t.panel, borderColor: t.border }]}>
+      {(title || right) && (
+        <View style={styles.row}>
+          {title ? <Text style={[styles.h2, { color: t.text }]}>{title}</Text> : null}
+          {right}
+        </View>
+      )}
+      {children}
+    </View>
+  );
+}
+
+export function T({ children, muted, mono, bold, style, selectable }: { children: ReactNode; muted?: boolean; mono?: boolean; bold?: boolean; style?: TextStyle; selectable?: boolean }) {
+  const t = useTheme();
+  return (
+    <Text selectable={selectable} style={[{ color: muted ? t.muted : t.text, fontSize: 15 }, mono && styles.mono, bold && { fontWeight: "600" }, style]}>
+      {children}
+    </Text>
+  );
+}
+
+export function Button({
+  title,
+  onPress,
+  kind = "secondary",
+  disabled,
+  testID,
+}: {
+  title: string;
+  onPress: () => void;
+  kind?: "primary" | "secondary" | "danger";
+  disabled?: boolean;
+  testID?: string;
+}) {
+  const t = useTheme();
+  const bg = kind === "primary" ? t.primary : "transparent";
+  const color = kind === "primary" ? "#fff" : kind === "danger" ? t.danger : t.text;
+  const border = kind === "danger" ? t.danger : kind === "primary" ? t.primary : t.border;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      testID={testID}
+      onPress={disabled ? undefined : onPress}
+      style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}
+    >
+      <Text style={{ color, fontWeight: "600" }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+export function Row({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  return <View style={[styles.rowWrap, style]}>{children}</View>;
+}
+
+export function Field({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  multiline,
+  mono,
+  hint,
+  keyboardType,
+  testID,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder?: string;
+  multiline?: boolean;
+  mono?: boolean;
+  hint?: string;
+  keyboardType?: "default" | "numeric" | "decimal-pad";
+  testID?: string;
+}) {
+  const t = useTheme();
+  return (
+    <View style={styles.field}>
+      <Text style={[styles.label, { color: t.text }]}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={t.muted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        multiline={multiline}
+        keyboardType={keyboardType}
+        testID={testID}
+        style={[styles.input, { color: t.text, borderColor: t.border, backgroundColor: t.bg }, mono && styles.mono, multiline && { minHeight: 90, textAlignVertical: "top" }]}
+      />
+      {hint ? <Text style={{ color: t.muted, fontSize: 12 }}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+export function AddressField(props: { label: string; value: string; onChangeText: (v: string) => void; testID?: string }) {
+  const { registry } = useApp();
+  const t = useTheme();
+  const v = props.value.trim();
+  const valid = isAddress(v);
+  return (
+    <View>
+      <Field {...props} mono placeholder="0x…" />
+      {v !== "" && !valid && <Text style={{ color: t.danger, fontSize: 12, marginTop: -6, marginBottom: 6 }}>Not a valid address</Text>}
+      {valid && (
+        <Text style={[styles.mono, { color: t.muted, fontSize: 11, marginTop: -6, marginBottom: 6 }]}>
+          {getAddress(v)}
+          {registry.lookup(v)?.label ? ` · ${registry.lookup(v)!.label}` : ""}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+export function AddressText({ address, full }: { address: string; full?: boolean }) {
+  const { registry } = useApp();
+  const t = useTheme();
+  if (!isAddress(address)) return <T mono>{address}</T>;
+  const label = registry.lookup(address)?.label;
+  return (
+    <Pressable onLongPress={() => void Clipboard.setStringAsync(getAddress(address))} accessibilityHint="Long-press to copy">
+      <Text style={{ color: t.text }}>
+        {label ? <Text style={{ fontWeight: "600" }}>{label} </Text> : null}
+        <Text style={styles.mono}>{full ? getAddress(address) : shortAddress(address, 6)}</Text>
+      </Text>
+    </Pressable>
+  );
+}
+
+export function Badge({ children, tone = "muted", testID }: { children: ReactNode; tone?: "muted" | "info" | "success" | "warning" | "danger"; testID?: string }) {
+  const t = useTheme();
+  const colors = {
+    muted: [t.bg, t.muted],
+    info: [t.infoBg, t.info],
+    success: [t.successBg, t.success],
+    warning: [t.warningBg, t.warning],
+    danger: [t.dangerBg, t.danger],
+  }[tone];
+  return (
+    <View style={[styles.badge, { backgroundColor: colors[0] }]} testID={testID}>
+      <Text style={{ color: colors[1], fontSize: 12, fontWeight: "600" }}>{children}</Text>
+    </View>
+  );
+}
+
+const STATE_TONE: Record<number, "muted" | "info" | "success" | "warning" | "danger"> = { 0: "muted", 1: "warning", 2: "info", 3: "success", 4: "muted", 5: "muted", 6: "danger", 7: "danger" };
+
+export function StateBadge({ state }: { state: ProposalState }) {
+  return (
+    <Badge tone={STATE_TONE[state]} testID="state-badge">
+      {PROPOSAL_STATE_LABEL[state]}
+    </Badge>
+  );
+}
+
+export function TypeBadge({ type }: { type: SignerType }) {
+  return <Badge tone="info">{SIGNER_TYPE_LABEL[type]}</Badge>;
+}
+
+export function Warnings({ warnings }: { warnings: Warning[] }) {
+  const t = useTheme();
+  if (!warnings.length) return null;
+  return (
+    <View style={{ gap: 6 }}>
+      {warnings.map((w, i) => {
+        const [bg, fg] = w.level === "danger" ? [t.dangerBg, t.danger] : w.level === "warning" ? [t.warningBg, t.warning] : [t.infoBg, t.info];
+        return (
+          <View key={`${w.code}-${i}`} style={{ backgroundColor: bg, borderRadius: 8, padding: 8 }}>
+            <Text style={{ color: fg }}>{w.message}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Toggle({ label, value, onValueChange, testID }: { label: string; value: boolean; onValueChange: (v: boolean) => void; testID?: string }) {
+  return (
+    <View style={[styles.row, { marginVertical: 4 }]}>
+      <T style={{ flex: 1 }}>{label}</T>
+      <Switch value={value} onValueChange={onValueChange} testID={testID} />
+    </View>
+  );
+}
+
+export function Choice<V extends string | number>({ options, value, onChange }: { options: { value: V; label: string }[]; value: V; onChange: (v: V) => void }) {
+  const t = useTheme();
+  return (
+    <View style={styles.rowWrap}>
+      {options.map((o) => (
+        <Pressable
+          key={String(o.value)}
+          onPress={() => onChange(o.value)}
+          style={[styles.chip, { borderColor: o.value === value ? t.primary : t.border, backgroundColor: o.value === value ? t.primary : "transparent" }]}
+        >
+          <Text style={{ color: o.value === value ? "#fff" : t.text, fontSize: 13 }}>{o.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export function ErrorText({ error }: { error: string | null | undefined }) {
+  const t = useTheme();
+  return error ? <Text style={{ color: t.danger, marginVertical: 4 }}>{error}</Text> : null;
+}
+
+export function Loading({ what = "Loading" }: { what?: string }) {
+  return (
+    <View style={styles.row}>
+      <ActivityIndicator />
+      <T muted> {what}…</T>
+    </View>
+  );
+}
+
+export function KeyValue({ k, v }: { k: string; v: ReactNode }) {
+  return (
+    <View style={{ marginBottom: 8 }}>
+      <T muted style={{ fontSize: 12 }}>
+        {k}
+      </T>
+      {typeof v === "string" ? <T selectable>{v}</T> : v}
+    </View>
+  );
+}
+
+export const styles = StyleSheet.create({
+  screen: { padding: 14, gap: 12 },
+  card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 8 },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
+  h2: { fontSize: 17, fontWeight: "700" },
+  mono: { fontFamily: "monospace", fontSize: 13 },
+  button: { borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, alignItems: "center" },
+  field: { gap: 4, marginBottom: 8 },
+  label: { fontWeight: "600", fontSize: 13 },
+  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 15 },
+  badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, alignSelf: "flex-start" },
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+});

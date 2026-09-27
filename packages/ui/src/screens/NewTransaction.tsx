@@ -1,6 +1,6 @@
-import { Interface, keccak256, toUtf8Bytes } from "ethers";
+import { keccak256, toUtf8Bytes } from "ethers";
 import { useEffect, useMemo, useState } from "react";
-import { buildCalls, draftId, useApp, useDraftReview, type DraftCall } from "@litho-vault/app-core";
+import { buildCalls, draftId, parseAbi, useApp, useDraftReview, type DraftCall } from "@litho-vault/app-core";
 import { MAX_CALLS, ZERO_HASH, parseDuration, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressInput, Button, Card, ErrorText, Field, Loading, Select, TextInput } from "../components/common";
 import { usePropose } from "../components/ProposeModal";
@@ -96,7 +96,7 @@ function DraftEditor({ draft, onChange }: { draft: DraftCall; onChange: (d: Draf
     case "contract": {
       const fns: { sig: string; inputs: { name: string; type: string }[] }[] = [];
       try {
-        new Interface(draft.abi).forEachFunction((fn) => {
+        parseAbi(draft.abi).forEachFunction((fn) => {
           if (!fn.constant) fns.push({ sig: fn.format("sighash"), inputs: fn.inputs.map((i) => ({ name: i.name, type: i.type })) });
         });
       } catch {

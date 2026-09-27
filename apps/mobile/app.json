@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Thanos MultiSig",
+    "slug": "thanos-multisig",
+    "scheme": "thanosmultisig",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "fi.thanos.multisig",
+      "supportsTablet": true,
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": ["thanoswallet", "wc"],
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "fi.thanos.multisig",
+      "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#0f1220" },
+      "allowBackup": false,
+      "blockedPermissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.SYSTEM_ALERT_WINDOW"]
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-splash-screen", { "backgroundColor": "#0f1220", "image": "./assets/adaptive-icon.png", "imageWidth": 200, "resizeMode": "contain" }],
+      "./plugins/with-wallet-queries.js"
+    ],
+    "extra": { "router": { "origin": false } },
+    "experiments": { "typedRoutes": false }
+  }
+}

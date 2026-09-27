@@ -1,0 +1,144 @@
+import { Interface, parseEther } from "ethers";
+import { describe, expect, it } from "vitest";
+import { AIBlock, ProposalState, ProposalStatus, Registry, SignerType, type ProposalDetails } from "@litho-vault/sdk";
+import {
+  buildCall,
+  buildCalls,
+  configFromEnv,
+  explainReadiness,
+  loadLastWallet,
+  memoryStore,
+  parseArg,
+  reconnectInjected,
+  saveLastWallet,
+  sanitizeUserData,
+} from "../src";
+
+const A = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+const B = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
+
+describe("configuration", () => {
+  it("reads the chain, contracts and known tokens from environment values", () => {
+    const cfg = configFromEnv(
+      { VITE_CHAIN_ID: "31337", VITE_RPC_URL: "http://127.0.0.1:8545", VITE_FACTORY: A, VITE_KNOWN_TOKENS: `${B}:USDX:6`, VITE_INDEXER_URL: "https://indexer.example" },
+      "VITE_",
+    );
+    expect(cfg.chain.id).toBe(31337);
+    expect(cfg.knownContracts).toEqual([{ address: A, label: "Litho Vault factory", kind: "system" }]);
+    expect(cfg.knownTokens[0]).toMatchObject({ address: B, symbol: "USDX", decimals: 6 });
+    expect(configFromEnv({}, "VITE_").chain.id).toBe(9005);
+  });
+
+  it("rejects malformed values instead of silently continuing", () => {
+    expect(() => configFromEnv({ VITE_KNOWN_TOKENS: "0x12:X:6" }, "VITE_")).toThrow(/KNOWN_TOKENS/);
+    expect(() => configFromEnv({ VITE_INDEXER_URL: "ftp://x" }, "VITE_")).toThrow(/indexer/);
+  });
+});
+
+describe("stored user data", () => {
+  it("drops invalid entries, duplicates and hidden characters", () => {
+    const data = sanitizeUserData({
+      vaults: [
+        { address: A, name: "Main‮", chainId: 9005, addedAt: 1 },
+        { address: A.toLowerCase(), name: "dup", chainId: 9005 },
+        { address: A, name: "other chain", chainId: 1 },
+        { address: "0x123", name: "bad", chainId: 9005 },
+      ],
+      contacts: [{ address: B, label: "Payroll" }, { address: B, label: "" }],
+      abis: [{ address: A, abi: "not an abi" }, { address: B, abi: new Interface(["function f()"]).formatJson() }],
+    });
+    expect(data.vaults.map((v) => [v.name, v.chainId])).toEqual([["Main", 9005], ["other chain", 1]]);
+    expect(data.contacts).toEqual([{ address: B, label: "Payroll" }]);
+    expect(data.abis).toHaveLength(1);
+    expect(sanitizeUserData(null)).toEqual({ vaults: [], contacts: [], abis: [] });
+  });
+
+  it("remembers only the wallet kind and identifier, and validates it on load", async () => {
+    const store = memoryStore();
+    await saveLastWallet(store, { kind: "injected", rdns: "fi.thanos.wallet" });
+    expect(await loadLastWallet(store)).toEqual({ kind: "injected", rdns: "fi.thanos.wallet" });
+    await store.setItem("litho-vault:last-wallet:v1", JSON.stringify({ kind: "injected", rdns: "<script>" }));
+    expect(await loadLastWallet(store)).toBeNull();
+    await saveLastWallet(store, null);
+    expect(await loadLastWallet(store)).toBeNull();
+  });
+});
+
+describe("silent reconnect", () => {
+  const wallet = (accounts: string[], chainId = "0x7a69") => ({
+    info: { name: "Thanos Wallet", rdns: "fi.thanos.wallet", icon: "" },
+    flags: [],
+    provider: {
+      async request({ method }: { method: string }) {
+        if (method === "eth_accounts") return accounts;
+        if (method === "eth_chainId") return chainId;
+        if (method === "eth_requestAccounts") throw new Error("must not prompt");
+        return null;
+      },
+    },
+  });
+  const chain = { id: 31337, name: "Local", rpcUrl: "http://127.0.0.1:8545", nativeCurrency: { name: "L", symbol: "L", decimals: 18 } };
+
+  it("reconnects without prompting when exactly one wallet claims the identity", async () => {
+    expect((await reconnectInjected([wallet([A])], "fi.thanos.wallet", chain))?.address).toBe(A);
+  });
+
+  it("refuses when two wallets claim it, when locked, or on another chain", async () => {
+    expect(await reconnectInjected([wallet([A]), wallet([B])], "fi.thanos.wallet", chain)).toBeNull();
+    expect(await reconnectInjected([wallet([])], "fi.thanos.wallet", chain)).toBeNull();
+    expect(await reconnectInjected([wallet([A], "0x1")], "fi.thanos.wallet", chain)).toBeNull();
+  });
+});
+
+describe("batch drafts", () => {
+  const registry = { tokenInfo: async () => ({ address: B, kind: "erc20", symbol: "USDX", name: "USDX", decimals: 6 }) } as unknown as Registry;
+  const ctx = { vault: A, registry };
+
+  it("builds calls from form input with the token's decimals", async () => {
+    expect(await buildCall({ id: "1", kind: "native", to: B, amount: "1.5" }, ctx)).toEqual({ target: B, value: parseEther("1.5"), data: "0x" });
+    const token = await buildCall({ id: "2", kind: "token", token: B, to: A, amount: "2.5" }, ctx);
+    expect(token.data.slice(-8)).toBe((2_500_000).toString(16).padStart(8, "0"));
+    const contract = await buildCall(
+      { id: "3", kind: "contract", target: B, abi: "function set(uint256 x, address who, bool on, uint256[] list)", fn: "set(uint256,address,bool,uint256[])", args: ["5", A, "true", "[1,2]"], value: "" },
+      ctx,
+    );
+    expect(contract.data.startsWith(new Interface(["function set(uint256,address,bool,uint256[])"]).getFunction("set")!.selector)).toBe(true);
+  });
+
+  it("reports which call and field is wrong", async () => {
+    await expect(buildCalls([{ id: "1", kind: "native", to: B, amount: "1" }, { id: "2", kind: "native", to: "0xbad", amount: "1" }], ctx)).rejects.toThrow(/Call #2: Recipient/);
+    await expect(buildCall({ id: "1", kind: "native", to: B, amount: "one" }, ctx)).rejects.toThrow(/number/);
+    await expect(buildCall({ id: "1", kind: "raw", target: B, data: "0xabc", value: "" }, ctx)).rejects.toThrow(/whole bytes/);
+    const param = new Interface(["function f(bool b)"]).getFunction("f")!.inputs[0]!;
+    expect(() => parseArg(param, "yes")).toThrow(/true or false/);
+  });
+});
+
+describe("readiness explanations", () => {
+  const base = (over: Partial<ProposalDetails["status"]>, state: ProposalState, executableAt = 0n): ProposalDetails => ({
+    proposal: { id: 1n, proposer: A, status: ProposalStatus.PENDING, configEpoch: 1n, createdAt: 0n, executableAt, validUntil: 0n, callsHash: "0x", metadataHash: "0x" },
+    calls: [],
+    spends: [],
+    state,
+    approvals: [{ signer: A, type: SignerType.KEY, approved: true }],
+    status: { humanApprovals: 1n, agentApprovals: 0n, requiredApprovals: 2n, requiredHumanApprovals: 1n, aiBlock: AIBlock.OK, thresholdMet: false, ...over },
+    assessment: null,
+    digest: "0x",
+  });
+
+  it("lists every missing condition", () => {
+    const r = explainReadiness(base({ aiBlock: AIBlock.MISSING, requiredHumanApprovals: 2n }, ProposalState.PENDING, 7300n), 100n);
+    expect(r.ready).toBe(false);
+    expect(r.reasons).toEqual([
+      "Needs 1 more approval (1 of 2)",
+      "Needs 1 more human approval",
+      "Needs a valid AI assessment (or unanimous human approval if the vault allows override)",
+      "Timelock: executable in 2 hours",
+    ]);
+  });
+
+  it("is ready only in the READY state and explains terminal states", () => {
+    expect(explainReadiness(base({ humanApprovals: 2n, thresholdMet: true }, ProposalState.READY), 100n)).toMatchObject({ ready: true, reasons: [] });
+    expect(explainReadiness(base({}, ProposalState.STALE), 100n).reasons[0]).toMatch(/configuration changed/);
+  });
+});

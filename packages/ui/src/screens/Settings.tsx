@@ -1,6 +1,6 @@
 import { Interface, isAddress } from "ethers";
 import { useState } from "react";
-import { sanitizeUserData, useApp } from "@litho-vault/app-core";
+import { parseAbi, sanitizeUserData, useApp } from "@litho-vault/app-core";
 import { AddressInput, AddressText, Button, Card, ErrorText, Field, TextInput } from "../components/common";
 
 export function Settings() {
@@ -102,7 +102,7 @@ export function Settings() {
         <Field label="Contract">
           <AddressInput value={abiAddress} onChange={setAbiAddress} />
         </Field>
-        <Field label="ABI (JSON)">
+        <Field label="ABI (JSON, or one function signature per line)">
           <TextInput value={abiText} onChange={setAbiText} multiline mono />
         </Field>
         <Button
@@ -110,7 +110,7 @@ export function Settings() {
           onClick={() => {
             setError(null);
             try {
-              const iface = new Interface(abiText);
+              const iface = parseAbi(abiText);
               void updateUserData((d) => ({ ...d, abis: [...d.abis.filter((x) => x.address.toLowerCase() !== abiAddress.trim().toLowerCase()), { address: abiAddress.trim(), abi: iface.formatJson() }] }));
               setAbiAddress("");
               setAbiText("");

@@ -28,6 +28,21 @@ function integer(value: string, label: string): bigint {
   return BigInt(v);
 }
 
+/**
+ * Parses an ABI pasted by a user: a JSON ABI, or human-readable signatures one per line
+ * (e.g. "function deposit(uint256 amount)").
+ */
+export function parseAbi(text: string): Interface {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("[") || trimmed.startsWith("{")) return new Interface(trimmed);
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/;$/, ""))
+    .filter(Boolean);
+  if (!lines.length) throw new Error("Empty ABI");
+  return new Interface(lines);
+}
+
 /** Parses a text argument for one ABI parameter. Arrays and tuples are entered as JSON. */
 export function parseArg(param: ParamType, text: string): unknown {
   const v = text.trim();
@@ -80,7 +95,7 @@ export async function buildCall(draft: DraftCall, ctx: { vault: string; registry
     case "contract": {
       let iface: Interface;
       try {
-        iface = new Interface(draft.abi);
+        iface = parseAbi(draft.abi);
       } catch {
         throw new Error("ABI: paste a valid JSON ABI or human-readable function signatures");
       }
