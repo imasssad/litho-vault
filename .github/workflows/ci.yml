@@ -48,6 +48,23 @@ jobs:
           name: contracts-coverage
           path: packages/contracts/coverage/
 
+  conformance:
+    name: LEP100-15 conformance suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run compile -w @litho-vault/contracts
+      - run: npm run conformance -w @litho-vault/contracts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-report
+          path: packages/contracts/conformance/report/
+
   slither:
     name: Static analysis (Slither)
     runs-on: ubuntu-latest
@@ -177,7 +194,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - name: Lockfile resolves only from the npm registry
         run: |
-          if grep -P '"resolved": "(?!https://registry\.npmjs\.org/)' package-lock.json; then
+          if grep -P '"resolved": "(?!https://registry\.npmjs\.org/|(packages|apps|services)/)' package-lock.json; then
             echo "Unexpected dependency source in package-lock.json"; exit 1
           fi
       - name: Known vulnerabilities in shipped dependencies (high or critical fails)

@@ -30,3 +30,4 @@ apps/extension/e2e/.state.json
 apps/desktop/dist-electron/
 apps/mobile/dist-export/
 apps/mobile/expo-env.d.ts
+packages/contracts/conformance/report/

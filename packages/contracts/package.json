@@ -12,7 +12,8 @@
     "deploy:local": "hardhat run scripts/deploy.ts",
     "deploy:lithosphere": "hardhat run scripts/deploy.ts --network lithosphere",
     "typecheck": "tsc --noEmit",
-    "export-abi": "node scripts/export-abi.mjs"
+    "export-abi": "node scripts/export-abi.mjs",
+    "conformance": "hardhat run conformance/run.ts"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "6.1.2",

@@ -1,0 +1,6686 @@
+{
+ "standard": "LEP100-15",
+ "version": "1.0.0",
+ "profile": "evm",
+ "vectors": [
+  {
+   "id": "init-valid-2of3",
+   "area": "initialization",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "2-of-3 initializes",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "expectThreshold",
+     "threshold": 2
+    },
+    {
+     "op": "expectSignerCount",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "id": "init-zero-threshold",
+   "area": "initialization",
+   "origin": "vendor",
+   "expected": "LEP15_INVALID_THRESHOLD",
+   "assert": "zero threshold rejected",
+   "steps": [
+    {
+     "op": "createVault",
+     "signers": [
+      [
+       "alice",
+       "KEY"
+      ],
+      [
+       "bob",
+       "KEY"
+      ]
+     ],
+     "threshold": 0,
+     "expect": "LEP15_INVALID_THRESHOLD"
+    }
+   ]
+  },
+  {
+   "id": "init-threshold-over-count",
+   "area": "initialization",
+   "origin": "vendor",
+   "expected": "LEP15_INVALID_THRESHOLD",
+   "assert": "threshold > active signers rejected",
+   "steps": [
+    {
+     "op": "createVault",
+     "signers": [
+      [
+       "alice",
+       "KEY"
+      ],
+      [
+       "bob",
+       "KEY"
+      ]
+     ],
+     "threshold": 3,
+     "expect": "LEP15_INVALID_THRESHOLD"
+    }
+   ]
+  },
+  {
+   "id": "init-duplicate-signer",
+   "area": "initialization",
+   "origin": "vendor",
+   "expected": "LEP15_DUPLICATE_SIGNER",
+   "assert": "duplicate signer id rejected",
+   "steps": [
+    {
+     "op": "createVault",
+     "signers": [
+      [
+       "alice",
+       "KEY"
+      ],
+      [
+       "alice",
+       "KEY"
+      ]
+     ],
+     "threshold": 1,
+     "expect": "LEP15_DUPLICATE_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "proposal-active-signer",
+   "area": "proposal",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "eligible signer can propose",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "expectProposalCount",
+     "count": 1
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p",
+     "humans": 1
+    }
+   ]
+  },
+  {
+   "id": "proposal-recovery-signer",
+   "area": "proposal",
+   "origin": "vendor",
+   "expected": "LEP15_NOT_SIGNER",
+   "assert": "recovery-only signer cannot spend",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ],
+     [
+      "g2",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "g1",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p",
+     "expect": "LEP15_NOT_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "proposal-nonce-monotonic",
+   "area": "proposal",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "next_nonce increments once per accepted proposal",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p1"
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p2"
+    },
+    {
+     "op": "expectProposalCount",
+     "count": 2
+    },
+    {
+     "op": "propose",
+     "as": "outsider",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "expect": "LEP15_NOT_SIGNER"
+    },
+    {
+     "op": "expectProposalCount",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "id": "proposal-batch-empty",
+   "area": "batch",
+   "origin": "vendor",
+   "expected": "LEP15_CALL_FAILED",
+   "assert": "empty batch rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [],
+     "expect": "LEP15_CALL_FAILED"
+    }
+   ]
+  },
+  {
+   "id": "proposal-static-value",
+   "area": "batch",
+   "origin": "vendor",
+   "expected": "LEP15_CALL_FAILED",
+   "assert": "STATIC_CALL with LITHO rejected (EVM profile: every call is a CALL; LITHO sent to a function that cannot accept it fails the whole batch)",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "count()",
+       "value": "1"
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_CALL_FAILED"
+    }
+   ]
+  },
+  {
+   "id": "proposal-no-delegate",
+   "area": "batch",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "delegate execution unavailable (the account bytecode has no DELEGATECALL, CALLCODE or SELFDESTRUCT)",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "expectNoDelegatecall"
+    }
+   ]
+  },
+  {
+   "id": "approve-unique",
+   "area": "approval",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "one signer counts once",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p",
+     "humans": 2
+    }
+   ]
+  },
+  {
+   "id": "approve-duplicate",
+   "area": "approval",
+   "origin": "vendor",
+   "expected": "LEP15_DUPLICATE_APPROVAL",
+   "assert": "duplicate approval rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_DUPLICATE_APPROVAL"
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p",
+     "humans": 1
+    }
+   ]
+  },
+  {
+   "id": "approve-nonsigner",
+   "area": "approval",
+   "origin": "vendor",
+   "expected": "LEP15_NOT_SIGNER",
+   "assert": "non-signer cannot approve",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "outsider",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "revoke-before-execution",
+   "area": "revocation",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "approval can be revoked before execution",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "revoke",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p",
+     "humans": 1
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "PENDING"
+    }
+   ]
+  },
+  {
+   "id": "execute-under-threshold",
+   "area": "execution",
+   "origin": "vendor",
+   "expected": "LEP15_NOT_READY",
+   "assert": "under threshold cannot execute",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_READY"
+    }
+   ]
+  },
+  {
+   "id": "execute-once",
+   "area": "execution",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "consumed transaction cannot replay",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "bob",
+     "proposal": "$p",
+     "expect": "LEP15_ALREADY_EXECUTED"
+    },
+    {
+     "op": "expectRecorderCount",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "execute-expired",
+   "area": "execution",
+   "origin": "vendor",
+   "expected": "LEP15_EXPIRED",
+   "assert": "expired proposal cannot execute",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p",
+     "validUntil": "+100"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "time",
+     "advance": 200
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_EXPIRED"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "EXPIRED"
+    }
+   ]
+  },
+  {
+   "id": "execute-cancelled",
+   "area": "execution",
+   "origin": "vendor",
+   "expected": "LEP15_CANCELLED",
+   "assert": "cancelled proposal cannot execute",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "cancel",
+     "as": "alice",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_CANCELLED"
+    }
+   ]
+  },
+  {
+   "id": "batch-atomic-failure",
+   "area": "execution",
+   "origin": "vendor",
+   "expected": "LEP15_CALL_FAILED",
+   "assert": "any failing core call reverts full batch",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      },
+      {
+       "to": "recipient",
+       "value": "1"
+      },
+      {
+       "to": "@recorder",
+       "fn": "fail()"
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_CALL_FAILED"
+    },
+    {
+     "op": "expectRecorderCount",
+     "count": 0
+    },
+    {
+     "op": "expectBalance",
+     "of": "@vault",
+     "equals": "10"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "READY"
+    }
+   ]
+  },
+  {
+   "id": "domain-chain",
+   "area": "replay",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "chain id mutation changes digest",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "expectDigestChanges",
+     "proposal": "$p",
+     "mutate": "chain"
+    }
+   ]
+  },
+  {
+   "id": "domain-account",
+   "area": "replay",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "account mutation changes digest",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "expectDigestChanges",
+     "proposal": "$p",
+     "mutate": "account"
+    }
+   ]
+  },
+  {
+   "id": "domain-call",
+   "area": "replay",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "call mutation changes digest",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "expectDigestChanges",
+     "proposal": "$p",
+     "mutate": "calls"
+    }
+   ]
+  },
+  {
+   "id": "domain-policy",
+   "area": "replay",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "policy mutation changes digest (every policy change starts a new configuration epoch, which is signed)",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "expectDigestChanges",
+     "proposal": "$p",
+     "mutate": "epoch"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setTargetDenied",
+       "args": [
+        "outsider",
+        true
+       ]
+      }
+     ]
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "STALE"
+    }
+   ]
+  },
+  {
+   "id": "signature-wrong-chain",
+   "area": "signatures",
+   "origin": "vendor",
+   "expected": "LEP15_INVALID_SIGNATURE",
+   "assert": "wrong-chain signature rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "sign",
+     "as": "bob",
+     "proposal": "$p",
+     "chainId": 1,
+     "save": "s"
+    },
+    {
+     "op": "executeWithSignatures",
+     "as": "carol",
+     "proposal": "$p",
+     "signatures": [
+      "$s"
+     ],
+     "expect": "LEP15_INVALID_SIGNATURE"
+    }
+   ]
+  },
+  {
+   "id": "signature-duplicate-id",
+   "area": "signatures",
+   "origin": "vendor",
+   "expected": "LEP15_DUPLICATE_APPROVAL",
+   "assert": "duplicate off-chain signer rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "sign",
+     "as": "bob",
+     "proposal": "$p",
+     "save": "s"
+    },
+    {
+     "op": "approveWithSignatures",
+     "as": "carol",
+     "proposal": "$p",
+     "signatures": [
+      "$s",
+      "$s"
+     ],
+     "unsorted": true,
+     "expect": "LEP15_DUPLICATE_APPROVAL"
+    }
+   ]
+  },
+  {
+   "id": "signature-contract",
+   "area": "signatures",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "contract signer validator can satisfy one signer slot",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "@contractSigner",
+      "CONTRACT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "sign",
+     "as": "dave",
+     "proposal": "$p",
+     "signerOverride": "@contractSigner",
+     "save": "s"
+    },
+    {
+     "op": "executeWithSignatures",
+     "as": "outsider",
+     "proposal": "$p",
+     "signatures": [
+      "$s"
+     ]
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "EXECUTED"
+    }
+   ]
+  },
+  {
+   "id": "admin-unilateral",
+   "area": "administration",
+   "origin": "vendor",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "admin entrypoints require self-call",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "adminDirect",
+     "as": "alice",
+     "fn": "changeThreshold",
+     "args": [
+      1
+     ],
+     "expect": "LEP15_POLICY_VIOLATION"
+    },
+    {
+     "op": "adminDirect",
+     "as": "alice",
+     "fn": "addSigner",
+     "args": [
+      "outsider",
+      "type:KEY",
+      2
+     ],
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ]
+  },
+  {
+   "id": "admin-remove-invariant",
+   "area": "administration",
+   "origin": "vendor",
+   "expected": "LEP15_INVALID_THRESHOLD",
+   "assert": "signer removal preserves threshold invariant",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "removeSigner",
+       "args": [
+        "bob",
+        2
+       ]
+      }
+     ],
+     "expect": "LEP15_INVALID_THRESHOLD"
+    },
+    {
+     "op": "expectSignerCount",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "id": "admin-replace-atomic",
+   "area": "administration",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "atomic signer replacement retains signer count",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "replaceSigner",
+       "args": [
+        "carol",
+        "dave"
+       ]
+      }
+     ]
+    },
+    {
+     "op": "expectSignerCount",
+     "count": 3
+    },
+    {
+     "op": "expectSigner",
+     "who": "dave",
+     "type": "KEY"
+    },
+    {
+     "op": "expectSigner",
+     "who": "carol",
+     "type": "NONE"
+    }
+   ]
+  },
+  {
+   "id": "config-epoch-stale",
+   "area": "administration",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "configuration mutation invalidates old pending approvals",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p1"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p1"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "carol"
+     ],
+     "calls": [
+      {
+       "admin": "changeThreshold",
+       "args": [
+        3
+       ]
+      }
+     ]
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p1",
+     "state": "STALE"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p1",
+     "expect": "LEP15_STALE_CONFIGURATION"
+    }
+   ]
+  },
+  {
+   "id": "policy-max-value",
+   "area": "policy",
+   "origin": "vendor",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "max value per transaction enforced",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAssetLimit",
+       "args": [
+        "@zero",
+        "ether:1",
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "recipient",
+       "value": "2"
+      }
+     ],
+     "expect": "LEP15_POLICY_VIOLATION"
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "recipient",
+       "value": "0.5"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "policy-human-minimum",
+   "area": "policy",
+   "origin": "vendor",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "minimum human signer count enforced (EVM profile reports LEP15_NOT_READY: agent approvals never replace the human minimum)",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "minHuman": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "setAgentEnvelope",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "targets": [
+      "@recorder"
+     ],
+     "selectors": [
+      "sig:record(uint256)"
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "agent",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p",
+     "humans": 1,
+     "agents": 1
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_READY"
+    }
+   ]
+  },
+  {
+   "id": "policy-timelock",
+   "area": "policy",
+   "origin": "vendor",
+   "expected": "LEP15_TIMELOCK_ACTIVE",
+   "assert": "policy timelock enforced",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setDefaultDelay",
+       "args": [
+        3600
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_TIMELOCK_ACTIVE"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "QUEUED"
+    },
+    {
+     "op": "time",
+     "advance": 3601
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p"
+    }
+   ]
+  },
+  {
+   "id": "ai-not-approval",
+   "area": "ai",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "recorded AI assessment does not increment approvals",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 1,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 10000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p",
+     "risk": 100
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p",
+     "humans": 1,
+     "agents": 0,
+     "required": 2
+    }
+   ]
+  },
+  {
+   "id": "ai-stale",
+   "area": "ai",
+   "origin": "vendor",
+   "expected": "LEP15_AI_ASSESSMENT_EXPIRED",
+   "assert": "expired assessment cannot satisfy required policy",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 2,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 10000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p",
+     "risk": 100,
+     "expiresIn": 60
+    },
+    {
+     "op": "time",
+     "advance": 120
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_AI_ASSESSMENT_EXPIRED"
+    }
+   ]
+  },
+  {
+   "id": "ai-risk-escalation",
+   "area": "ai",
+   "origin": "vendor",
+   "expected": "PASS",
+   "assert": "AI may increase required threshold but never lower baseline",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 3,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 9000,
+         "moderateRisk": 3000,
+         "highRisk": 7000,
+         "moderateThreshold": 3,
+         "highThreshold": 3
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p1"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p1"
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p1",
+     "risk": 5000
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p1",
+     "required": 3
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p1",
+     "expect": "LEP15_NOT_READY"
+    },
+    {
+     "op": "approve",
+     "as": "carol",
+     "proposal": "$p1"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p1"
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p2"
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p2",
+     "risk": 0
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p2",
+     "required": 2
+    }
+   ]
+  },
+  {
+   "id": "agent-target",
+   "area": "agent",
+   "origin": "vendor",
+   "expected": "LEP15_AGENT_NOT_AUTHORIZED",
+   "assert": "agent target allowlist enforced",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "setAgentEnvelope",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "targets": [
+      "@recorder"
+     ],
+     "selectors": [
+      "sig:record(uint256)"
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "agent",
+     "calls": [
+      {
+       "to": "@token",
+       "fn": "transfer(address,uint256)",
+       "args": [
+        "recipient",
+        1
+       ]
+      }
+     ],
+     "expect": "LEP15_AGENT_NOT_AUTHORIZED"
+    },
+    {
+     "op": "propose",
+     "as": "agent",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "agent-value",
+   "area": "agent",
+   "origin": "vendor",
+   "expected": "LEP15_AGENT_LIMIT_EXCEEDED",
+   "assert": "agent transaction value cap enforced",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "setAgentEnvelope",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "targets": [
+      "recipient"
+     ],
+     "selectors": [
+      "0x00000000"
+     ],
+     "limits": [
+      [
+       "@zero",
+       "1",
+       "10"
+      ]
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "agent",
+     "calls": [
+      {
+       "to": "recipient",
+       "value": "2"
+      }
+     ],
+     "expect": "LEP15_AGENT_LIMIT_EXCEEDED"
+    },
+    {
+     "op": "propose",
+     "as": "agent",
+     "calls": [
+      {
+       "to": "recipient",
+       "value": "0.5"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "agent-human-min",
+   "area": "agent",
+   "origin": "vendor",
+   "expected": "LEP15_AGENT_NOT_AUTHORIZED",
+   "assert": "agent human cosigner minimum enforced (EVM profile: the agent's approval is recorded but does not count until enough humans approve)",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "setAgentEnvelope",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "targets": [
+      "@recorder"
+     ],
+     "selectors": [
+      "sig:record(uint256)"
+     ],
+     "minHumanCosigners": 2
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "agent",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p",
+     "humans": 1,
+     "agents": 0
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_READY"
+    }
+   ]
+  },
+  {
+   "id": "agent-self-escalation",
+   "area": "agent",
+   "origin": "vendor",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "agent cannot mutate own policy without multisig self-call",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "adminDirect",
+     "as": "agent",
+     "fn": "setAgentPermission",
+     "args": [
+      "agent",
+      {
+       "enabled": true,
+       "canPropose": true,
+       "canApprove": true,
+       "canExecute": true,
+       "requireAIAssessment": false,
+       "minHumanCosigners": 0,
+       "maxTxPerDay": 0,
+       "validAfter": 0,
+       "validUntil": 0
+      }
+     ],
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ]
+  },
+  {
+   "id": "recovery-disabled",
+   "area": "recovery",
+   "origin": "vendor",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "recovery is opt-in",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ],
+     [
+      "g2",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "recoveryPropose",
+     "as": "g1",
+     "old": "bob",
+     "new": "outsider",
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ]
+  },
+  {
+   "id": "recovery-delay",
+   "area": "recovery",
+   "origin": "vendor",
+   "expected": "LEP15_TIMELOCK_ACTIVE",
+   "assert": "guardian quorum cannot bypass recovery delay",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ],
+     [
+      "g2",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "configureRecovery",
+       "args": [
+        {
+         "enabled": true,
+         "threshold": 2,
+         "delay": 86400,
+         "window": 86400
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "recoveryPropose",
+     "as": "g1",
+     "old": "bob",
+     "new": "outsider"
+    },
+    {
+     "op": "recoveryApprove",
+     "as": "g2",
+     "request": "$request"
+    },
+    {
+     "op": "recoveryExecute",
+     "as": "g1",
+     "request": "$request",
+     "expect": "LEP15_TIMELOCK_ACTIVE"
+    }
+   ]
+  },
+  {
+   "id": "recovery-spend",
+   "area": "recovery",
+   "origin": "vendor",
+   "expected": "LEP15_NOT_SIGNER",
+   "assert": "recovery signer cannot ordinary-propose/approve spend",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ],
+     [
+      "g2",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "g1",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_SIGNER"
+    },
+    {
+     "op": "propose",
+     "as": "g1",
+     "calls": [
+      {
+       "to": "recipient",
+       "value": "1"
+      }
+     ],
+     "expect": "LEP15_NOT_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "init-agent-only-threshold",
+   "area": "initialization",
+   "origin": "added",
+   "expected": "LEP15_INVALID_THRESHOLD",
+   "assert": "the threshold cannot require agents or guardians",
+   "steps": [
+    {
+     "op": "createVault",
+     "signers": [
+      [
+       "alice",
+       "KEY"
+      ],
+      [
+       "agent",
+       "AGENT"
+      ]
+     ],
+     "threshold": 2,
+     "expect": "LEP15_INVALID_THRESHOLD"
+    }
+   ]
+  },
+  {
+   "id": "init-human-minimum-above-threshold",
+   "area": "initialization",
+   "origin": "added",
+   "expected": "LEP15_INVALID_THRESHOLD",
+   "assert": "the human minimum cannot exceed the threshold",
+   "steps": [
+    {
+     "op": "createVault",
+     "signers": [
+      [
+       "alice",
+       "KEY"
+      ],
+      [
+       "bob",
+       "KEY"
+      ]
+     ],
+     "threshold": 1,
+     "minHuman": 2,
+     "expect": "LEP15_INVALID_THRESHOLD"
+    }
+   ]
+  },
+  {
+   "id": "init-deterministic-address",
+   "area": "initialization",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "the factory's predicted address is the created address",
+   "steps": [
+    {
+     "op": "predictMatchesCreate"
+    }
+   ]
+  },
+  {
+   "id": "proposal-unauthorized",
+   "area": "proposal",
+   "origin": "added",
+   "expected": "LEP15_NOT_SIGNER",
+   "assert": "an unauthorized address cannot propose",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "outsider",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "expect": "LEP15_NOT_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "proposal-hash-deterministic",
+   "area": "proposal",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "the on-chain digest equals the wallet's EIP-712 digest; validity and metadata are signed",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p",
+     "metadata": "invoice 42"
+    },
+    {
+     "op": "expectDigestChanges",
+     "proposal": "$p",
+     "mutate": "validity"
+    },
+    {
+     "op": "expectDigestChanges",
+     "proposal": "$p",
+     "mutate": "metadata"
+    }
+   ]
+  },
+  {
+   "id": "proposal-nonce-collision",
+   "area": "proposal",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "identical proposals get distinct IDs and digests",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p1"
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p2"
+    },
+    {
+     "op": "expectDigestChanges",
+     "proposal": "$p1",
+     "mutate": "id"
+    }
+   ]
+  },
+  {
+   "id": "proposal-too-many-calls",
+   "area": "batch",
+   "origin": "added",
+   "expected": "LEP15_CALL_FAILED",
+   "assert": "batches are capped at 64 calls",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        0
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        2
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        3
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        4
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        5
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        6
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        7
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        8
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        9
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        10
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        11
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        12
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        13
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        14
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        15
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        16
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        17
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        18
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        19
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        20
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        21
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        22
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        23
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        24
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        25
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        26
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        27
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        28
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        29
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        30
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        31
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        32
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        33
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        34
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        35
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        36
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        37
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        38
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        39
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        40
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        41
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        42
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        43
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        44
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        45
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        46
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        47
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        48
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        49
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        50
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        51
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        52
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        53
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        54
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        55
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        56
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        57
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        58
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        59
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        60
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        61
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        62
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        63
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        64
+       ]
+      }
+     ],
+     "expect": "LEP15_CALL_FAILED"
+    }
+   ]
+  },
+  {
+   "id": "approve-threshold-detected",
+   "area": "approval",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "readiness flips exactly at the threshold",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "PENDING"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "READY"
+    }
+   ]
+  },
+  {
+   "id": "revoke-ready-becomes-pending",
+   "area": "revocation",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "revoking below the threshold makes a READY proposal non-ready",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "READY"
+    },
+    {
+     "op": "revoke",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "PENDING"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_READY"
+    }
+   ]
+  },
+  {
+   "id": "revoke-without-approval",
+   "area": "revocation",
+   "origin": "added",
+   "expected": "LEP15_NOT_APPROVED",
+   "assert": "revoking without an approval is rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "revoke",
+     "as": "bob",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_APPROVED"
+    }
+   ]
+  },
+  {
+   "id": "execute-at-threshold",
+   "area": "execution",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "a threshold-approved proposal executes and runs its calls",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        7
+       ]
+      },
+      {
+       "to": "recipient",
+       "value": "1"
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "carol",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectRecorderCount",
+     "count": 1
+    },
+    {
+     "op": "expectBalance",
+     "of": "@vault",
+     "equals": "9"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "EXECUTED"
+    }
+   ]
+  },
+  {
+   "id": "execute-nonsigner",
+   "area": "execution",
+   "origin": "added",
+   "expected": "LEP15_NOT_SIGNER",
+   "assert": "an outsider cannot execute directly",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "outsider",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "batch-multiple-calls",
+   "area": "batching",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "several calls execute in one transaction",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      },
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        2
+       ]
+      },
+      {
+       "to": "recipient",
+       "value": "1"
+      },
+      {
+       "transfer": [
+        "recipient",
+        "5"
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "mint",
+     "token": "token",
+     "to": "@vault",
+     "amount": "10"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectRecorderCount",
+     "count": 2
+    },
+    {
+     "op": "expectBalance",
+     "of": "@vault",
+     "token": "@token",
+     "equals": "5"
+    }
+   ]
+  },
+  {
+   "id": "cancel-by-proposer",
+   "area": "cancellation",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "the proposer can cancel a pending proposal",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "cancel",
+     "as": "alice",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "CANCELLED"
+    }
+   ]
+  },
+  {
+   "id": "cancel-by-quorum",
+   "area": "cancellation",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "any pending proposal can be cancelled by an approved self-call",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "bob",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p1"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "carol"
+     ],
+     "calls": [
+      {
+       "admin": "cancel",
+       "args": [
+        "$p1"
+       ]
+      }
+     ]
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p1",
+     "state": "CANCELLED"
+    }
+   ]
+  },
+  {
+   "id": "cancel-by-other-signer",
+   "area": "cancellation",
+   "origin": "added",
+   "expected": "LEP15_NOT_SIGNER",
+   "assert": "another signer cannot cancel directly",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "cancel",
+     "as": "bob",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "cancel-skips-timelock",
+   "area": "cancellation",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "an emergency cancellation is not delayed by the timelock",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setDefaultDelay",
+       "args": [
+        86400
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p1"
+    },
+    {
+     "op": "propose",
+     "as": "bob",
+     "calls": [
+      {
+       "admin": "cancel",
+       "args": [
+        "$p1"
+       ]
+      }
+     ],
+     "save": "c"
+    },
+    {
+     "op": "approve",
+     "as": "carol",
+     "proposal": "$c"
+    },
+    {
+     "op": "execute",
+     "as": "bob",
+     "proposal": "$c"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p1",
+     "state": "CANCELLED"
+    }
+   ]
+  },
+  {
+   "id": "admin-add-requires-account",
+   "area": "administration",
+   "origin": "added",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "signer addition requires account authorization",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "adminDirect",
+     "as": "carol",
+     "fn": "addSigner",
+     "args": [
+      "dave",
+      "type:KEY",
+      2
+     ],
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ]
+  },
+  {
+   "id": "admin-add-signer",
+   "area": "signer rotation",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "signers are added through a governed self-call",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "addSigner",
+       "args": [
+        "dave",
+        "type:KEY",
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "op": "expectSigner",
+     "who": "dave",
+     "type": "KEY"
+    },
+    {
+     "op": "expectSignerCount",
+     "count": 4
+    }
+   ]
+  },
+  {
+   "id": "admin-threshold-update",
+   "area": "threshold changes",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "the threshold can be changed by quorum",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "changeThreshold",
+       "args": [
+        3
+       ]
+      }
+     ]
+    },
+    {
+     "op": "expectThreshold",
+     "threshold": 3
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_READY"
+    }
+   ]
+  },
+  {
+   "id": "admin-threshold-malicious",
+   "area": "threshold changes",
+   "origin": "added",
+   "expected": "LEP15_INVALID_THRESHOLD",
+   "assert": "impossible thresholds are rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "changeThreshold",
+       "args": [
+        4
+       ]
+      }
+     ],
+     "expect": "LEP15_INVALID_THRESHOLD"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "changeThreshold",
+       "args": [
+        0
+       ]
+      }
+     ],
+     "expect": "LEP15_INVALID_THRESHOLD"
+    },
+    {
+     "op": "expectThreshold",
+     "threshold": 2
+    }
+   ]
+  },
+  {
+   "id": "admin-replace-malicious",
+   "area": "signer rotation",
+   "origin": "added",
+   "expected": "LEP15_DUPLICATE_SIGNER",
+   "assert": "replacement cannot duplicate a signer or install the account itself",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "replaceSigner",
+       "args": [
+        "carol",
+        "bob"
+       ]
+      }
+     ],
+     "expect": "LEP15_DUPLICATE_SIGNER"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "replaceSigner",
+       "args": [
+        "carol",
+        "@vault"
+       ]
+      }
+     ],
+     "expect": "LEP15_INVALID_SIGNER"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "replaceSigner",
+       "args": [
+        "carol",
+        "@zero"
+       ]
+      }
+     ],
+     "expect": "LEP15_INVALID_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "rotation-old-signer-loses-access",
+   "area": "signer rotation",
+   "origin": "added",
+   "expected": "LEP15_NOT_SIGNER",
+   "assert": "a replaced signer can no longer approve; the new one can",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "replaceSigner",
+       "args": [
+        "bob",
+        "dave"
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_SIGNER"
+    },
+    {
+     "op": "approve",
+     "as": "dave",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectState",
+     "proposal": "$p",
+     "state": "READY"
+    }
+   ]
+  },
+  {
+   "id": "signature-valid",
+   "area": "signatures",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "off-chain signatures approve and execute",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "sign",
+     "as": "bob",
+     "proposal": "$p",
+     "save": "s"
+    },
+    {
+     "op": "executeWithSignatures",
+     "as": "outsider",
+     "proposal": "$p",
+     "signatures": [
+      "$s"
+     ]
+    },
+    {
+     "op": "expectRecorderCount",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "signature-invalid",
+   "area": "signatures",
+   "origin": "added",
+   "expected": "LEP15_INVALID_SIGNATURE",
+   "assert": "a signature by someone else is rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "sign",
+     "as": "outsider",
+     "proposal": "$p",
+     "signerOverride": "bob",
+     "save": "s"
+    },
+    {
+     "op": "executeWithSignatures",
+     "as": "carol",
+     "proposal": "$p",
+     "signatures": [
+      "$s"
+     ],
+     "expect": "LEP15_INVALID_SIGNATURE"
+    }
+   ]
+  },
+  {
+   "id": "signature-wrong-account",
+   "area": "replay",
+   "origin": "added",
+   "expected": "LEP15_INVALID_SIGNATURE",
+   "assert": "a signature for another account is rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "sign",
+     "as": "bob",
+     "proposal": "$p",
+     "verifyingContract": "@recorder",
+     "save": "s"
+    },
+    {
+     "op": "executeWithSignatures",
+     "as": "carol",
+     "proposal": "$p",
+     "signatures": [
+      "$s"
+     ],
+     "expect": "LEP15_INVALID_SIGNATURE"
+    }
+   ]
+  },
+  {
+   "id": "signature-replay",
+   "area": "replay",
+   "origin": "added",
+   "expected": "LEP15_ALREADY_EXECUTED",
+   "assert": "the same signatures cannot execute twice",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "sign",
+     "as": "bob",
+     "proposal": "$p",
+     "save": "s"
+    },
+    {
+     "op": "executeWithSignatures",
+     "as": "carol",
+     "proposal": "$p",
+     "signatures": [
+      "$s"
+     ]
+    },
+    {
+     "op": "executeWithSignatures",
+     "as": "carol",
+     "proposal": "$p",
+     "signatures": [
+      "$s"
+     ],
+     "expect": "LEP15_ALREADY_EXECUTED"
+    },
+    {
+     "op": "expectRecorderCount",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "signature-other-proposal",
+   "area": "replay",
+   "origin": "added",
+   "expected": "LEP15_INVALID_SIGNATURE",
+   "assert": "a signature for one proposal cannot approve another",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p1"
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p2"
+    },
+    {
+     "op": "sign",
+     "as": "bob",
+     "proposal": "$p1",
+     "save": "s"
+    },
+    {
+     "op": "approveWithSignatures",
+     "as": "carol",
+     "proposal": "$p2",
+     "signatures": [
+      "$s"
+     ],
+     "expect": "LEP15_INVALID_SIGNATURE"
+    }
+   ]
+  },
+  {
+   "id": "signature-stale-epoch",
+   "area": "replay",
+   "origin": "added",
+   "expected": "LEP15_STALE_CONFIGURATION",
+   "assert": "signatures collected before a configuration change cannot be used",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "sign",
+     "as": "bob",
+     "proposal": "$p",
+     "save": "s"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "carol"
+     ],
+     "calls": [
+      {
+       "admin": "setMinHumanApprovals",
+       "args": [
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "op": "executeWithSignatures",
+     "as": "carol",
+     "proposal": "$p",
+     "signatures": [
+      "$s"
+     ],
+     "expect": "LEP15_STALE_CONFIGURATION"
+    }
+   ]
+  },
+  {
+   "id": "timelock-cannot-be-lowered-first",
+   "area": "expiry/timelock",
+   "origin": "added",
+   "expected": "LEP15_TIMELOCK_ACTIVE",
+   "assert": "lowering the delay is itself delayed",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setDefaultDelay",
+       "args": [
+        86400
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "admin": "setDefaultDelay",
+       "args": [
+        0
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_TIMELOCK_ACTIVE"
+    }
+   ]
+  },
+  {
+   "id": "timelock-signature-path",
+   "area": "expiry/timelock",
+   "origin": "added",
+   "expected": "LEP15_TIMELOCK_ACTIVE",
+   "assert": "signatures cannot skip the timelock",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setDefaultDelay",
+       "args": [
+        3600
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "sign",
+     "as": "bob",
+     "proposal": "$p",
+     "save": "s"
+    },
+    {
+     "op": "executeWithSignatures",
+     "as": "carol",
+     "proposal": "$p",
+     "signatures": [
+      "$s"
+     ],
+     "expect": "LEP15_TIMELOCK_ACTIVE"
+    }
+   ]
+  },
+  {
+   "id": "timelock-per-function",
+   "area": "expiry/timelock",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "configuration changes can have longer delays than payments",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setSelfCallDelay",
+       "args": [
+        "selector:changeThreshold",
+        7200
+       ]
+      },
+      {
+       "admin": "setDefaultDelay",
+       "args": [
+        3600
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "admin": "changeThreshold",
+       "args": [
+        3
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "time",
+     "advance": 3601
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_TIMELOCK_ACTIVE"
+    },
+    {
+     "op": "time",
+     "advance": 3600
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectThreshold",
+     "threshold": 3
+    }
+   ]
+  },
+  {
+   "id": "expiry-before-timelock-rejected",
+   "area": "expiry/timelock",
+   "origin": "added",
+   "expected": "LEP15_EXPIRED",
+   "assert": "a validity window that ends before the timelock is rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setDefaultDelay",
+       "args": [
+        3600
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p",
+     "validUntil": "+60",
+     "expect": "LEP15_EXPIRED"
+    }
+   ]
+  },
+  {
+   "id": "policy-deny-target",
+   "area": "policies",
+   "origin": "added",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "denied contracts cannot be called",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setTargetDenied",
+       "args": [
+        "@recorder",
+        true
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p",
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ]
+  },
+  {
+   "id": "policy-allowlist",
+   "area": "policies",
+   "origin": "added",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "with the allow list on, only listed contracts can be called",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setTargetAllowlistEnabled",
+       "args": [
+        true
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p",
+     "expect": "LEP15_POLICY_VIOLATION"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setTargetAllowed",
+       "args": [
+        "@recorder",
+        true
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    }
+   ]
+  },
+  {
+   "id": "policy-bypass-split-batch",
+   "area": "policies",
+   "origin": "added",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "splitting a payment inside one batch does not avoid the per-transaction limit",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAssetLimit",
+       "args": [
+        "@zero",
+        "ether:1",
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "recipient",
+       "value": "0.6"
+      },
+      {
+       "to": "recipient",
+       "value": "0.6"
+      }
+     ],
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ]
+  },
+  {
+   "id": "policy-daily-budget",
+   "area": "policies",
+   "origin": "added",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "daily budgets are enforced across proposals",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAssetLimit",
+       "args": [
+        "@zero",
+        0,
+        "ether:1"
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "recipient",
+       "value": "0.6"
+      }
+     ],
+     "save": "p1"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p1"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p1"
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "recipient",
+       "value": "0.6"
+      }
+     ],
+     "save": "p2"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p2"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p2",
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ]
+  },
+  {
+   "id": "policy-token-limit",
+   "area": "policies",
+   "origin": "added",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "LEP100 token amounts are limited, not only LITHO",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "mint",
+     "token": "token",
+     "to": "@vault",
+     "amount": "100"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAssetLimit",
+       "args": [
+        "@token",
+        "ether:5",
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "transfer": [
+        "recipient",
+        "6"
+       ]
+      }
+     ],
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ]
+  },
+  {
+   "id": "policy-bypass-undeclared-outflow",
+   "area": "policies",
+   "origin": "added",
+   "expected": "LEP15_POLICY_VIOLATION",
+   "assert": "token outflows the calldata does not declare are measured and charged",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "mint",
+     "token": "token1363",
+     "to": "@vault",
+     "amount": "10"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAssetLimit",
+       "args": [
+        "@token1363",
+        0,
+        "ether:5"
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@token1363",
+       "fn": "transferAndCall(address,uint256,bytes)",
+       "args": [
+        "recipient",
+        "ether:6",
+        "0x"
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ]
+  },
+  {
+   "id": "policy-bypass-guard-call",
+   "area": "policies",
+   "origin": "added",
+   "expected": "LEP15_CALL_FAILED",
+   "assert": "proposals cannot change guard settings by calling the shared guards directly",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@aiGuard",
+       "data": "0x"
+      }
+     ],
+     "expect": "LEP15_CALL_FAILED"
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recoveryGuard",
+       "data": "0x"
+      }
+     ],
+     "expect": "LEP15_CALL_FAILED"
+    }
+   ]
+  },
+  {
+   "id": "recovery-full-flow",
+   "area": "recovery",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "a guardian quorum replaces a lost key after the delay",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ],
+     [
+      "g2",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "configureRecovery",
+       "args": [
+        {
+         "enabled": true,
+         "threshold": 2,
+         "delay": 86400,
+         "window": 86400
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "recoveryPropose",
+     "as": "g1",
+     "old": "bob",
+     "new": "outsider"
+    },
+    {
+     "op": "recoveryApprove",
+     "as": "g2",
+     "request": "$request"
+    },
+    {
+     "op": "time",
+     "advance": 86401
+    },
+    {
+     "op": "recoveryExecute",
+     "as": "carol",
+     "request": "$request"
+    },
+    {
+     "op": "expectSigner",
+     "who": "outsider",
+     "type": "KEY"
+    },
+    {
+     "op": "expectSigner",
+     "who": "bob",
+     "type": "NONE"
+    }
+   ]
+  },
+  {
+   "id": "recovery-owner-cancel",
+   "area": "recovery",
+   "origin": "added",
+   "expected": "LEP15_CANCELLED",
+   "assert": "owners can cancel a recovery request immediately",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ],
+     [
+      "g2",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setDefaultDelay",
+       "args": [
+        86400
+       ]
+      }
+     ]
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "configureRecovery",
+       "args": [
+        {
+         "enabled": true,
+         "threshold": 2,
+         "delay": 86400,
+         "window": 86400
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "recoveryPropose",
+     "as": "g1",
+     "old": "bob",
+     "new": "outsider"
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "admin": "cancelRecovery",
+       "args": [
+        "$request"
+       ]
+      }
+     ],
+     "save": "c"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$c"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$c"
+    },
+    {
+     "op": "recoveryApprove",
+     "as": "g2",
+     "request": "$request",
+     "expect": "LEP15_CANCELLED"
+    }
+   ]
+  },
+  {
+   "id": "recovery-expiry",
+   "area": "recovery",
+   "origin": "added",
+   "expected": "LEP15_EXPIRED",
+   "assert": "recovery requests expire",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ],
+     [
+      "g2",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "configureRecovery",
+       "args": [
+        {
+         "enabled": true,
+         "threshold": 2,
+         "delay": 86400,
+         "window": 86400
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "recoveryPropose",
+     "as": "g1",
+     "old": "bob",
+     "new": "outsider"
+    },
+    {
+     "op": "recoveryApprove",
+     "as": "g2",
+     "request": "$request"
+    },
+    {
+     "op": "time",
+     "advance": 259200
+    },
+    {
+     "op": "recoveryExecute",
+     "as": "g1",
+     "request": "$request",
+     "expect": "LEP15_EXPIRED"
+    }
+   ]
+  },
+  {
+   "id": "recovery-voided-by-config-change",
+   "area": "recovery",
+   "origin": "added",
+   "expected": "LEP15_STALE_CONFIGURATION",
+   "assert": "any configuration change voids open recovery requests",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ],
+     [
+      "g2",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "configureRecovery",
+       "args": [
+        {
+         "enabled": true,
+         "threshold": 2,
+         "delay": 86400,
+         "window": 86400
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "recoveryPropose",
+     "as": "g1",
+     "old": "bob",
+     "new": "outsider"
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "changeThreshold",
+       "args": [
+        1
+       ]
+      }
+     ]
+    },
+    {
+     "op": "recoveryApprove",
+     "as": "g2",
+     "request": "$request",
+     "expect": "LEP15_STALE_CONFIGURATION"
+    }
+   ]
+  },
+  {
+   "id": "recovery-guardian-cannot-execute",
+   "area": "recovery",
+   "origin": "added",
+   "expected": "LEP15_NOT_SIGNER",
+   "assert": "guardians cannot execute proposals",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ],
+     [
+      "g2",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "g1",
+     "proposal": "$p",
+     "expect": "LEP15_NOT_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "agent-selector",
+   "area": "agent permissions",
+   "origin": "added",
+   "expected": "LEP15_AGENT_NOT_AUTHORIZED",
+   "assert": "agents may only call allowed functions",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "setAgentEnvelope",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "targets": [
+      "@recorder"
+     ],
+     "selectors": [
+      "sig:record(uint256)"
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "agent",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "fail()"
+      }
+     ],
+     "expect": "LEP15_AGENT_NOT_AUTHORIZED"
+    }
+   ]
+  },
+  {
+   "id": "agent-expiration",
+   "area": "agent permissions",
+   "origin": "added",
+   "expected": "LEP15_NOT_SIGNER",
+   "assert": "an expired agent can no longer act",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "setAgentEnvelope",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "targets": [
+      "@recorder"
+     ],
+     "selectors": [
+      "sig:record(uint256)"
+     ],
+     "validUntil": "+600"
+    },
+    {
+     "op": "propose",
+     "as": "agent",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ]
+    },
+    {
+     "op": "time",
+     "advance": 700
+    },
+    {
+     "op": "propose",
+     "as": "agent",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        2
+       ]
+      }
+     ],
+     "expect": "LEP15_NOT_SIGNER"
+    }
+   ]
+  },
+  {
+   "id": "agent-epoch-limit",
+   "area": "agent permissions",
+   "origin": "added",
+   "expected": "LEP15_NOT_READY",
+   "assert": "an agent's daily transaction cap is enforced",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "setAgentEnvelope",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "targets": [
+      "@recorder"
+     ],
+     "selectors": [
+      "sig:record(uint256)"
+     ],
+     "maxTxPerDay": 1,
+     "minHumanCosigners": 1
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p1"
+    },
+    {
+     "op": "approve",
+     "as": "agent",
+     "proposal": "$p1"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p1"
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p2"
+    },
+    {
+     "op": "approve",
+     "as": "agent",
+     "proposal": "$p2"
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p2",
+     "agents": 0
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p2",
+     "expect": "LEP15_NOT_READY"
+    }
+   ]
+  },
+  {
+   "id": "agent-revoke-removes-approvals",
+   "area": "agent permissions",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "revoking an agent removes its pending approvals and skips the timelock",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "setAgentEnvelope",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "targets": [
+      "@recorder"
+     ],
+     "selectors": [
+      "sig:record(uint256)"
+     ]
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setDefaultDelay",
+       "args": [
+        86400
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "agent",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p",
+     "agents": 1
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "admin": "revokeAgent",
+       "args": [
+        "agent"
+       ]
+      }
+     ],
+     "save": "r"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$r"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$r"
+    },
+    {
+     "op": "expectApprovals",
+     "proposal": "$p",
+     "agents": 0
+    }
+   ]
+  },
+  {
+   "id": "agent-cannot-configure",
+   "area": "agent permissions",
+   "origin": "added",
+   "expected": "LEP15_AGENT_NOT_AUTHORIZED",
+   "assert": "agents cannot propose configuration changes",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "agent",
+      "AGENT"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "setAgentEnvelope",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "targets": [
+      "@recorder"
+     ],
+     "selectors": [
+      "sig:record(uint256)"
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "agent",
+     "calls": [
+      {
+       "admin": "changeThreshold",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "expect": "LEP15_AGENT_NOT_AUTHORIZED"
+    }
+   ]
+  },
+  {
+   "id": "ai-bound-to-tx",
+   "area": "ai assessments",
+   "origin": "added",
+   "expected": "LEP15_AI_RECEIPT_INVALID",
+   "assert": "an assessment signed for other calls is rejected",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 1,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 10000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p",
+     "risk": 100,
+     "tamperCalls": true,
+     "expect": "LEP15_AI_RECEIPT_INVALID"
+    }
+   ]
+  },
+  {
+   "id": "ai-invalid-attester",
+   "area": "ai assessments",
+   "origin": "added",
+   "expected": "LEP15_AI_RECEIPT_INVALID",
+   "assert": "only the configured attester can sign assessments",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 1,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 10000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "signer": "outsider",
+     "proposal": "$p",
+     "risk": 100,
+     "expect": "LEP15_AI_RECEIPT_INVALID"
+    }
+   ]
+  },
+  {
+   "id": "ai-tampered-score",
+   "area": "ai assessments",
+   "origin": "added",
+   "expected": "LEP15_AI_RECEIPT_INVALID",
+   "assert": "a signed assessment cannot be altered",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 1,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 10000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p",
+     "risk": 8000,
+     "tamperScore": 100,
+     "expect": "LEP15_AI_RECEIPT_INVALID"
+    }
+   ]
+  },
+  {
+   "id": "ai-risk-block",
+   "area": "ai assessments",
+   "origin": "added",
+   "expected": "LEP15_AI_RISK_EXCEEDED",
+   "assert": "risk above the maximum blocks execution",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 3,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 5000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p",
+     "risk": 6000
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_AI_RISK_EXCEEDED"
+    }
+   ]
+  },
+  {
+   "id": "ai-unavailable-fail-closed",
+   "area": "ai assessments",
+   "origin": "added",
+   "expected": "LEP15_AI_REQUIRED",
+   "assert": "without an assessment, fail-closed blocks even unanimous humans",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 2,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 10000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "approve",
+     "as": "carol",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_AI_REQUIRED"
+    }
+   ]
+  },
+  {
+   "id": "ai-unavailable-human-override",
+   "area": "ai assessments",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "with human override, unanimous humans can proceed without AI",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 2,
+         "failMode": 1,
+         "attester": "attester",
+         "maxRiskScore": 10000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_AI_REQUIRED"
+    },
+    {
+     "op": "approve",
+     "as": "carol",
+     "proposal": "$p"
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p"
+    }
+   ]
+  },
+  {
+   "id": "provenance-receipt",
+   "area": "provenance",
+   "origin": "added",
+   "expected": "PASS",
+   "assert": "the on-chain assessment commits to its provenance receipt; a tampered receipt does not match",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 1,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 10000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p",
+     "risk": 2500,
+     "reasons": [
+      "new recipient"
+     ]
+    },
+    {
+     "op": "expectReceipt",
+     "proposal": "$p"
+    },
+    {
+     "op": "expectReceipt",
+     "proposal": "$p",
+     "tamper": true
+    }
+   ]
+  },
+  {
+   "id": "provenance-newer-only",
+   "area": "provenance",
+   "origin": "added",
+   "expected": "LEP15_AI_RECEIPT_INVALID",
+   "assert": "an older assessment cannot replace a newer one",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "setAIConfig",
+       "args": [
+        {
+         "mode": 1,
+         "failMode": 0,
+         "attester": "attester",
+         "maxRiskScore": 10000,
+         "moderateRisk": 10000,
+         "highRisk": 10000,
+         "moderateThreshold": 0,
+         "highThreshold": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ]
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "time",
+     "advance": 100
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p",
+     "risk": 9000
+    },
+    {
+     "op": "assess",
+     "as": "outsider",
+     "proposal": "$p",
+     "risk": 100,
+     "issuedAgo": 50,
+     "expect": "LEP15_AI_RECEIPT_INVALID"
+    }
+   ]
+  }
+ ]
+}

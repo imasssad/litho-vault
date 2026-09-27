@@ -66,7 +66,7 @@ export default async function globalSetup() {
     VITE_KNOWN_TOKENS: `${token}:MLEP:18`,
   };
   execFileSync("npx", ["vite", "build", "--outDir", "dist-e2e", "--emptyOutDir"], { cwd: webDir, env, stdio: "inherit" });
-  const preview = spawn("npx", ["vite", "preview", "--outDir", "dist-e2e"], { cwd: webDir, env, stdio: "ignore" });
+  const preview = spawn("npx", ["vite", "preview", "--outDir", "dist-e2e", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], { cwd: webDir, env, stdio: "ignore" });
   await waitFor("http://127.0.0.1:4173/");
 
   writeFileSync(STATE_FILE, JSON.stringify({ rpcUrl, factory, lens, aiGuard, recoveryGuard, token, recorder }, null, 2));
