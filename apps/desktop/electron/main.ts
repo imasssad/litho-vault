@@ -1,0 +1,106 @@
+import { BrowserWindow, Menu, app, net, protocol, session, shell } from "electron";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { isAllowedExternalUrl, resolveAppPath } from "./security";
+
+declare const __APP_CSP__: string;
+
+/**
+ * Electron security baseline (https://www.electronjs.org/docs/latest/tutorial/security):
+ * - the UI is served from a custom app:// scheme, not file://, with a strict CSP header;
+ * - renderer: sandboxed, context-isolated, no Node integration, no preload, no webviews;
+ * - navigation is locked to app://; new windows are refused, https links open in the browser;
+ * - every permission request is denied except writing to the clipboard (copy buttons).
+ */
+const SCHEME = "app";
+const HOST = "bundle";
+const DIST = path.join(__dirname, "..", "dist");
+
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+// Sandbox every process. The only exception is an explicit --no-sandbox flag, which Linux CI
+// containers need because they run as root without the setuid sandbox helper.
+if (!process.argv.includes("--no-sandbox")) app.enableSandbox();
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+async function createWindow() {
+  const win = new BrowserWindow({
+    width: 1200,
+    height: 840,
+    minWidth: 820,
+    minHeight: 620,
+    title: "Thanos MultiSig",
+    show: false,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      spellcheck: false,
+      devTools: !app.isPackaged,
+    },
+  });
+  win.once("ready-to-show", () => win.show());
+  await win.loadURL(`${SCHEME}://${HOST}/index.html`);
+  return win;
+}
+
+app.on("web-contents-created", (_event, contents) => {
+  contents.on("will-attach-webview", (event) => event.preventDefault());
+  contents.on("will-navigate", (event, url) => {
+    if (!url.startsWith(`${SCHEME}://${HOST}/`)) event.preventDefault();
+  });
+  contents.on("will-redirect", (event, url) => {
+    if (!url.startsWith(`${SCHEME}://${HOST}/`)) event.preventDefault();
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedExternalUrl(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+});
+
+app.on("second-instance", () => {
+  const [win] = BrowserWindow.getAllWindows();
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  }
+});
+
+void app.whenReady().then(async () => {
+  protocol.handle(SCHEME, async (request) => {
+    const file = resolveAppPath(DIST, request.url, `${SCHEME}://${HOST}`);
+    if (!file) return new Response("Not found", { status: 404 });
+    const response = await net.fetch(pathToFileURL(file).toString());
+    const headers = new Headers(response.headers);
+    headers.set("Content-Security-Policy", __APP_CSP__);
+    headers.set("X-Content-Type-Options", "nosniff");
+    return new Response(response.body, { status: response.status, headers });
+  });
+
+  const ses = session.defaultSession;
+  ses.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === "clipboard-sanitized-write"));
+  ses.setPermissionCheckHandler((_wc, permission) => permission === "clipboard-sanitized-write");
+  ses.setDevicePermissionHandler(() => false);
+
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
+      { role: "editMenu" },
+      { role: "viewMenu" },
+      { role: "windowMenu" },
+    ]),
+  );
+
+  await createWindow();
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

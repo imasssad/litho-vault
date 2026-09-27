@@ -1,0 +1,39 @@
+appId: fi.thanos.multisig
+productName: Thanos MultiSig
+copyright: Copyright © Thanos
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+asar: true
+# Signing: provide CSC_LINK / CSC_KEY_PASSWORD (and for macOS notarization APPLE_ID,
+# APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID) as CI secrets. Without them the build is unsigned.
+mac:
+  category: public.app-category.finance
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  signtoolOptions:
+    signingHashAlgorithms: [sha256]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+linux:
+  target: [AppImage]
+  category: Finance
+publish: null

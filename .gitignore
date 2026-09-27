@@ -26,3 +26,5 @@ apps/mobile/ios/
 services/*/data/
 apps/web/dist-e2e/
 apps/web/e2e/.state.json
+apps/extension/e2e/.state.json
+apps/desktop/dist-electron/

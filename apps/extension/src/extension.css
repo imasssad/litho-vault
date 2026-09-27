@@ -1,0 +1,11 @@
+body.popup {
+  width: 780px;
+  min-height: 560px;
+}
+
+.open-full {
+  position: fixed;
+  top: 4px;
+  right: 8px;
+  z-index: 40;
+}
