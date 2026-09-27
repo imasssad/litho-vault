@@ -107,10 +107,6 @@ abstract contract LithoVaultBase {
         return t == SignerType.KEY || t == SignerType.CONTRACT;
     }
 
-    function _approverCount() internal view returns (uint256) {
-        return _humanCount + _agentCount;
-    }
-
     function _bumpEpoch() internal {
         uint64 previous = configEpoch;
         configEpoch = previous + 1;
@@ -181,9 +177,11 @@ abstract contract LithoVaultBase {
     function _onSignerRemoved(address signer, SignerType t) internal virtual;
 
     /// @dev Configuration invariants checked after every signer, threshold or guard change.
+    /// The threshold is capped by the number of human signers: agents can never approve
+    /// configuration changes, so a threshold that needs agents would lock the account's settings.
+    /// Agents may still stand in for humans on ordinary payments, within their envelopes.
     function _checkInvariants() internal view virtual {
-        uint256 approvers = _approverCount();
-        if (threshold == 0 || threshold > approvers) revert InvalidThreshold();
+        if (threshold == 0 || threshold > _humanCount) revert InvalidThreshold();
         if (minHumanApprovals == 0 || minHumanApprovals > _humanCount || minHumanApprovals > threshold) {
             revert InvalidThreshold();
         }

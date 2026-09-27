@@ -81,6 +81,7 @@ describe("01 · Factory and initialization", function () {
       ["length mismatch", (a) => [[a[0], a[1]], [1], 1, 1], "InvalidThreshold"],
       ["zero threshold", (a) => [[a[0], a[1]], [1, 1], 0, 1], "InvalidThreshold"],
       ["threshold above approvers", (a) => [[a[0], a[1]], [1, 1], 3, 1], "InvalidThreshold"],
+      ["threshold that would need an agent", (a) => [[a[0], a[1]], [1, 3], 2, 1], "InvalidThreshold"],
       ["guardians do not count toward the threshold", (a) => [[a[0], a[1]], [1, 4], 2, 1], "InvalidThreshold"],
       ["zero human minimum", (a) => [[a[0], a[1]], [1, 1], 2, 0], "InvalidThreshold"],
       ["human minimum above humans", (a) => [[a[0], a[1]], [1, 3], 2, 2], "InvalidThreshold"],

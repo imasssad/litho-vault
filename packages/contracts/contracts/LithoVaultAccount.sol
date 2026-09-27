@@ -434,10 +434,7 @@ contract LithoVaultAccount is
         bool assessed;
         (aiBlock, escalated, assessed) = aiGuard.gate(address(this), id, humans == _humanCount);
         required = threshold;
-        if (escalated > required) {
-            uint256 approvers = _approverCount();
-            required = escalated > approvers ? approvers : escalated;
-        }
+        if (escalated > required) required = escalated > _humanCount ? _humanCount : escalated;
         counted = new address[](n);
         for (uint256 i; i < n; ++i) {
             address s = _signers[i];
