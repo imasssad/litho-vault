@@ -1,0 +1,39 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+jobs:
+  deep-fuzz:
+    name: Deep fuzzing (500 runs per property)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run compile -w @litho-vault/contracts
+      - run: npx hardhat test test/11.fuzz.test.ts
+        working-directory: packages/contracts
+        env:
+          FUZZ_RUNS: "500"
+
+  audit:
+    name: Full dependency audit (including development tools)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Report (does not fail; shipped dependencies are gated in ci.yml)
+        run: npm audit --audit-level=critical || true

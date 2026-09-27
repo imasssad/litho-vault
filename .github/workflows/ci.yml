@@ -1,0 +1,193 @@
+name: ci
+
+# Every check that must pass before anything is merged or deployed. deploy.yml calls this
+# workflow and refuses to deploy unless all of it is green.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  contracts:
+    name: Contracts — compile, ABI drift, size, tests, coverage gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Compile (solc 0.8.36 from the lockfile, EVM Paris)
+        run: npm run compile -w @litho-vault/contracts
+      - name: SDK ABIs match the compiled contracts
+        run: |
+          npm run export-abi -w @litho-vault/contracts
+          git diff --exit-code packages/sdk/src/generated
+      - name: Contract size limit (EIP-170)
+        run: npm run size -w @litho-vault/contracts
+      - name: Tests (unit, security, fuzz, gas limits)
+        run: npm test -w @litho-vault/contracts
+      - name: Coverage (fails below 95% lines / 90% branches)
+        run: npm run coverage -w @litho-vault/contracts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contracts-coverage
+          path: packages/contracts/coverage/
+
+  slither:
+    name: Static analysis (Slither)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm ci
+      - run: npm run compile -w @litho-vault/contracts
+      - run: pip install slither-analyzer==0.11.6
+      - name: Slither (fails on medium or higher; triaged detectors in slither.config.json)
+        working-directory: packages/contracts
+        run: slither . --config-file slither.config.json --fail-medium
+
+  typecheck:
+    name: TypeScript (all packages and apps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+
+  unit:
+    name: SDK, app, wallet and service tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run compile -w @litho-vault/contracts
+      - run: npm test -w @litho-vault/sdk
+      - run: npm test -w @litho-vault/app-core
+      - run: npm test -w @litho-vault/walletconnect
+      - run: npm test -w @litho-vault/extension
+      - run: npm test -w @litho-vault/desktop
+
+  web:
+    name: Web app — build and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run compile -w @litho-vault/contracts
+      - run: npm run build -w @litho-vault/web
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright (main flows against a local chain)
+        run: npm run test:e2e -w @litho-vault/web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: web-e2e-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+
+  extension:
+    name: Browser extension — browser tests, build and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run compile -w @litho-vault/contracts
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright (loads the unpacked extension; signs through the hardened bridge)
+        run: npm run test:e2e -w @litho-vault/extension
+      - name: Production build and package
+        run: |
+          npm run build -w @litho-vault/extension
+          npm run package -w @litho-vault/extension
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-zip
+          path: apps/extension/release/*.zip
+
+  desktop:
+    name: Desktop — build and Electron security test (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @litho-vault/desktop
+      - run: npx playwright install --with-deps chromium
+      - name: Electron launch test (sandbox, CSP, navigation lock)
+        run: xvfb-run -a npm run test:e2e -w @litho-vault/desktop
+
+  mobile:
+    name: Mobile — typecheck and Metro bundles (Android, iOS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck -w @litho-vault/mobile
+      - name: Bundle the JavaScript for Android and iOS
+        run: npm run export -w @litho-vault/mobile
+        env:
+          CI: "1"
+
+  dependencies:
+    name: Dependency and supply-chain checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Lockfile resolves only from the npm registry
+        run: |
+          if grep -P '"resolved": "(?!https://registry\.npmjs\.org/)' package-lock.json; then
+            echo "Unexpected dependency source in package-lock.json"; exit 1
+          fi
+      - name: Known vulnerabilities in shipped dependencies (high or critical fails)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Registry signatures
+        run: |
+          npm ci --ignore-scripts
+          npm audit signatures
+      - name: Dependency review
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high

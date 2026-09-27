@@ -1,0 +1,204 @@
+name: platform-builds
+
+# Installable builds for every platform. Linux-hosted builds (web, extension, Linux desktop,
+# Android) run on every push to main; Windows, macOS and iOS run on release tags and on demand
+# because their runners are billed at a higher rate.
+#
+# Signing is optional and comes from repository secrets provided by the client:
+#   Windows/macOS: CSC_LINK, CSC_KEY_PASSWORD; macOS notarization: APPLE_ID,
+#   APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID. Without them the builds are unsigned.
+#   Store builds for iOS/Android go through EAS (EXPO_TOKEN) once the developer accounts exist.
+on:
+  push:
+    branches: [main]
+    paths: ["apps/**", "packages/**", "package-lock.json", ".github/workflows/platform-builds.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      all_platforms:
+        description: Also build Windows, macOS and iOS
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+  # Build-time configuration comes from repository variables (Settings → Variables).
+  VITE_CHAIN_ID: ${{ vars.CHAIN_ID || '9005' }}
+  VITE_RPC_URL: ${{ vars.RPC_URL || 'https://rpc-mainnet.litho.ai' }}
+  VITE_EXPLORER_URL: ${{ vars.EXPLORER_URL || 'https://lithoscan.ai' }}
+  VITE_FACTORY: ${{ vars.FACTORY }}
+  VITE_LENS: ${{ vars.LENS }}
+  VITE_AI_GUARD: ${{ vars.AI_GUARD }}
+  VITE_RECOVERY_GUARD: ${{ vars.RECOVERY_GUARD }}
+  VITE_DEPLOY_BLOCK: ${{ vars.DEPLOY_BLOCK }}
+  VITE_INDEXER_URL: ${{ vars.INDEXER_URL }}
+  VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
+  VITE_THANOS_APP_ORIGIN: ${{ vars.THANOS_APP_ORIGIN || 'https://multisig.thanos.fi' }}
+  EXPO_PUBLIC_CHAIN_ID: ${{ vars.CHAIN_ID || '9005' }}
+  EXPO_PUBLIC_RPC_URL: ${{ vars.RPC_URL || 'https://rpc-mainnet.litho.ai' }}
+  EXPO_PUBLIC_EXPLORER_URL: ${{ vars.EXPLORER_URL || 'https://lithoscan.ai' }}
+  EXPO_PUBLIC_FACTORY: ${{ vars.FACTORY }}
+  EXPO_PUBLIC_LENS: ${{ vars.LENS }}
+  EXPO_PUBLIC_AI_GUARD: ${{ vars.AI_GUARD }}
+  EXPO_PUBLIC_RECOVERY_GUARD: ${{ vars.RECOVERY_GUARD }}
+  EXPO_PUBLIC_DEPLOY_BLOCK: ${{ vars.DEPLOY_BLOCK }}
+  EXPO_PUBLIC_INDEXER_URL: ${{ vars.INDEXER_URL }}
+  EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
+
+jobs:
+  web:
+    name: Web (static bundle and container image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @litho-vault/web
+      - uses: actions/upload-artifact@v4
+        with: { name: web-dist, path: apps/web/dist/ }
+      - name: Container image builds
+        run: |
+          docker build -f apps/web/Dockerfile -t thanos-multisig-web:${{ github.sha }} \
+            --build-arg VITE_CHAIN_ID --build-arg VITE_RPC_URL --build-arg VITE_EXPLORER_URL \
+            --build-arg VITE_FACTORY --build-arg VITE_LENS --build-arg VITE_AI_GUARD --build-arg VITE_RECOVERY_GUARD \
+            --build-arg VITE_DEPLOY_BLOCK --build-arg VITE_INDEXER_URL --build-arg VITE_WALLETCONNECT_PROJECT_ID .
+
+  extension:
+    name: Browser extension (Chrome Web Store zip)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @litho-vault/extension
+      - run: npm run package -w @litho-vault/extension
+      - uses: actions/upload-artifact@v4
+        with: { name: extension, path: apps/extension/release/*.zip }
+
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux AppImage, os: ubuntu-latest, target: --linux, always: true }
+          - { name: Windows installer, os: windows-latest, target: --win, always: false }
+          - { name: macOS DMG, os: macos-latest, target: --mac, always: false }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Skip higher-cost runners on ordinary pushes
+        id: gate
+        shell: bash
+        run: |
+          if [[ "${{ matrix.always }}" == "true" || "${{ github.ref_type }}" == "tag" || ( "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.all_platforms }}" == "true" ) ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with: { node-version: 22, cache: npm }
+      - if: steps.gate.outputs.run == 'true'
+        run: npm ci
+      - name: Build and package
+        if: steps.gate.outputs.run == 'true'
+        shell: bash
+        working-directory: apps/desktop
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; echo "No signing certificate configured: building unsigned"; fi
+          NOTARIZE=false
+          if [ -n "$APPLE_ID" ] && [ "${{ matrix.target }}" = "--mac" ]; then NOTARIZE=true; fi
+          npm run build
+          npx electron-builder ${{ matrix.target }} --publish never -c.mac.notarize=$NOTARIZE
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          name: desktop-${{ runner.os }}
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.AppImage
+          if-no-files-found: error
+
+  android:
+    name: Android (APK, internal distribution)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Generate the native project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Build release APK (signed with the debug key; Play Store builds use the upload key via EAS)
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS (simulator build)
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.all_platforms)
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Generate the native project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --no-install --clean
+      - name: Install pods
+        working-directory: apps/mobile/ios
+        run: pod install
+      - name: Build for the iOS simulator (device builds need the client's Apple certificates)
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ThanosMultiSig.xcworkspace -scheme ThanosMultiSig -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | tail -n 200
+          cd build/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/ThanosMultiSig-simulator.zip" ThanosMultiSig.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-app
+          path: ThanosMultiSig-simulator.zip
+          if-no-files-found: error

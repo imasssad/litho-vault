@@ -1,0 +1,7 @@
+{
+  "filter_paths": "node_modules|contracts/test|contracts/tools",
+  "detectors_to_exclude": "uninitialized-state,uninitialized-local,reentrancy-benign,calls-loop,timestamp,low-level-calls,solc-version,naming-convention,assembly,pragma,cyclomatic-complexity",
+  "exclude_informational": true,
+  "exclude_low": false,
+  "hardhat_ignore_compile": true
+}
