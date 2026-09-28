@@ -1,0 +1,70 @@
+name: harden-staging
+
+# One-time (repeatable) hardening of the staging server: firewall, fail2ban, SSH keys only,
+# automatic security updates, a non-root deploy user, Docker log rotation.
+# Runs deploy/staging/harden.sh as root over the staging SSH key. See that script for details.
+on:
+  workflow_dispatch:
+    inputs:
+      admin_ssh_pubkey:
+        description: Your SSH public key (ssh-ed25519 …). Required to turn off password logins; leave empty to keep them for now.
+        type: string
+        default: ""
+      extra_ports:
+        description: Extra TCP ports that must stay reachable, space separated (e.g. 3000 9000)
+        type: string
+        default: ""
+      firewall_force:
+        description: Enable the firewall even if other services listen publicly (they will be blocked)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  harden:
+    name: Harden the staging server
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate inputs
+        env:
+          PUBKEY: ${{ inputs.admin_ssh_pubkey }}
+          PORTS: ${{ inputs.extra_ports }}
+        run: |
+          if [ -n "$PUBKEY" ] && ! printf '%s' "$PUBKEY" | grep -Eq '^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa) [A-Za-z0-9+/=]+( [A-Za-z0-9@._+-]+)?$'; then
+            echo "::error::admin_ssh_pubkey is not a single OpenSSH public key line"; exit 1
+          fi
+          if ! printf '%s' "$PORTS" | grep -Eq '^[0-9 ]*$'; then
+            echo "::error::extra_ports must be numbers separated by spaces"; exit 1
+          fi
+      - name: SSH key
+        env:
+          KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_staging && chmod 600 ~/.ssh/id_staging
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Run harden.sh as root
+        env:
+          HOST: ${{ vars.STAGING_HOST }}
+          APP_DIR: ${{ vars.STAGING_APP_DIR || '/var/www/litho-vault' }}
+          PUBKEY: ${{ inputs.admin_ssh_pubkey }}
+          PORTS: ${{ inputs.extra_ports }}
+          FORCE: ${{ inputs.firewall_force && 'yes' || 'no' }}
+        run: |
+          ssh -i ~/.ssh/id_staging -o StrictHostKeyChecking=yes -o BatchMode=yes "root@$HOST" \
+            "APP_DIR='$APP_DIR' ADMIN_SSH_PUBKEY='$PUBKEY' EXTRA_PORTS='$PORTS' FIREWALL_FORCE='$FORCE' bash -s" \
+            < deploy/staging/harden.sh | tee harden.log
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### Staging hardening'; echo '```'; sed -n '/==> Summary/,$p' harden.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

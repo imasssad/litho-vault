@@ -101,6 +101,23 @@ When the **deploy** workflow runs with *update_staging* ticked, it also writes t
 addresses into the server's `.env` and rebuilds. Every deploy opens a pull request with the deployment
 record and the published addresses; merge it to make them part of the apps.
 
+### Hardening the staging server
+
+Run **Actions → harden-staging → Run workflow** once (it runs `deploy/staging/harden.sh` as root and
+is safe to repeat):
+
+- security updates now and automatically from then on;
+- firewall allowing only SSH (rate limited), 80, 443 and the web and indexer ports; if other services
+  listen publicly it lists them and leaves the firewall off until you add them to *extra_ports* or
+  tick *firewall_force*;
+- fail2ban for SSH; SSH limited to keys (root with a key only, no passwords) when you paste your
+  public key into *admin_ssh_pubkey*;
+- a non-root `deploy` user that owns the checkout; when the summary says `deploy_ready=yes`, set the
+  GitHub variable `STAGING_USER=deploy` so updates no longer log in as root;
+- Docker log rotation.
+
+Then change the root password (`passwd`), and for https point a domain at the server.
+
 ## 4. Version freeze and audit
 
 1. When the rehearsal and staging are signed off, tag the commit: `git tag -s v1.0.0 && git push origin v1.0.0`.
