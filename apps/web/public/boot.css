@@ -1,0 +1,174 @@
+/* Start-up screen shown until the app renders (plain CSS, no JavaScript needed). */
+html,
+body {
+  margin: 0;
+  background: #080809;
+  color: #f0f0f4;
+  font: 15px/1.55 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:root[data-theme="light"] body {
+  background: #f4f4f7;
+  color: #0a0a0f;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) body {
+    background: #f4f4f7;
+    color: #0a0a0f;
+  }
+}
+
+.boot {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.boot-mark {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #2563eb 0%, #3b7af7 45%, #8b7df7 100%);
+  color: #fff;
+  font-size: 28px;
+  box-shadow: 0 12px 40px rgba(59, 122, 247, 0.45);
+  animation: boot-pulse 1.6s ease-in-out infinite;
+}
+
+.boot-name {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.boot-sub {
+  margin-top: -10px;
+  font-size: 0.8rem;
+  color: #9696aa;
+}
+
+.boot-spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 3px solid rgba(59, 122, 247, 0.2);
+  border-top-color: #3b7af7;
+  animation: boot-spin 0.8s linear infinite;
+}
+
+/* Help appears only if loading takes unusually long. */
+.boot-help {
+  max-width: 440px;
+  margin: 8px 0 0;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 1px solid #282834;
+  background: #141418;
+  color: #9696aa;
+  font-size: 0.88rem;
+  opacity: 0;
+  animation: boot-show 0.4s ease 8s forwards;
+}
+
+.boot-help strong {
+  color: #f0f0f4;
+}
+
+.boot-error {
+  max-width: 520px;
+  margin: 8px 0 0;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(248, 113, 113, 0.1);
+  color: #f87171;
+  font-size: 0.88rem;
+  text-align: left;
+  word-break: break-word;
+}
+
+.boot-error[hidden] {
+  display: none;
+}
+
+.boot-error code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+}
+
+.boot.failed .boot-spinner,
+.boot.failed .boot-help {
+  display: none;
+}
+
+.boot.failed .boot-mark {
+  animation: none;
+}
+
+.boot-reload {
+  margin-top: 10px;
+  border: 0;
+  border-radius: 10px;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #3b7af7, #2563eb);
+  cursor: pointer;
+}
+
+:root[data-theme="light"] .boot-help {
+  background: #ffffff;
+  border-color: #d4d4d8;
+  color: #52525b;
+}
+
+:root[data-theme="light"] .boot-help strong {
+  color: #0a0a0f;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .boot-help {
+    background: #ffffff;
+    border-color: #d4d4d8;
+    color: #52525b;
+  }
+  :root:not([data-theme]) .boot-help strong {
+    color: #0a0a0f;
+  }
+}
+
+@keyframes boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes boot-pulse {
+  50% {
+    transform: scale(0.94);
+    box-shadow: 0 6px 24px rgba(59, 122, 247, 0.3);
+  }
+}
+
+@keyframes boot-show {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-mark,
+  .boot-spinner {
+    animation: none;
+  }
+}

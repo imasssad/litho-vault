@@ -7,13 +7,21 @@
     <meta name="referrer" content="no-referrer" />
     <title>Thanos MultiSig</title>
     <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/boot.css" />
+    <script src="/boot.js"></script>
   </head>
   <body>
     <noscript>Thanos MultiSig needs JavaScript.</noscript>
     <div id="root">
-      <!-- Replaced by the app once it starts. Stays visible only if the app's files cannot load. -->
-      <p>Loading Thanos MultiSig…</p>
-      <p>If this message stays, the app's files could not be loaded. Reload the page; if it persists, check the browser console (a blocked script or a wrong address in the server configuration).</p>
+      <!-- Start-up screen, replaced by the app once it renders. -->
+      <div class="boot" role="status" aria-live="polite">
+        <div class="boot-mark" aria-hidden="true">◆</div>
+        <div class="boot-name">Thanos MultiSig</div>
+        <div class="boot-sub">Litho Vault · LEP100-15</div>
+        <div class="boot-spinner" aria-label="Loading"></div>
+        <p class="boot-help"><strong>Taking longer than usual.</strong> Check your connection and reload the page.</p>
+        <p class="boot-error" id="boot-error" hidden></p>
+      </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

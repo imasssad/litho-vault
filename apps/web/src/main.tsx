@@ -13,5 +13,16 @@ try {
     </StrictMode>,
   );
 } catch (error) {
-  root.render(<p style={{ padding: 20 }}>Configuration error: {(error as Error).message}</p>);
+  root.render(
+    <div className="boot failed" role="alert">
+      <div className="boot-mark" aria-hidden="true">
+        ◆
+      </div>
+      <div className="boot-name">Thanos MultiSig</div>
+      <p className="boot-error">
+        <strong>This deployment is misconfigured. </strong>
+        <code>{(error as Error).message}</code>
+      </p>
+    </div>,
+  );
 }
