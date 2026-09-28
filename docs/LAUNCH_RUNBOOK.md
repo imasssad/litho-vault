@@ -120,8 +120,10 @@ NETWORK=mainnet EXPLORER_API_URL=https://lithoscan.ai/api npm run verify -w @lit
 npm run publish-addresses -w @litho-vault/launch
 ```
 
-Alternatively run the **deploy** workflow for `mainnet` from the tag; the `mainnet` environment must
-require reviewers and allow only `v*` tags.
+Alternatively run the **deploy** workflow for `mainnet` from the tag. The workflow refuses mainnet
+unless it runs from a `v*` tag, was started by the repository owner, and the confirm field says
+`deploy mainnet`. Where the GitHub plan offers required reviewers, also enable them on the `mainnet`
+environment.
 
 Then commit the record, the regenerated SDK addresses and `docs/ADDRESSES.md` in a pull request, and
 publish the addresses and code hashes on the website and in the release notes.

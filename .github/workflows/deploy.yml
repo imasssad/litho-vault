@@ -21,6 +21,10 @@ on:
         description: Run the 16-step rehearsal after deploying (testnet only)
         type: boolean
         default: true
+      confirm:
+        description: 'Mainnet only: type "deploy mainnet" to confirm'
+        type: string
+        default: ""
       update_staging:
         description: Point the staging server at the new contracts and rebuild it
         type: boolean
@@ -45,6 +49,23 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     steps:
+      # Stand-in for required reviewers (not available on this plan): mainnet needs the repository
+      # owner and a typed confirmation, in addition to the version tag.
+      - name: Mainnet only by the repository owner, with confirmation
+        if: inputs.network == 'mainnet'
+        env:
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$ACTOR" != "$OWNER" ]; then
+            echo "::error::Only $OWNER can deploy to mainnet (started by $ACTOR)"
+            exit 1
+          fi
+          if [ "$CONFIRM" != "deploy mainnet" ]; then
+            echo "::error::Type \"deploy mainnet\" in the confirm field to deploy to mainnet"
+            exit 1
+          fi
       - name: Mainnet only from a version tag
         if: inputs.network == 'mainnet'
         run: |
