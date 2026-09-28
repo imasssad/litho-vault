@@ -39,6 +39,14 @@ for kv in "$@"; do
   echo "    set $key=$value"
 done
 
+# Redis needs a password; create a strong one the first time (hex, URL-safe).
+if ! grep -qE '^REDIS_PASSWORD=[0-9a-f]{32,}$' "$ENV_FILE"; then
+  sed -i '/^REDIS_PASSWORD=/d' "$ENV_FILE"
+  printf 'REDIS_PASSWORD=%s\n' "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" >>"$ENV_FILE"
+  chmod 600 "$ENV_FILE"
+  echo "    generated REDIS_PASSWORD"
+fi
+
 echo "==> Rebuilding"
 "${COMPOSE[@]}" up -d --build --remove-orphans
 docker image prune -f >/dev/null

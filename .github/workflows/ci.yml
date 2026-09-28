@@ -110,6 +110,8 @@ jobs:
       - run: npm test -w @litho-vault/walletconnect
       - run: npm test -w @litho-vault/extension
       - run: npm test -w @litho-vault/desktop
+      - name: Redis server for the shared-state tests
+        run: sudo apt-get install -y -qq redis-server >/dev/null && redis-server --version
       - run: npm test -w @litho-vault/indexer
       - run: npm test -w @litho-vault/monitor
 

@@ -11,6 +11,7 @@ import {
   type ProvenanceReceipt,
 } from "@litho-vault/sdk";
 import type { Store } from "./db";
+import { MemoryState, type SharedState } from "./shared";
 
 export interface ApiOptions {
   store: Store;
@@ -26,6 +27,11 @@ export interface ApiOptions {
    * ignores the header, so clients cannot spoof their address; behind one TLS proxy use 1.
    */
   trustProxyHops?: number;
+  /** Rate-limit buckets and the response cache; Redis in production, memory by default. */
+  shared?: SharedState;
+  /** Lifetime of cached read responses (they are also keyed by the last indexed block). */
+  cacheSeconds?: number;
+  log?: (message: string) => void;
 }
 
 /** The client address for rate limiting: the socket, or the Nth-from-right X-Forwarded-For hop. */
@@ -53,8 +59,10 @@ const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const ID = /^\d{1,18}$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
 
-function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
-  const json = JSON.stringify(body, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+const toJson = (body: unknown) => JSON.stringify(body, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+
+function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}, raw?: string) {
+  const json = raw ?? toJson(body);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
@@ -100,27 +108,24 @@ export function createApi(opts: ApiOptions): Server {
   const { store, provider } = opts;
   const rateLimit = opts.rateLimit ?? 300;
   const maxBody = opts.maxBodyBytes ?? 64 * 1024;
-  const buckets = new Map<string, { tokens: number; at: number }>();
-
-  const allow = (ip: string, cost = 1) => {
-    const now = Date.now();
-    const b = buckets.get(ip) ?? { tokens: rateLimit, at: now };
-    b.tokens = Math.min(rateLimit, b.tokens + ((now - b.at) / 60_000) * rateLimit);
-    b.at = now;
-    if (b.tokens < cost) return false;
-    b.tokens -= cost;
-    buckets.delete(ip);
-    buckets.set(ip, b);
-    // Bounded memory: drop the least recently refilled clients rather than resetting everyone.
-    if (buckets.size > 50_000) {
-      let n = 0;
-      for (const key of buckets.keys()) {
-        if (n++ >= 10_000) break;
-        buckets.delete(key);
-      }
+  const shared = opts.shared ?? new MemoryState();
+  const cacheSeconds = opts.cacheSeconds ?? 15;
+  const log = opts.log ?? (() => {});
+  // If the shared store is unreachable, serve rather than refuse everyone (fail open), and say so.
+  let storeDown = false;
+  const guarded = async <T>(what: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
+    try {
+      const value = await fn();
+      if (storeDown) log(`shared store recovered (${what})`);
+      storeDown = false;
+      return value;
+    } catch (error) {
+      if (!storeDown) log(`shared store unavailable (${what}): ${(error as Error).message}`);
+      storeDown = true;
+      return fallback;
     }
-    return true;
   };
+  const allow = (ip: string, cost = 1) => guarded("rate limit", () => shared.take(`ip:${ip}`, cost, rateLimit), true);
 
   const cors = (req: IncomingMessage): Record<string, string> => {
     const origin = req.headers.origin;
@@ -135,15 +140,29 @@ export function createApi(opts: ApiOptions): Server {
     return v;
   };
 
-  const routes: { method: string; pattern: RegExp; handler: (m: RegExpMatchArray, url: URL, req: IncomingMessage) => Promise<unknown> | unknown }[] = [
+  type Route = {
+    method: string;
+    pattern: RegExp;
+    /** Read-only data that changes only when a block is indexed: safe to cache per block. */
+    cache?: boolean;
+    handler: (m: RegExpMatchArray, url: URL, req: IncomingMessage) => Promise<unknown> | unknown;
+  };
+  const routes: Route[] = [
     {
       method: "GET",
       pattern: /^\/health$/,
-      handler: () => ({ ok: true, lastBlock: Number(store.getMeta("lastBlock") ?? -1), chainId: opts.chainId.toString() }),
+      handler: async () => ({
+        ok: true,
+        lastBlock: Number(store.getMeta("lastBlock") ?? -1),
+        chainId: opts.chainId.toString(),
+        cache: shared.kind,
+        cacheReachable: await shared.ping(),
+      }),
     },
     {
       method: "GET",
       pattern: /^\/v1\/vaults\/([^/]+)$/,
+      cache: true,
       handler: (m) => {
         const address = param(m[1], ADDRESS, "address");
         const vault = vaultRow(address);
@@ -155,6 +174,7 @@ export function createApi(opts: ApiOptions): Server {
     {
       method: "GET",
       pattern: /^\/v1\/vaults\/([^/]+)\/events$/,
+      cache: true,
       handler: (m, url) => {
         const address = getAddress(param(m[1], ADDRESS, "address"));
         const before = url.searchParams.get("before");
@@ -181,6 +201,7 @@ export function createApi(opts: ApiOptions): Server {
     {
       method: "GET",
       pattern: /^\/v1\/vaults\/([^/]+)\/proposals$/,
+      cache: true,
       handler: (m, url) => {
         const address = getAddress(param(m[1], ADDRESS, "address"));
         const status = url.searchParams.get("status");
@@ -195,6 +216,7 @@ export function createApi(opts: ApiOptions): Server {
     {
       method: "GET",
       pattern: /^\/v1\/vaults\/([^/]+)\/proposals\/(\d+)$/,
+      cache: true,
       handler: (m) => {
         const address = getAddress(param(m[1], ADDRESS, "address"));
         const id = Number(param(m[2], ID, "proposal id"));
@@ -212,11 +234,13 @@ export function createApi(opts: ApiOptions): Server {
     {
       method: "GET",
       pattern: /^\/v1\/vaults\/([^/]+)\/recovery$/,
+      cache: true,
       handler: (m) => ({ requests: store.all("SELECT * FROM recovery_requests WHERE vault = ? ORDER BY id DESC", getAddress(param(m[1], ADDRESS, "address"))) }),
     },
     {
       method: "GET",
       pattern: /^\/v1\/vaults\/([^/]+)\/agents$/,
+      cache: true,
       handler: (m, url) => ({
         activity: store.all("SELECT agent, kind, proposal_id, detail, block, tx FROM agent_activity WHERE vault = ? ORDER BY block DESC LIMIT ?", getAddress(param(m[1], ADDRESS, "address")), limitParam(url)).map((r) => ({
           ...r,
@@ -232,6 +256,7 @@ export function createApi(opts: ApiOptions): Server {
     {
       method: "GET",
       pattern: /^\/v1\/signers\/([^/]+)\/vaults$/,
+      cache: true,
       handler: (m) => ({
         vaults: store
           .all<{ address: string; created_block: number; type: number }>(
@@ -329,12 +354,20 @@ export function createApi(opts: ApiOptions): Server {
         res.writeHead(204, { ...headers, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "600" });
         return res.end();
       }
-      if (!allow(ip, req.method === "POST" ? 5 : 1)) throw new HttpError(429, "Too many requests");
+      if (!(await allow(ip, req.method === "POST" ? 5 : 1))) throw new HttpError(429, "Too many requests");
       const url = new URL(req.url ?? "/", "http://localhost");
       for (const route of routes) {
         if (route.method !== req.method) continue;
         const m = url.pathname.match(route.pattern);
-        if (m) return send(res, 200, await route.handler(m, url, req), headers);
+        if (!m) continue;
+        if (!route.cache) return send(res, 200, await route.handler(m, url, req), headers);
+        // Keyed by the last indexed block: a new block makes every older entry unreachable.
+        const key = `api:${opts.chainId}:${store.getMeta("lastBlock") ?? -1}:${url.pathname}${url.search}`;
+        const hit = await guarded("cache read", () => shared.get(key), null);
+        if (hit !== null) return send(res, 200, null, { ...headers, "x-cache": "hit" }, hit);
+        const json = toJson(await route.handler(m, url, req));
+        await guarded("cache write", () => shared.set(key, json, cacheSeconds), undefined);
+        return send(res, 200, null, { ...headers, "x-cache": "miss" }, json);
       }
       throw new HttpError(404, "Not found");
     } catch (error) {

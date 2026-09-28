@@ -17,7 +17,8 @@
   },
   "dependencies": {
     "@litho-vault/sdk": "1.0.0",
-    "ethers": "6.17.0"
+    "ethers": "6.17.0",
+    "redis": "6.2.1"
   },
   "devDependencies": {
     "@types/node": "22.20.4",

@@ -101,7 +101,7 @@ decimal strings. `limit` is at most 500 (default 100). Rate limit: `RATE_LIMIT_P
 
 | Method and path | Returns |
 |---|---|
-| `GET /health` | `ok`, last indexed block, chain ID |
+| `GET /health` | `ok`, last indexed block, chain ID, cache backend (`redis` or `memory`) and whether it is reachable |
 | `GET /v1/vaults/{address}` | Vault (creator, threshold, human minimum, epoch, code check), signers, policy settings |
 | `GET /v1/vaults/{address}/events?before={seq}&limit=` | Event history, newest first |
 | `GET /v1/vaults/{address}/proposals?status=&limit=` | Proposals with calls and approvals |
@@ -118,7 +118,17 @@ decimal strings. `limit` is at most 500 (default 100). Rate limit: `RATE_LIMIT_P
 Configuration (environment): `RPC_URL`, `CHAIN_ID`, `FACTORY`, `AI_GUARD`, `RECOVERY_GUARD`,
 `START_BLOCK` (factory deploy block), `CONFIRMATIONS` (default 3), `BATCH_SIZE`, `DB_PATH`, `PORT`,
 `HOST`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HOPS` (1 behind one TLS proxy),
-`POLL_INTERVAL_MS`, `RECONCILE_EVERY`.
+`POLL_INTERVAL_MS`, `RECONCILE_EVERY`, `REDIS_URL`, `REDIS_PREFIX`, `API_CACHE_SECONDS` (default 15).
+
+**Redis (optional, used in staging and production).** With `REDIS_URL` set, the API keeps its
+rate-limit buckets in Redis (atomic token bucket; limits hold across restarts and across several API
+instances) and caches read responses keyed by the last indexed block, so a new block makes older
+entries unreachable; `x-cache: hit|miss` shows which. Signature and receipt endpoints, alerts and
+`/health` are never cached. If Redis becomes unreachable the API keeps serving (limits and cache
+fail open), logs it once, and `/health` reports `cacheReachable: false`. Without `REDIS_URL`
+everything runs in process memory. The monitor uses the same `REDIS_URL` for a leader lock, so when
+several monitor instances run only one evaluates and delivers alerts; the others take over within
+30 s if it stops.
 
 Indexed data (13 types): vaults, signers, proposals, calls, approvals, policies, recovery requests,
 AI assessments, agent activity, events, failed executions, off-chain signatures, AI receipts. Reorgs

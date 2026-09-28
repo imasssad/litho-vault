@@ -2,6 +2,7 @@ import { JsonRpcProvider } from "ethers";
 import { createApi } from "./api";
 import { Store } from "./db";
 import { Indexer } from "./indexer";
+import { connectShared } from "./shared";
 
 function env(name: string, fallback?: string): string {
   const v = process.env[name]?.trim() || fallback;
@@ -33,7 +34,13 @@ async function main() {
     log: (m) => console.log(new Date().toISOString(), m),
   });
   const port = Number(env("PORT", "8080"));
+  const log = (m: string) => console.log(new Date().toISOString(), m);
+  const shared = await connectShared(process.env.REDIS_URL?.trim() || undefined, env("REDIS_PREFIX", "litho-vault:"), log);
+  log(`Shared state: ${shared.kind}`);
   const api = createApi({
+    shared,
+    cacheSeconds: Number(env("API_CACHE_SECONDS", "15")),
+    log,
     store,
     provider,
     chainId,
@@ -50,6 +57,7 @@ async function main() {
   const stop = () => {
     stopping = true;
     api.close();
+    void shared.close();
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);

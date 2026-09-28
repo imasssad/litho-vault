@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Store } from "@litho-vault/indexer";
+import { MemoryState, Store } from "@litho-vault/indexer";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Monitor } from "../src/monitor";
 import { clean, emailNotifier, formatAlert, slackNotifier, telegramNotifier, webhookNotifier, type Alert, type Notifier } from "../src/notifiers";
@@ -349,5 +349,26 @@ describe("notifiers", () => {
   it("email renders subject and body", async () => {
     const n = emailNotifier("json", "alerts@example.com", ["ops@example.com"]);
     await expect(n.send(alert, {})).resolves.toBeUndefined();
+  });
+});
+
+describe("several monitor instances", () => {
+  it("only the lock holder delivers; another takes over when it stops", async () => {
+    event("SignerAdded", { signer: BOB, signerType: 0 });
+    const shared = new MemoryState();
+    const a = new Recorder();
+    const b = new Recorder();
+    const ma = new Monitor({ store, notifiers: [a], shared, leaderTtlMs: 200 });
+    const mb = new Monitor({ store, notifiers: [b], shared, leaderTtlMs: 200 });
+    expect((await ma.tick()).standby).toBeUndefined();
+    expect((await mb.tick()).standby).toBe(true);
+    expect(a.sent).toHaveLength(1);
+    expect(b.sent).toHaveLength(0);
+    // The leader stops renewing; after the lock expires the other instance becomes active.
+    await new Promise((r) => setTimeout(r, 250));
+    event("SignerRemoved", { signer: BOB });
+    expect((await mb.tick()).standby).toBeUndefined();
+    expect(b.sent.map((x) => x.title)).toEqual(["Signer removed"]);
+    expect((await ma.tick()).standby).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { Store } from "@litho-vault/indexer";
+import { Store, connectShared } from "@litho-vault/indexer";
 import { Monitor } from "./monitor";
 import { emailNotifier, slackNotifier, telegramNotifier, webhookNotifier, type Notifier } from "./notifiers";
 import type { Severity } from "./rules";
@@ -41,8 +41,11 @@ async function main() {
   const store = new Store(env("DB_PATH") ?? "./data/index.sqlite");
   const list = notifiers();
   if (!list.length) console.warn("No alert channel configured; alerts are only recorded in the database and the API");
+  const log = (m: string) => console.log(new Date().toISOString(), m);
+  const shared = await connectShared(env("REDIS_URL"), env("REDIS_PREFIX") ?? "litho-vault:", log);
   const monitor = new Monitor({
     store,
+    shared,
     notifiers: list,
     explorerUrl: env("EXPLORER_URL") ?? "https://lithoscan.ai",
     maxDeliveryAgeSeconds: Number(env("MAX_DELIVERY_AGE_SECONDS") ?? 86_400),
@@ -51,7 +54,7 @@ async function main() {
       largeTokens: parseTokens(env("LARGE_TOKEN_THRESHOLDS")),
       highRiskScore: Number(env("HIGH_RISK_SCORE") ?? 7000),
     },
-    log: (m) => console.log(new Date().toISOString(), m),
+    log,
   });
   const interval = Number(env("POLL_INTERVAL_MS") ?? 5000);
   let stopping = false;
@@ -68,6 +71,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, interval));
   }
   store.close();
+  await shared.close();
 }
 
 main().catch((error) => {

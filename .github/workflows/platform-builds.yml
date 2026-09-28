@@ -95,7 +95,7 @@ jobs:
           docker build -f services/indexer/Dockerfile -t litho-vault-indexer:${{ github.sha }} .
           docker build -f services/monitor/Dockerfile -t litho-vault-monitor:${{ github.sha }} .
       - name: Staging stack configuration is valid
-        run: docker compose -f deploy/staging/docker-compose.yml --env-file deploy/staging/.env.example config -q
+        run: REDIS_PASSWORD=0123456789abcdef0123456789abcdef docker compose -f deploy/staging/docker-compose.yml --env-file deploy/staging/.env.example config -q
       - uses: actions/upload-artifact@v4
         with:
           name: services

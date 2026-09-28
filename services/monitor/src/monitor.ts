@@ -1,4 +1,6 @@
-import type { Store } from "@litho-vault/indexer";
+import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
+import type { SharedState, Store } from "@litho-vault/indexer";
 import { shouldSend, type Alert, type Notifier } from "./notifiers";
 import { DEFAULT_RULES, evaluate, type RuleConfig, type Severity, type StoredEvent } from "./rules";
 
@@ -10,6 +12,13 @@ export interface MonitorOptions {
   /** Alerts older than this are not delivered (e.g. after a long outage), only recorded. */
   maxDeliveryAgeSeconds?: number;
   log?: (message: string) => void;
+  /**
+   * With Redis, instances share a leader lock so only one evaluates and delivers alerts; the
+   * others stand by and take over when the leader stops renewing.
+   */
+  shared?: SharedState;
+  /** How long the leader lock lasts without renewal (default 30 s). */
+  leaderTtlMs?: number;
 }
 
 const CURSOR = "monitor:cursor";
@@ -22,12 +31,33 @@ const CURSOR = "monitor:cursor";
 export class Monitor {
   private readonly rules: RuleConfig;
 
+  private readonly instanceId = `${hostname()}:${process.pid}:${randomUUID()}`;
+  private leading: boolean | null = null;
+
   constructor(private readonly opts: MonitorOptions) {
     this.rules = { ...DEFAULT_RULES, ...opts.rules };
   }
 
-  /** Processes up to `batch` new events and delivers pending alerts. */
-  async tick(batch = 500): Promise<{ events: number; alerts: number; delivered: number; failed: number }> {
+  /** Whether this instance should work now (always, without a shared store). */
+  private async isLeader(): Promise<boolean> {
+    const { shared, log } = this.opts;
+    if (!shared) return true;
+    let leading: boolean;
+    try {
+      leading = await shared.lock("monitor:leader", this.instanceId, this.opts.leaderTtlMs ?? 30_000);
+    } catch (error) {
+      // Better a duplicate alert than a missed one: keep delivering if the lock cannot be checked.
+      log?.(`leader lock unavailable, continuing: ${(error as Error).message}`);
+      leading = true;
+    }
+    if (leading !== this.leading) log?.(leading ? "this instance is the active monitor" : "another monitor is active; standing by");
+    this.leading = leading;
+    return leading;
+  }
+
+  /** Processes up to `batch` new events and delivers pending alerts (only on the leader). */
+  async tick(batch = 500): Promise<{ events: number; alerts: number; delivered: number; failed: number; standby?: boolean }> {
+    if (!(await this.isLeader())) return { events: 0, alerts: 0, delivered: 0, failed: 0, standby: true };
     const { store } = this.opts;
     const cursor = Number(store.getMeta(CURSOR) ?? 0);
     const rows = store.all<{ seq: number; vault: string; source: string; name: string; args: string; proposal_id: number | null; block: number; log_index: number; tx: string; timestamp: number }>(
