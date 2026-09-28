@@ -144,26 +144,55 @@ function Routes() {
   return <VaultList />;
 }
 
+const NAV = [
+  ["/", "Vaults", "▦"],
+  ["/create", "Create vault", "+"],
+  ["/import", "Import vault", "↧"],
+  ["/settings", "Settings", "⚙"],
+] as const;
+
 function Shell({ platform }: { platform: PlatformOptions }) {
   const { config } = useApp();
+  const path = useRoute().split("?")[0]!;
+  const current = (to: string) => (to === "/" ? path === "/" || path.startsWith("/v/") : path.startsWith(to));
   return (
     <div className={`app app-${platform.name}`}>
-      <header className="topbar">
+      <aside className="sidebar">
         <Link to="/" className="brand">
-          <span className="brand-mark">◆</span> {config.appName}
+          <span className="brand-mark" aria-hidden="true">
+            ◆
+          </span>
+          <span className="brand-text">
+            <span className="brand-name">{config.appName}</span>
+            <span className="brand-sub">Litho Vault · LEP100-15</span>
+          </span>
         </Link>
-        <span className={`badge ${config.chain.testnet ? "badge-warning" : "badge-info"}`} data-testid="network-badge">
-          {config.chain.name}
-        </span>
-        <nav className="topnav">
-          <Link to="/">Vaults</Link>
-          <Link to="/settings">Settings</Link>
+        <nav className="sidenav" aria-label="Main">
+          {NAV.map(([to, label, icon]) => (
+            <Link key={to} to={to} className={current(to) ? "sidenav-link active" : "sidenav-link"}>
+              <span className="sidenav-icon" aria-hidden="true">
+                {icon}
+              </span>
+              {label}
+            </Link>
+          ))}
         </nav>
-        <WalletButton platform={platform} />
-      </header>
-      <main className="content">
-        <Routes />
-      </main>
+        <div className="sidebar-footer">
+          <span className={`badge ${config.chain.testnet ? "badge-warning" : "badge-info"}`} data-testid="network-badge">
+            <span className="dot" aria-hidden="true" /> {config.chain.name}
+          </span>
+          <span className="muted small">Chain {config.chain.id}</span>
+        </div>
+      </aside>
+      <div className="main">
+        <header className="topbar">
+          <span className="topbar-title">Multisig accounts on Lithosphere</span>
+          <WalletButton platform={platform} />
+        </header>
+        <main className="content">
+          <Routes />
+        </main>
+      </div>
       <Notices />
     </div>
   );

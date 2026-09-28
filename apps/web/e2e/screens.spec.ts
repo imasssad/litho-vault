@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test";
+import { Wallet } from "ethers";
+import { createVaultViaUi, fund, signerPage } from "./fixtures";
+
+// Screenshots of every screen for docs and store listings: `npm run screenshots -w @litho-vault/web`.
+// Skipped in normal test runs.
+const OUT = process.env.SHOT_DIR ?? "screenshots";
+
+test.skip(!process.env.SCREENSHOTS, "set SCREENSHOTS=1 to capture screenshots");
+
+test("screenshots of every screen", async ({ browser }) => {
+  const alice = await signerPage(browser, 1);
+  await alice.setViewportSize({ width: 1360, height: 900 });
+  const shot = async (name: string) => {
+    await alice.waitForTimeout(1200);
+    await alice.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
+  };
+  await shot("01-vaults-empty");
+  await alice.goto("/#/create");
+  await shot("02-create-vault");
+  const vault = await createVaultViaUi(alice, [1, 2, 3], 2, "Treasury");
+  await fund(vault, "25");
+  await alice.goto(`/#/v/${vault}`);
+  await alice.reload();
+  await shot("03-overview");
+  await alice.goto(`/#/v/${vault}/new`);
+  await alice.getByTestId("draft-to").fill(Wallet.createRandom().address);
+  await alice.getByTestId("draft-amount").fill("1.5");
+  await expect(alice.getByTestId("review-simulation")).toContainText("succeeded");
+  await shot("04-new-transaction-review");
+  await alice.getByTestId("propose").click();
+  await alice.waitForURL(/\/proposals\/\d+/);
+  await shot("05-proposal-detail");
+  for (const [n, p] of [["06-proposals", "proposals"], ["07-signers", "signers"], ["08-policies", "policies"], ["09-recovery", "recovery"], ["10-agents-ai", "agents"], ["11-history", "history"]]) {
+    await alice.goto(`/#/v/${vault}/${p}`);
+    await shot(n!);
+  }
+  await alice.goto("/#/");
+  await shot("12-vaults");
+  await alice.goto("/#/import");
+  await shot("13-import");
+  await alice.goto("/#/settings");
+  await shot("14-settings");
+
+  // Dark mode and phone width.
+  await alice.emulateMedia({ colorScheme: "dark" });
+  await alice.goto(`/#/v/${vault}/proposals`);
+  await alice.goto(`/#/v/${vault}`);
+  await shot("15-overview-dark");
+  await alice.setViewportSize({ width: 390, height: 844 });
+  await alice.emulateMedia({ colorScheme: "light" });
+  await shot("16-overview-phone");
+});

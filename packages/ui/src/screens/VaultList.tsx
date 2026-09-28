@@ -46,10 +46,18 @@ export function VaultList() {
           <ul className="vault-list" data-testid="vault-list">
             {vaults.map((v) => (
               <li key={v.address} className="vault-row">
-                <Link to={`/v/${v.address}`} className="vault-link">
-                  <strong>{v.name}</strong>
+                <span className="vault-avatar-sm" aria-hidden="true">
+                  {v.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="vault-row-main">
+                  <Link to={`/v/${v.address}`} className="vault-link">
+                    {v.name}
+                  </Link>
+                  <span className="mono muted small">{v.address}</span>
+                </div>
+                <Link to={`/v/${v.address}`} className="btn btn-secondary btn-small">
+                  Open
                 </Link>
-                <AddressText address={v.address} />
                 <Button
                   kind="ghost"
                   onClick={() => void updateUserData((d) => ({ ...d, vaults: d.vaults.filter((x) => x.address !== v.address || x.chainId !== v.chainId) }))}

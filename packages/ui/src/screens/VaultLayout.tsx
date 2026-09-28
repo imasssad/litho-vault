@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
-import type { VaultSnapshot } from "@litho-vault/sdk";
+import { formatAmount, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Badge, ErrorText, Loading } from "../components/common";
 import { Link } from "../router";
 
@@ -32,20 +32,35 @@ export function VaultLayout({
   return (
     <div className="vault-layout">
       <header className="vault-header">
-        <div>
-          <h1>{saved?.name ?? "Vault"}</h1>
-          <AddressText address={address} full />
+        <div className="vault-identity">
+          <span className="vault-avatar" aria-hidden="true">
+            {(saved?.name ?? "V").slice(0, 1).toUpperCase()}
+          </span>
+          <div>
+            <h1>{saved?.name ?? "Vault"}</h1>
+            <AddressText address={address} full />
+          </div>
         </div>
-        <div className="vault-header-badges">
-          {snapshot.data && (
-            <>
+        {snapshot.data && (
+          <div className="vault-stats">
+            <div className="vault-stat">
+              <span className="vault-stat-label">Balance</span>
+              <span className="vault-stat-value">{formatAmount(snapshot.data.balance, 18, 4)} LITHO</span>
+            </div>
+            <div className="vault-stat">
+              <span className="vault-stat-label">Approvals</span>
+              <span className="vault-stat-value">
+                {snapshot.data.threshold.toString()} of {snapshot.data.counts.humans.toString()}
+              </span>
+            </div>
+            <div className="vault-header-badges">
               <Badge tone="info">
                 {snapshot.data.threshold.toString()} of {snapshot.data.counts.humans.toString()} humans
               </Badge>
               <Badge tone={role === "watcher" ? "muted" : "success"}>{role === "watcher" ? "Watch only" : `You: ${role}`}</Badge>
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        )}
       </header>
       <nav className="tabs" aria-label="Vault sections">
         {TABS.map(([suffix, label]) => {
