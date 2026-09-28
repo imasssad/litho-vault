@@ -11,7 +11,7 @@ name: platform-builds
 on:
   push:
     branches: [main]
-    paths: ["apps/**", "packages/**", "package-lock.json", ".github/workflows/platform-builds.yml"]
+    paths: ["apps/**", "packages/**", "services/**", "deploy/**", "package-lock.json", ".github/workflows/platform-builds.yml"]
     tags: ["v*"]
   workflow_dispatch:
     inputs:

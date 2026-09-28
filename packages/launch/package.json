@@ -14,7 +14,8 @@
     "publish-addresses": "tsx bin/publish.ts",
     "rehearse": "tsx bin/rehearse.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "fingerprint": "tsx bin/fingerprint.ts"
   },
   "dependencies": {
     "@litho-vault/sdk": "1.0.0",

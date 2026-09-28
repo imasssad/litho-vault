@@ -1,7 +1,7 @@
 # Milestone 1 security test report
 
 Contracts: `packages/contracts` (Solidity 0.8.36, EVM target Paris, OpenZeppelin 5.0.2).
-Suite: 141 tests in `packages/contracts/test`, including 8 property-based fuzz tests (one stateful, model-based) and gas-limit tests at maximum sizes.
+Suite: 143 tests in `packages/contracts/test` (141 at the Milestone 1 delivery, plus the conformance self-checks), including 8 property-based fuzz tests (one stateful, model-based) and gas-limit tests at maximum sizes.
 Coverage (solidity-coverage): **100% of lines, 96.8% of branches**. CI fails below 95% lines or 90% branches.
 Static analysis: Slither 0.11.6, triaged below.
 

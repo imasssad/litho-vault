@@ -1,12 +1,31 @@
 # Litho Vault + Thanos MultiSig
 
-LEP100-15 multisignature smart accounts for Lithosphere, built as Solidity/EVM contracts for Lithosphere Mainnet (chain ID 9005). This repository is being delivered in three milestones; this is **Milestone 1: secure smart-account contracts**.
+LEP100-15 multisignature smart accounts for Lithosphere (chain ID 9005), and **Thanos MultiSig**, the
+app that manages them on the web, in a browser extension, on Windows and macOS, and on iOS and Android.
 
 | Milestone | Scope | Status |
 |---|---|---|
-| 1 | Account, factory and guard contracts; security and fuzz test suite; contract CI | Delivered in `packages/contracts` |
-| 2 | SDK, Thanos MultiSig app features, transaction review UX, signing | Planned |
-| 3 | Conformance runner, indexer, monitoring, full CI/CD, mainnet rehearsal | Planned |
+| 1 | Account, factory and guard contracts; security and fuzz test suite; contract CI | Delivered: `packages/contracts` |
+| 2 | SDK; Thanos MultiSig features and the 14-field transaction review; signing (injected wallets, WalletConnect, Thanos extension, off-chain approvals); web, extension, desktop and mobile apps; browser and SDK tests; builds for every platform | Delivered: `packages/sdk`, `app-core`, `ui`, `walletconnect`, `apps/*` |
+| 3 | Executable LEP100-15 conformance suite; indexer and API; monitoring and alerts; full CI/CD with deploy gating; mainnet integration and the 16-step rehearsal; launch pack | Delivered: `conformance/`, `services/*`, `packages/launch`, `.github/workflows`, `docs/` |
+
+Mainnet deployment and funding follow the independent audit ([docs/LAUNCH_RUNBOOK.md](docs/LAUNCH_RUNBOOK.md)).
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [USER_GUIDE.md](docs/USER_GUIDE.md) | Vault owners and signers |
+| [ENGINEERING.md](docs/ENGINEERING.md) | Architecture, SDK, app configuration, indexer API, alerts, CI/CD |
+| [LAUNCH_RUNBOOK.md](docs/LAUNCH_RUNBOOK.md) | Testnet, rehearsal, staging, version freeze, mainnet, releases, deployment records |
+| [KEY_CEREMONY.md](docs/KEY_CEREMONY.md) | Mainnet deployer key ceremony and record |
+| [INCIDENT_RESPONSE.md](docs/INCIDENT_RESPONSE.md) | Incident playbooks and template |
+| [AUDIT_HANDOFF.md](docs/AUDIT_HANDOFF.md) | Scope, threat model and reproduction steps for the external audit |
+| [SECURITY_TEST_MATRIX.md](docs/SECURITY_TEST_MATRIX.md) | Contract security tests and Slither triage (Milestone 1) |
+| [SECURITY_REVIEW_M2_M3.md](docs/SECURITY_REVIEW_M2_M3.md) | Security review and hardening of the apps and services |
+| [CONFORMANCE_REPORT.md](docs/CONFORMANCE_REPORT.md) | All 101 LEP100-15 vectors and results |
+| [ADDRESSES.md](docs/ADDRESSES.md) | Published contract addresses and code hashes |
+| [rehearsal/](docs/rehearsal) | Rehearsal reports |
 
 ## What the contracts do
 
@@ -35,22 +54,42 @@ The Signature, Timelock, Policy, Budget and Agent guards live in the account. Th
 
 Emergency actions (cancelling a proposal or a recovery request, revoking an agent) skip the timelock, so a response is never slowed down by it.
 
+## Thanos MultiSig
+
+One code base for every platform: shared React screens (web, extension, desktop) and a React Native app
+(iOS, Android), all on the same SDK and app core.
+
+- **All 17 Tasklist §4 features:** create a multisig, import or watch a vault, add signers, choose the
+  threshold, create proposals, batch transactions, approve, revoke, execute, cancel, replace a signer,
+  change the threshold, configure policies and recovery, view history, signer status, and approvals and
+  execution readiness. Plus security presets, agents and the AI guard, and provenance receipts.
+- **Transaction review (§6):** 14 fields — action type, asset, amount, recipient, contract, function,
+  decoded and raw calldata, simulation, required and current approvals, expiry/timelock, policy
+  warnings, fee. Calls to unknown contracts or functions always show a strong warning first and need
+  an explicit acknowledgement.
+- **Signing (§7):** EIP-6963 wallets with spoofing detection, WalletConnect locked to Lithosphere, the
+  Thanos extension bridge, hardware wallets through them, and gas-free EIP-712 approvals shared as
+  files, links or through the indexer relay.
+
 ## Repository layout
 
 ```text
-packages/contracts/
-  contracts/
-    LithoVaultAccount.sol        account (proposals, execution, administration)
-    LithoVaultFactory.sol        deterministic CREATE2 factory (EIP-1167 clones)
-    LithoVaultLens.sol           read-only helper for wallets, SDKs and indexers
-    core/                        shared types, storage, events, errors
-    modules/                     Signature, Timelock, Policy, Budget and Agent guards
-    guards/                      shared AI Transaction and Recovery guards
-    test/Mocks.sol               test-only contracts
-  test/                          141 tests incl. property-based and stateful fuzzing, gas limits
-  scripts/                       deploy, contract-size gate, coverage gate
-docs/SECURITY_TEST_MATRIX.md     Milestone 1 test report
-.github/workflows/contracts.yml  contract CI
+packages/contracts/    Solidity contracts, 143 tests, LEP100-15 conformance suite (101 vectors)
+packages/sdk/          TypeScript SDK: vaults, factory, EIP-712, review, simulation, fees, presets, wallets
+packages/app-core/     configuration, storage, wallet session, React context shared by the apps
+packages/ui/           React screens (web, extension, desktop)
+packages/walletconnect/ chain-locked WalletConnect provider
+packages/launch/       deploy, verify, publish addresses, 16-step rehearsal
+apps/web/              web app (Vite; Docker + nginx with security headers)
+apps/extension/        Chrome extension with the hardened Thanos signing bridge
+apps/desktop/          Electron app (Windows, macOS, Linux)
+apps/mobile/           Expo app (iOS, Android)
+services/indexer/      indexer and REST API
+services/monitor/      alert rules; email, Telegram, Slack, webhook
+deploy/staging/        Docker Compose stack for testnet/staging
+deployments/           deployment records (one per network)
+docs/                  documentation and reports
+.github/workflows/     ci, platform-builds, deploy (gated on ci), nightly
 ```
 
 ## Build and test
@@ -58,23 +97,25 @@ docs/SECURITY_TEST_MATRIX.md     Milestone 1 test report
 Requires Node.js 22.
 
 ```bash
-npm ci                              # locked install
-cd packages/contracts
-npm run compile                     # solc 0.8.36 (pinned npm build), EVM target Paris
-npm test                            # all tests
-npm run coverage                    # coverage report; fails below 95% lines / 90% branches
-npm run test:fuzz                   # fuzz tests at 150 runs per property
-npm run size                        # fails if a contract exceeds 24,576 bytes
-npm run deploy:local                # deploys guards, implementation, factory and lens on a local chain
+npm ci                                        # locked install
+npm run compile -w @litho-vault/contracts     # solc 0.8.36 (pinned npm build), EVM target Paris
+npm run typecheck                             # every workspace
+npm test -w @litho-vault/contracts            # contract tests; `npm run coverage` enforces 95% lines / 90% branches
+npm run conformance -w @litho-vault/contracts # LEP100-15 vectors
+npm run test:sdk                              # SDK against a local chain
+npm test -w @litho-vault/indexer              # likewise app-core, walletconnect, extension, desktop, monitor, launch
+npm run test:e2e -w @litho-vault/web          # browser tests (also extension, desktop)
+npm run rehearse -w @litho-vault/launch       # the 16-step launch rehearsal on a local chain
 ```
 
-`npm run deploy:lithosphere` deploys to chain 9005 using `DEPLOYER_PRIVATE_KEY` and `LITHO_RPC_URL`, and refuses to run without `CONFIRM_MAINNET=YES`. Mainnet deployment is part of Milestone 3 and comes after the external audit.
+Deployment to a testnet or mainnet goes through `packages/launch` (see the runbook); mainnet requires
+`CONFIRM_MAINNET=YES`, a version tag and the key ceremony.
 
 ## Design decisions
 
 - **EVM target Paris** and **OpenZeppelin 5.0.2**: the bytecode avoids newer opcodes (PUSH0, MCOPY, transient storage) until Lithosphere mainnet support for them is confirmed. OpenZeppelin 5.1+ uses MCOPY.
 - **Threshold ≤ human signers:** agents can never approve configuration changes, so a threshold that needed agents would lock the account's settings. Agents can still stand in for humans on payments, within their envelopes and the human minimum.
 - **No upgrades, no delegatecall from proposals:** accounts are clones of one fixed implementation. The implementation bytecode contains no DELEGATECALL, CALLCODE or SELFDESTRUCT (checked by a test).
-- **Native LithoVM (Lithic):** not in this milestone. The public Lithic compiler emits placeholder bytecode, so the native path waits for a production compiler from KaJ Labs.
+- **Native LithoVM (Lithic):** not in scope. The public Lithic compiler emits placeholder bytecode, so the native path waits for a production compiler from KaJ Labs.
 
-See [docs/SECURITY_TEST_MATRIX.md](docs/SECURITY_TEST_MATRIX.md) for the full test report and known limits.
+See [docs/SECURITY_TEST_MATRIX.md](docs/SECURITY_TEST_MATRIX.md) and [docs/SECURITY_REVIEW_M2_M3.md](docs/SECURITY_REVIEW_M2_M3.md) for the security reports and known limits.

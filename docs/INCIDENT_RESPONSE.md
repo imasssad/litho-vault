@@ -1,0 +1,81 @@
+# Incident response
+
+Template and playbooks for security incidents affecting Litho Vault accounts, the Thanos MultiSig apps
+or the supporting services. Fill in the contacts before launch and rehearse one playbook per quarter.
+
+## Contacts
+
+| Role | Name | Reachable via | Backup |
+|---|---|---|---|
+| Incident lead | | | |
+| Contracts engineer | | | |
+| App / infrastructure engineer | | | |
+| Communications | | | |
+| Auditor contact | | | |
+| Lithosphere / KaJ Labs contact | | | |
+
+## Severity
+
+| Level | Examples | Response |
+|---|---|---|
+| SEV-1 | Funds at risk in any vault; a contract vulnerability; a malicious app or extension build published; the signing flow shows wrong data | Page the incident lead immediately, 24/7 |
+| SEV-2 | Monitoring or indexer down during an active threat; a compromised CI or hosting credential; a phishing copy of the app | Within 1 hour |
+| SEV-3 | Degraded service without risk to funds (indexer lag, alert delays) | Next business day |
+
+## First 30 minutes (any SEV-1)
+
+1. Open an incident channel and a timeline document; note the time of every action.
+2. Establish facts: affected vaults, transactions (LithoScan links), alerts from the monitor
+   (`/v1/vaults/<address>/alerts`), what users saw.
+3. Protect users (playbooks below). Actions that skip the timelock are available to every vault:
+   **cancel a proposal**, **cancel a recovery request**, **revoke an agent**.
+4. Decide on communication: a short public notice as soon as users need to act; no speculation.
+
+## Playbooks
+
+**A signer key is compromised (a vault owner reports it)**
+1. The other signers cancel every pending proposal the attacker created or approved (cancel is not delayed).
+2. Propose `replaceSigner(compromised, new)` or `removeSigner`; approve with the remaining signers.
+   The configuration change bumps the epoch, voiding every pending approval, including the attacker's.
+3. If the owners cannot reach the threshold, the guardians start recovery; owners cancel any recovery
+   request they did not expect.
+
+**A malicious proposal is pending**
+1. Any signer who sees it: do not approve. The proposer can cancel directly; any proposal can be
+   cancelled by quorum through a self-call proposal (not delayed).
+2. If a timelock is configured, the proposal cannot execute before `executableAt`; use that time.
+
+**An agent misbehaves**
+1. Revoke the agent (not delayed). Its envelope limits already cap what it could do per transaction and per day.
+
+**Unexpected recovery request**
+1. The owners cancel the request (`cancelRecovery`, not delayed). Then review the guardian set.
+
+**Contract vulnerability reported**
+1. Confirm privately with the contracts engineer and the auditor; do not discuss details publicly.
+2. The contracts cannot be upgraded or paused. Mitigations are per vault: tighten policies (allow lists,
+   limits, timelocks), cancel risky proposals, and move funds to a new vault on a fixed factory if needed.
+3. Deploy a fixed factory through the full release process (tests, audit of the fix, key ceremony) and
+   publish migration guidance in the apps.
+
+**Compromised app, extension or build**
+1. Take down the hosting or unpublish the extension/app version; revoke the leaked credential
+   (hosting, store, signing certificate, CI secret).
+2. Rebuild from the last good tag; bump the version; republish.
+3. Tell users to verify the domain and the extension ID, and to review any signature they made in the window.
+
+**Phishing copy of the app**
+1. Report to the hosting provider, registrar and wallet vendors' blocklists.
+2. Remind users that the apps show every call and the unknown-call warning, and never ask for seed phrases.
+
+**Monitoring or indexer outage**
+1. The apps read the chain directly; the indexer is a cache. Restart the service; it resumes from its
+   cursor and re-checks recent blocks for reorganisations.
+2. After a long outage the monitor records old alerts without sending them
+   (`MAX_DELIVERY_AGE_SECONDS`); review them in the API.
+
+## After the incident
+
+- Timeline, root cause, what worked and what did not, follow-up actions with owners and dates.
+- Add a regression test or a conformance vector for any code defect.
+- Publish a post-mortem when users were affected.
