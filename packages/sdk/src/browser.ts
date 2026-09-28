@@ -19,6 +19,8 @@ export interface DiscoveredWallet {
   provider: Eip1193Provider;
   /** Reasons to distrust this announcement; empty when nothing looks wrong. */
   flags: string[];
+  /** For wallets found without EIP-6963: the page global they were found on. */
+  source?: "window.ethereum" | "window.thanos";
 }
 
 export const KNOWN_WALLETS: Record<string, string> = {
@@ -68,15 +70,19 @@ export function legacyInjected(): DiscoveredWallet | null {
   if (typeof window === "undefined") return null;
   // Thanos Wallet injects window.thanos (and announces over EIP-6963); others use window.ethereum.
   const w = window as { ethereum?: LegacyProvider; thanos?: LegacyProvider };
-  const eth = [w.ethereum, w.thanos].find((p) => typeof p?.request === "function");
-  if (!eth) return null;
-  const claims = eth === w.thanos || eth.isThanos ? "Thanos Wallet" : eth.isRabby ? "Rabby" : eth.isMetaMask ? "MetaMask" : null;
+  const source = typeof w.ethereum?.request === "function" ? "window.ethereum" : typeof w.thanos?.request === "function" ? "window.thanos" : null;
+  if (!source) return null;
+  const eth = (source === "window.ethereum" ? w.ethereum : w.thanos)!;
+  const claims = source === "window.thanos" || eth.isThanos ? "Thanos Wallet" : eth.isRabby ? "Rabby" : eth.isMetaMask ? "MetaMask" : null;
+  const flags = [`Found only as ${source}, so the page cannot verify which extension this is. If several wallets are installed, check it is the one you expect.`];
+  // Wallets that build their EIP-6963 announcement with crypto.randomUUID (Thanos Wallet does)
+  // cannot announce on plain-http pages, where that function does not exist.
+  if (!window.isSecureContext) flags.push("This page is served over plain http, where some wallets (including Thanos Wallet) cannot identify themselves. Use the https address once it is set up.");
   return {
     info: { uuid: LEGACY_UUID, name: claims ? `Browser wallet (says ${claims})` : "Browser wallet", icon: "", rdns: LEGACY_RDNS },
     provider: eth,
-    flags: [
-      "Found only as a page global (window.ethereum or window.thanos), so the extension cannot be identified. If several wallets are installed, the one loaded last answers; make sure it is the one you expect.",
-    ],
+    flags,
+    source,
   };
 }
 

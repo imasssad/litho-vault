@@ -2,7 +2,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { connectInjected, reconnectInjected, loadLastWallet, saveLastWallet, useApp, watchOnlySession, type WalletSession } from "@litho-vault/app-core";
 import { describeError } from "@litho-vault/sdk";
-import { LEGACY_RDNS, discoverWallets, walletScriptBlocked, watchWallets, type DiscoveredWallet } from "@litho-vault/sdk/browser";
+import { discoverWallets, walletScriptBlocked, watchWallets, type DiscoveredWallet } from "@litho-vault/sdk/browser";
 import { createSignClient, restoreSession, startPairing, type SignClientLike, type WalletConnectProvider } from "@litho-vault/walletconnect";
 import { Button, CopyButton, ErrorText, Modal } from "../components/common";
 import type { PlatformOptions } from "../platform";
@@ -138,7 +138,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
                       {/^data:image\//.test(w.info.icon) && <img src={w.info.icon} alt="" width={28} height={28} />}
                       <span>
                         <strong>{w.info.name}</strong>
-                        <span className="muted mono"> {w.info.rdns === LEGACY_RDNS ? "window.ethereum" : w.info.rdns}</span>
+                        <span className="muted mono"> {w.source ?? w.info.rdns}</span>
                       </span>
                     </button>
                     {w.flags.length > 0 && (

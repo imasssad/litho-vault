@@ -226,7 +226,7 @@ test.describe("wallet safety", () => {
     await injectWallet(page, { account: addressOf(ALICE), mode: "legacy" });
     await page.goto("/");
     await page.getByTestId("connect").click();
-    await expect(page.getByText("Found only as a page global")).toBeVisible();
+    await expect(page.getByText("Found only as window.ethereum")).toBeVisible();
     await page.getByTestId("wallet-injected.window-ethereum").click();
     await expect(page.getByTestId("wallet-address")).toBeVisible();
   });
