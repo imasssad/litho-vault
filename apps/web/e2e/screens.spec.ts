@@ -11,6 +11,8 @@ test.skip(!process.env.SCREENSHOTS, "set SCREENSHOTS=1 to capture screenshots");
 test("screenshots of every screen", async ({ browser }) => {
   const alice = await signerPage(browser, 1);
   await alice.setViewportSize({ width: 1360, height: 900 });
+  // Dark is the Thanos default theme.
+  await alice.emulateMedia({ colorScheme: "dark" });
   const shot = async (name: string) => {
     await alice.waitForTimeout(1200);
     await alice.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
@@ -50,12 +52,12 @@ test("screenshots of every screen", async ({ browser }) => {
   await guest.screenshot({ path: `${OUT}/17-connect-dialog.png` });
   await guest.close();
 
-  // Dark mode and phone width.
-  await alice.emulateMedia({ colorScheme: "dark" });
+  // Light theme and phone width.
+  await alice.emulateMedia({ colorScheme: "light" });
   await alice.goto(`/#/v/${vault}/proposals`);
   await alice.goto(`/#/v/${vault}`);
-  await shot("15-overview-dark");
+  await shot("15-overview-light");
   await alice.setViewportSize({ width: 390, height: 844 });
-  await alice.emulateMedia({ colorScheme: "light" });
+  await alice.emulateMedia({ colorScheme: "dark" });
   await shot("16-overview-phone");
 });

@@ -1,66 +1,73 @@
 /* Thanos MultiSig — shared styles for the web app, the extension and the desktop app. */
 
 :root {
-  --bg: #f4f5fa;
-  --bg-2: #eceef6;
-  --panel: #ffffff;
-  --panel-2: #f8f9fd;
-  --text: #11152a;
-  --muted: #5d6480;
-  --faint: #8a90a8;
-  --border: #e2e5ef;
-  --border-strong: #cfd4e3;
-  --primary: #5b46f0;
-  --primary-hover: #4a35de;
-  --primary-soft: #eeebff;
+  /* Thanos palette. Dark is the default theme; the light values follow below. */
+  --bg: #080809;
+  --bg-2: #0e0e12;
+  --panel: #141418;
+  --panel-2: #1c1c22;
+  --hover: #232329;
+  --active: #2c2c34;
+  --text: #f0f0f4;
+  --muted: #9696aa;
+  --faint: #6e6e7c;
+  --border: #282834;
+  --border-subtle: #1c1c24;
+  --border-strong: #383848;
+  --primary: #3b7af7;
+  --primary-hover: #2563eb;
+  --primary-soft: rgba(59, 122, 247, 0.14);
   --primary-text: #ffffff;
-  --accent: #19b6c9;
-  --danger: #c62b3b;
-  --danger-bg: #fdecee;
-  --warning: #9a5a00;
-  --warning-bg: #fff3dc;
-  --success: #148049;
-  --success-bg: #e3f6eb;
-  --info: #2457b8;
-  --info-bg: #e8effc;
-  --sidebar-bg: #0e1024;
-  --sidebar-text: #c9cce0;
-  --sidebar-muted: #7d8199;
-  --sidebar-active: rgba(123, 104, 255, 0.18);
-  --hero: linear-gradient(135deg, #2b1f8f 0%, #5b46f0 55%, #19a6c9 100%);
+  --grad-primary: linear-gradient(135deg, #3b7af7 0%, #2563eb 100%);
+  --accent: #8b7df7;
+  --accent-soft: rgba(139, 125, 247, 0.14);
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.12);
+  --warning: #eab308;
+  --warning-bg: rgba(234, 179, 8, 0.12);
+  --success: #10b981;
+  --success-bg: rgba(16, 185, 129, 0.12);
+  --info: #3b7af7;
+  --info-bg: rgba(59, 122, 247, 0.12);
+  --sidebar-bg: #0e0e12;
+  --sidebar-text: #c4c4d0;
+  --sidebar-muted: #6e6e7c;
+  --sidebar-active: rgba(59, 122, 247, 0.16);
+  --hero: linear-gradient(135deg, #2563eb 0%, #3b7af7 45%, #8b7df7 100%);
   --radius: 14px;
   --radius-sm: 10px;
-  --shadow: 0 1px 2px rgba(17, 21, 42, 0.04), 0 4px 16px rgba(17, 21, 42, 0.05);
-  --shadow-lg: 0 12px 40px rgba(17, 21, 42, 0.18);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.55);
   --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  color-scheme: light dark;
+  color-scheme: dark light;
 }
 
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root {
-    --bg: #0b0d1a;
-    --bg-2: #121528;
-    --panel: #141830;
-    --panel-2: #181d38;
-    --text: #e9ebf5;
-    --muted: #a0a6c0;
-    --faint: #6f7592;
-    --border: #252b4a;
-    --border-strong: #343b63;
-    --primary: #8375ff;
-    --primary-hover: #9487ff;
-    --primary-soft: #221f4d;
-    --danger: #ff6b7a;
-    --danger-bg: #3a1920;
-    --warning: #ffb547;
-    --warning-bg: #36280f;
-    --success: #4cd38a;
-    --success-bg: #11301f;
-    --info: #7aa7ff;
-    --info-bg: #16254a;
-    --sidebar-bg: #080a16;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.25);
+    --bg: #f4f4f7;
+    --bg-2: #ebebf0;
+    --panel: #ffffff;
+    --panel-2: #f4f4f7;
+    --hover: #ebebf0;
+    --active: #e2e2e8;
+    --text: #0a0a0f;
+    --muted: #52525b;
+    --faint: #71717a;
+    --border: #d4d4d8;
+    --border-subtle: #ececef;
+    --border-strong: #a1a1aa;
+    --primary-soft: rgba(59, 122, 247, 0.1);
+    --accent-soft: rgba(139, 125, 247, 0.12);
+    --danger: #dc2626;
+    --danger-bg: #fdecec;
+    --warning: #a16207;
+    --warning-bg: #fef6d8;
+    --success: #16a34a;
+    --success-bg: #e6f6ec;
+    --info-bg: #e8f0fe;
+    --shadow: 0 1px 2px rgba(10, 10, 15, 0.04), 0 4px 16px rgba(10, 10, 15, 0.06);
+    --shadow-lg: 0 16px 48px rgba(10, 10, 15, 0.18);
   }
 }
 
@@ -169,7 +176,7 @@ h3 {
   background: var(--hero);
   color: #fff;
   font-size: 18px;
-  box-shadow: 0 6px 18px rgba(91, 70, 240, 0.45);
+  box-shadow: 0 6px 18px rgba(59, 122, 247, 0.45);
   flex: none;
 }
 
@@ -484,7 +491,7 @@ h3 {
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: var(--grad-primary);
   border-color: var(--primary);
   color: var(--primary-text);
   box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 35%, transparent);
@@ -492,6 +499,7 @@ h3 {
 
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .btn-secondary {
@@ -673,8 +681,8 @@ select.input {
 }
 
 .badge-type-3 {
-  background: var(--info-bg);
-  color: var(--info);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .badge-type-4 {
@@ -933,7 +941,7 @@ tr.me td {
   border-radius: 18px;
   background: var(--hero);
   color: #fff;
-  box-shadow: 0 16px 40px rgba(64, 44, 200, 0.28);
+  box-shadow: 0 16px 40px rgba(37, 99, 235, 0.3);
 }
 
 .vault-header h1 {

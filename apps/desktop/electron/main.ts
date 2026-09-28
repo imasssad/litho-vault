@@ -33,6 +33,7 @@ async function createWindow() {
     minHeight: 620,
     title: "Thanos MultiSig",
     show: false,
+    backgroundColor: "#080809",
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
