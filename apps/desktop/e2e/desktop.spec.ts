@@ -11,7 +11,9 @@ test("the desktop app starts with the security baseline in place", async () => {
   const args = [appDir];
   // Linux CI containers lack the setuid sandbox helper; run under xvfb-run there.
   if (process.platform === "linux") args.unshift("--no-sandbox", "--disable-gpu");
-  const app = await electron.launch({ args, env: { ...process.env, ELECTRON_ENABLE_LOGGING: "0" } });
+  // A launch failure reports Electron's own output instead of hanging until the test timeout.
+  const app = await electron.launch({ args, env: { ...process.env, ELECTRON_ENABLE_LOGGING: "1" }, timeout: 60_000 });
+  app.process().stderr?.on("data", (d: Buffer) => process.stderr.write(`[electron] ${d}`));
   const page = await app.firstWindow();
   await expect(page.locator(".brand")).toContainText("Thanos MultiSig");
   expect(page.url()).toBe("app://bundle/index.html");

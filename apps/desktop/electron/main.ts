@@ -21,7 +21,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: 
 // containers need because they run as root without the setuid sandbox helper.
 if (!process.argv.includes("--no-sandbox")) app.enableSandbox();
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// A second launch hands over to the running instance and exits without creating a window.
+const primaryInstance = app.requestSingleInstanceLock();
+if (!primaryInstance) app.quit();
 
 async function createWindow() {
   const win = new BrowserWindow({
@@ -71,6 +73,7 @@ app.on("second-instance", () => {
 });
 
 void app.whenReady().then(async () => {
+  if (!primaryInstance) return;
   protocol.handle(SCHEME, async (request) => {
     const file = resolveAppPath(DIST, request.url, `${SCHEME}://${HOST}`);
     if (!file) return new Response("Not found", { status: 404 });
@@ -95,9 +98,15 @@ void app.whenReady().then(async () => {
     ]),
   );
 
-  await createWindow();
+  const open = () =>
+    createWindow().catch((error: unknown) => {
+      // Never leave a hidden window behind: report and exit.
+      console.error("Failed to load the app:", error);
+      app.exit(1);
+    });
+  await open();
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) void open();
   });
 });
 
