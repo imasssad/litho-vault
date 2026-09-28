@@ -32,21 +32,28 @@ export function contentSecurityPolicy(env: Record<string, string | undefined>) {
     "worker-src 'self'",
   ];
   const header = [...common, "frame-ancestors 'none'"];
-  // Only for all-https deployments (a local http RPC would otherwise be upgraded and fail).
-  if (rpc.startsWith("https://")) header.push("upgrade-insecure-requests");
+  // Only when the site itself is served over https. On a plain-http host (e.g. a staging IP) the
+  // browser would rewrite the app's own scripts to https:// and the page would stay blank.
+  if (servedOverHttps(env)) header.push("upgrade-insecure-requests");
   return { meta: common.join("; "), header: header.join("; ") };
+}
+
+/** True when VITE_PUBLIC_URL (the address users open) is https. */
+export function servedOverHttps(env: Record<string, string | undefined>): boolean {
+  return /^https:\/\//.test(env.VITE_PUBLIC_URL?.trim() ?? "");
 }
 
 /** Headers every deployment must send (nginx.conf and _headers are generated from this). */
 export function securityHeaders(env: Record<string, string | undefined>): Record<string, string> {
   return {
     "Content-Security-Policy": contentSecurityPolicy(env).header,
-    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+    ...(servedOverHttps(env) ? { "Strict-Transport-Security": "max-age=63072000; includeSubDomains" } : {}),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()",
-    "Cross-Origin-Opener-Policy": "same-origin",
+    // Browsers ignore (and log an error for) COOP on plain http.
+    ...(servedOverHttps(env) ? { "Cross-Origin-Opener-Policy": "same-origin" } : {}),
     "Cross-Origin-Resource-Policy": "same-origin",
   };
 }

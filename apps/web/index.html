@@ -9,7 +9,11 @@
   </head>
   <body>
     <noscript>Thanos MultiSig needs JavaScript.</noscript>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Replaced by the app once it starts. Stays visible only if the app's files cannot load. -->
+      <p>Loading Thanos MultiSig…</p>
+      <p>If this message stays, the app's files could not be loaded. Reload the page; if it persists, check the browser console (a blocked script or a wrong address in the server configuration).</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

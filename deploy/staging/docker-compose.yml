@@ -20,6 +20,7 @@ services:
         VITE_DEPLOY_BLOCK: ${DEPLOY_BLOCK}
         VITE_INDEXER_URL: ${PUBLIC_INDEXER_URL}
         VITE_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-}
+        VITE_PUBLIC_URL: ${PUBLIC_WEB_URL}
     ports: ["8080:8080"]
     read_only: true
     tmpfs: [/tmp]
