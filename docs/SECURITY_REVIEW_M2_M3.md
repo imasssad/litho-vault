@@ -30,6 +30,7 @@ Every finding marked **Fixed** has a regression test, named in the last column.
 | R6 | Monitor | Failed to start when the data directory did not exist yet. | Low (availability) | The store creates its directory; `busy_timeout` set for the shared SQLite file (indexer writes, monitor reads). | smoke run in `platform-builds.yml` |
 | R7 | CI | Desktop test downloaded Electron inside its 90 s timeout (any non-empty `ELECTRON_SKIP_BINARY_DOWNLOAD`, even `"0"`, skips the install). Typecheck ran before the contract typings were generated. | CI only | Explicit Electron install step; compile before typecheck. | `ci.yml` |
 | R8 | Desktop packaging | The scoped package name produced an invalid Linux executable name. | Build only | `executableName: thanos-multisig`, desktop entry name set. | `platform-builds.yml` Linux job |
+| R9 | Desktop app | A second launch (single-instance lock taken) called `app.quit()` but still created a window, whose load then failed with an unhandled rejection; any load failure left a hidden window running. | Low | The second process exits before creating anything; load failures are reported and exit. | `apps/desktop/e2e` (launch reports Electron's output on failure) |
 
 ## 3. Controls reviewed and found adequate
 
