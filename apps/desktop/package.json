@@ -22,7 +22,6 @@
   },
   "devDependencies": {
     "@litho-vault/app-core": "1.0.0",
-    "@litho-vault/sdk": "1.0.0",
     "@litho-vault/ui": "1.0.0",
     "@playwright/test": "1.56.1",
     "@types/node": "22.20.4",

@@ -1,4 +1,4 @@
-import { JsonRpcProvider, Wallet, type Signer } from "ethers";
+import { JsonRpcProvider, Wallet } from "ethers";
 import { LITHOSPHERE_MAINNET } from "@litho-vault/sdk";
 
 export interface NetworkTarget {

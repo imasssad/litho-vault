@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Wallet, formatEther, parseEther } from "ethers";
-import { addressOf, createVaultViaUi, fund, increaseTime, injectWallet, provider, signerPage, state, wallet } from "./fixtures";
+import { addressOf, createVaultViaUi, fund, increaseTime, injectWallet, provider, signerPage, state } from "./fixtures";
 
 const ALICE = 1;
 const BOB = 2;

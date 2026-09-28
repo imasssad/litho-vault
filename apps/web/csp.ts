@@ -39,7 +39,7 @@ export function contentSecurityPolicy(env: Record<string, string | undefined>) {
 }
 
 /** True when VITE_PUBLIC_URL (the address users open) is https. */
-export function servedOverHttps(env: Record<string, string | undefined>): boolean {
+function servedOverHttps(env: Record<string, string | undefined>): boolean {
   return /^https:\/\//.test(env.VITE_PUBLIC_URL?.trim() ?? "");
 }
 

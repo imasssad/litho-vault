@@ -1,4 +1,4 @@
-import { Contract, getAddress, zeroPadValue, type JsonRpcProvider, type Log } from "ethers";
+import { Contract, getAddress, type JsonRpcProvider, type Log } from "ethers";
 import {
   LithoVaultAccountAbi,
   accountInterface,
@@ -486,9 +486,4 @@ export class Indexer {
     }
     return diffs;
   }
-}
-
-/** Topic filter helper for guard events of one vault (account is the first indexed argument). */
-export function accountTopic(vault: string): string {
-  return zeroPadValue(getAddress(vault), 32);
 }

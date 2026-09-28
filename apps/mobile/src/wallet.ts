@@ -15,7 +15,7 @@ function signClient(config: AppConfig) {
   return client;
 }
 
-export function toSession(provider: WalletConnectProvider): WalletSession {
+function toSession(provider: WalletConnectProvider): WalletSession {
   return {
     kind: "walletconnect",
     name: provider.wallet.name,

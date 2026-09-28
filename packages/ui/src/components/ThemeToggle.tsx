@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 
-export type ThemeChoice = "system" | "dark" | "light";
+type ThemeChoice = "system" | "dark" | "light";
 
 const KEY = "thanos-multisig:theme";
 
 /** The saved choice on this device ("system" follows the operating system's setting). */
-export function readTheme(): ThemeChoice {
+function readTheme(): ThemeChoice {
   try {
     const value = window.localStorage.getItem(KEY);
     return value === "dark" || value === "light" ? value : "system";
@@ -14,7 +14,7 @@ export function readTheme(): ThemeChoice {
   }
 }
 
-export function applyTheme(choice: ThemeChoice) {
+function applyTheme(choice: ThemeChoice) {
   const root = document.documentElement;
   if (choice === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", choice);

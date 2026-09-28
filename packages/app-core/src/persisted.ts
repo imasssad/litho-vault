@@ -55,7 +55,7 @@ export function sanitizeUserData(raw: unknown): UserData {
       }
     })
     .map((a) => ({ address: getAddress(a.address), abi: a.abi }));
-  const unique = <T extends { address: string }>(list: T[], extra = (x: T) => "") => {
+  const unique = <T extends { address: string }>(list: T[], extra: (x: T) => string = () => "") => {
     const seen = new Set<string>();
     return list.filter((x) => {
       const key = `${x.address.toLowerCase()}${extra(x)}`;

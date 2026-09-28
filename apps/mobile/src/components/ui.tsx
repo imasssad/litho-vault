@@ -286,7 +286,7 @@ export function KeyValue({ k, v }: { k: string; v: ReactNode }) {
   );
 }
 
-export const styles = StyleSheet.create({
+const styles = StyleSheet.create({
   screen: { padding: 14, gap: 12 },
   card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 8 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },

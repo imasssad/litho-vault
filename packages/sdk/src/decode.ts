@@ -223,7 +223,7 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
   const token = selector && TOKEN_SELECTORS.has(selector) ? await ctx.registry.tokenInfo(target) : null;
 
   if (token && selector) {
-    const decoded = decodeTokenCall(token, selector, call.data, ctx);
+    const decoded = decodeTokenCall(token, call.data, ctx);
     if (decoded) {
       Object.assign(base, decoded.fields, { decoded: true, asset: token });
       base.summary = decoded.summary;
@@ -290,7 +290,7 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
   return base;
 }
 
-function decodeTokenCall(token: TokenInfo, selector: string, data: Hex, ctx: DecodeContext) {
+function decodeTokenCall(token: TokenInfo, data: Hex, ctx: DecodeContext) {
   const warnings: Omit<Warning, "callIndex">[] = [];
   const vault = ctx.vault.toLowerCase();
   if (token.kind === "erc20") {
