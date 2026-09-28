@@ -1,5 +1,6 @@
 import { getAddress, isAddress } from "ethers";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useApp } from "@litho-vault/app-core";
 import {
   PROPOSAL_STATE_LABEL,
@@ -220,7 +221,14 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return (
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  // Rendered on <body>: a dialog opened from inside the sticky top bar (which blurs what is behind
+  // it) would otherwise be confined to the top bar's layer and hidden behind the page.
+  return createPortal(
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <header className="modal-header">
@@ -231,7 +239,8 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         </header>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

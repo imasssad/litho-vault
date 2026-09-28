@@ -42,6 +42,14 @@ test("screenshots of every screen", async ({ browser }) => {
   await alice.goto("/#/settings");
   await shot("14-settings");
 
+  // Connect dialog over a long page, without a wallet.
+  const guest = await browser.newPage({ viewport: { width: 1360, height: 900 }, colorScheme: "dark" });
+  await guest.goto("/#/create");
+  await guest.getByRole("button", { name: "Connect wallet" }).first().click();
+  await guest.waitForTimeout(800);
+  await guest.screenshot({ path: `${OUT}/17-connect-dialog.png` });
+  await guest.close();
+
   // Dark mode and phone width.
   await alice.emulateMedia({ colorScheme: "dark" });
   await alice.goto(`/#/v/${vault}/proposals`);
