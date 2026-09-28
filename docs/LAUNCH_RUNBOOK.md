@@ -83,6 +83,24 @@ Put your TLS proxy in front of ports 8080 (web) and 8081 (API) and keep `TRUST_P
 Trigger a few alerts from the rehearsal vault (signer change, threshold change, recovery) and confirm
 they arrive on every channel.
 
+### Automatic staging updates
+
+`deploy-staging.yml` runs `deploy/staging/update.sh` on the server after every green CI run on `main`
+(and on demand). The script fast-forwards the checkout, rebuilds the stack and waits until the web app
+and the indexer answer. One-time setup:
+
+1. On the server, create a deploy key and allow it: `ssh-keygen -t ed25519 -N "" -f ~/.ssh/litho_ci`
+   then `cat ~/.ssh/litho_ci.pub >> ~/.ssh/authorized_keys`.
+2. GitHub → Settings → Environments → `staging`: secret `STAGING_SSH_KEY` (contents of
+   `~/.ssh/litho_ci`), secret `STAGING_SSH_KNOWN_HOSTS` (output of `ssh-keyscan -t ed25519 <host>`),
+   variables `STAGING_HOST`, `STAGING_USER`, `STAGING_APP_DIR`.
+3. In the server's `deploy/staging/.env` set `WEB_PORT=80` to serve on the bare IP, and
+   `PUBLIC_WEB_URL=http://<ip>` (https only once TLS is in front).
+
+When the **deploy** workflow runs with *update_staging* ticked, it also writes the new contract
+addresses into the server's `.env` and rebuilds. Every deploy opens a pull request with the deployment
+record and the published addresses; merge it to make them part of the apps.
+
 ## 4. Version freeze and audit
 
 1. When the rehearsal and staging are signed off, tag the commit: `git tag -s v1.0.0 && git push origin v1.0.0`.

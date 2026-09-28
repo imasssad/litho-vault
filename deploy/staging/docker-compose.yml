@@ -21,7 +21,7 @@ services:
         VITE_INDEXER_URL: ${PUBLIC_INDEXER_URL}
         VITE_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-}
         VITE_PUBLIC_URL: ${PUBLIC_WEB_URL}
-    ports: ["8080:8080"]
+    ports: ["${WEB_PORT:-8080}:8080"]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -42,7 +42,7 @@ services:
       CORS_ORIGINS: ${PUBLIC_WEB_URL}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
     volumes: [index-data:/data]
-    ports: ["8081:8080"]
+    ports: ["${INDEXER_PORT:-8081}:8080"]
     read_only: true
     security_opt: ["no-new-privileges:true"]
     healthcheck:

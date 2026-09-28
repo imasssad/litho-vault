@@ -1,0 +1,69 @@
+name: deploy-staging
+
+# Keeps the staging server on the latest main: after CI passes on main (or on demand), it runs
+# deploy/staging/update.sh on the server over SSH, which fast-forwards the checkout, rebuilds the
+# Docker Compose stack and checks that the web app and indexer answer.
+#
+# One-time setup, Settings → Environments → "staging":
+#   secrets  STAGING_SSH_KEY          private key of a deploy key allowed on the server (ed25519)
+#            STAGING_SSH_KNOWN_HOSTS  output of: ssh-keyscan -t ed25519 <host>
+#   vars     STAGING_HOST             e.g. 85.137.172.109
+#            STAGING_USER             e.g. root
+#            STAGING_APP_DIR          e.g. /var/www/litho-vault (default)
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update the staging server
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Check configuration
+        id: cfg
+        env:
+          KEY: ${{ secrets.STAGING_SSH_KEY }}
+          HOST: ${{ vars.STAGING_HOST }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$HOST" ]; then
+            echo "::warning::Staging is not configured (STAGING_SSH_KEY / STAGING_HOST); skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: SSH key
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_staging && chmod 600 ~/.ssh/id_staging
+          if [ -z "$KNOWN_HOSTS" ]; then echo "::error::Set STAGING_SSH_KNOWN_HOSTS (ssh-keyscan output) so the host key is pinned"; exit 1; fi
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Update and rebuild
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          HOST: ${{ vars.STAGING_HOST }}
+          USER_NAME: ${{ vars.STAGING_USER || 'root' }}
+          APP_DIR: ${{ vars.STAGING_APP_DIR || '/var/www/litho-vault' }}
+        run: |
+          ssh -i ~/.ssh/id_staging -o StrictHostKeyChecking=yes -o BatchMode=yes "$USER_NAME@$HOST" \
+            "APP_DIR='$APP_DIR' bash -s" < deploy/staging/update.sh
+      - name: Summary
+        if: steps.cfg.outputs.skip != 'true'
+        run: echo "Staging updated to ${{ github.event.workflow_run.head_sha || github.sha }} → http://${{ vars.STAGING_HOST }}/" >> "$GITHUB_STEP_SUMMARY"

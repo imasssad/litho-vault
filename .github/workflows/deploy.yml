@@ -21,6 +21,10 @@ on:
         description: Run the 16-step rehearsal after deploying (testnet only)
         type: boolean
         default: true
+      update_staging:
+        description: Point the staging server at the new contracts and rebuild it
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -89,6 +93,73 @@ jobs:
             packages/sdk/src/generated/deployments.ts
             docs/ADDRESSES.md
           retention-days: 90
+
+  record:
+    name: Pull request with the deployment record
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "deployment-${{ inputs.network }}" }
+      - name: Commit the record and the published addresses on a branch, open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NETWORK: ${{ inputs.network }}
+        run: |
+          branch="deployment/${NETWORK}-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add deployments packages/sdk/src/generated/deployments.ts docs/ADDRESSES.md
+          git commit -m "Record the ${NETWORK} deployment (run ${GITHUB_RUN_ID})"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Record the ${NETWORK} deployment" \
+            --body "Deployment record, explorer source bundles, SDK addresses and docs/ADDRESSES.md from run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Merging publishes the addresses to the apps."
+
+  update-staging:
+    name: Point staging at the new contracts
+    needs: deploy
+    if: inputs.update_staging
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "deployment-${{ inputs.network }}" }
+      - name: Addresses from the deployment record
+        id: rec
+        run: |
+          file=$(ls deployments/${{ inputs.network }}-*.json | head -1)
+          [ -n "$file" ] || { echo "::error::No deployment record for ${{ inputs.network }}"; exit 1; }
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const c = r.contracts;
+            const kv = { FACTORY: c.factory.address, LENS: c.lens.address, AI_GUARD: c.aiGuard.address,
+              RECOVERY_GUARD: c.recoveryGuard.address, IMPLEMENTATION: c.implementation.address,
+              DEPLOY_BLOCK: r.deployBlock, CHAIN_ID: r.chainId };
+            console.log("args=" + Object.entries(kv).map(([k, v]) => k + "=" + v).join(" "));
+          ' "$file" >> "$GITHUB_OUTPUT"
+      - name: SSH key
+        env:
+          KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_staging && chmod 600 ~/.ssh/id_staging
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Update .env and rebuild
+        env:
+          HOST: ${{ vars.STAGING_HOST }}
+          USER_NAME: ${{ vars.STAGING_USER || 'root' }}
+          APP_DIR: ${{ vars.STAGING_APP_DIR || '/var/www/litho-vault' }}
+        run: |
+          ssh -i ~/.ssh/id_staging -o StrictHostKeyChecking=yes -o BatchMode=yes "$USER_NAME@$HOST" \
+            "APP_DIR='$APP_DIR' bash -s -- ${{ steps.rec.outputs.args }}" < deploy/staging/update.sh
 
   rehearse:
     name: Rehearsal on testnet
