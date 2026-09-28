@@ -198,8 +198,6 @@ jobs:
       - run: npm run build -w @litho-vault/desktop
       - run: npx playwright install --with-deps chromium
       - name: Electron launch test (sandbox, CSP, navigation lock)
-        env:
-          DEBUG: pw:browser*
         run: xvfb-run -a npm run test:e2e -w @litho-vault/desktop
 
   mobile:

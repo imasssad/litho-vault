@@ -41,7 +41,18 @@ test("the desktop app starts with the security baseline in place", async () => {
   });
   await page.waitForTimeout(500);
   expect(page.url()).toBe("app://bundle/index.html");
+  // https links go to the system browser. Record instead of launching one: a real browser would
+  // inherit the app's output pipes and keep the test from ending.
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    (globalThis as { __opened?: string[] }).__opened = opened;
+    shell.openExternal = async (url: string) => {
+      opened.push(url);
+    };
+  });
   expect(await page.evaluate(() => window.open("https://example.com/") === null)).toBe(true);
+  expect(await page.evaluate(() => window.open("http://example.com/") === null)).toBe(true);
   expect(app.windows()).toHaveLength(1);
+  expect(await app.evaluate(() => (globalThis as { __opened?: string[] }).__opened)).toEqual(["https://example.com/"]);
   await app.close();
 });
