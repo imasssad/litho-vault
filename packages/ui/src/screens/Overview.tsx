@@ -1,11 +1,13 @@
-import { useApp, useAsync, useProposalList } from "@litho-vault/app-core";
+import { useApp, useAsync, useHistory, useProposalList } from "@litho-vault/app-core";
 import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
-import { AddressText, Amount, Button, Card, Empty, StateBadge } from "../components/common";
+import { AddressText, Amount, Button, Card, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
+import { EventRow } from "./History";
 import { Link, navigate } from "../router";
 
 export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
   const { registry } = useApp();
   const proposals = useProposalList(snapshot.address, 0, 10);
+  const history = useHistory(snapshot.address, snapshot);
   const open = (proposals.data ?? []).filter((p) => p.state === ProposalState.PENDING || p.state === ProposalState.QUEUED || p.state === ProposalState.READY);
   const tokens = useAsync(
     async () =>
@@ -73,6 +75,29 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
           </ul>
         )}
       </Card>
+      <div className="grid-2">
+        <Card title="Signers" actions={<Link to={`${base}/signers`} className="btn btn-ghost btn-small">Manage</Link>}>
+          <ul className="signer-list" data-testid="overview-signers">
+            {snapshot.signers.map((s) => (
+              <li key={s.address}>
+                <AddressText address={s.address} />
+                <SignerTypeBadge type={s.type} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <Card title="Recent activity" actions={<Link to={`${base}/history`} className="btn btn-ghost btn-small">All history</Link>}>
+          {history.loading && !history.data && <Loading what="Reading events" />}
+          {history.data && history.data.length === 0 && <Empty>No activity yet.</Empty>}
+          {history.data && history.data.length > 0 && (
+            <ul className="event-list compact">
+              {history.data.slice(0, 5).map((e) => (
+                <EventRow key={`${e.transactionHash}-${e.logIndex}`} event={e} vault={snapshot.address} />
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
       {snapshot.limitedAssets.length > 0 && (
         <Card title="Token limits">
           <table className="table">

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
 import { formatAmount, type VaultSnapshot } from "@litho-vault/sdk";
-import { AddressText, Badge, ErrorText, Loading } from "../components/common";
+import { AddressText, Badge, ErrorText, Identicon, Loading } from "../components/common";
 import { Link } from "../router";
 
 const TABS = [
@@ -24,7 +24,7 @@ export function VaultLayout({
   path: string;
   children: (snapshot: VaultSnapshot) => ReactNode;
 }) {
-  const { userData, session } = useApp();
+  const { userData, session, config } = useApp();
   const snapshot = useSnapshot(address);
   const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
   const role = roleOf(snapshot.data, session?.address);
@@ -33,8 +33,8 @@ export function VaultLayout({
     <div className="vault-layout">
       <header className="vault-header">
         <div className="vault-identity">
-          <span className="vault-avatar" aria-hidden="true">
-            {(saved?.name ?? "V").slice(0, 1).toUpperCase()}
+          <span className="vault-avatar">
+            <Identicon address={address} size={52} />
           </span>
           <div>
             <h1>{saved?.name ?? "Vault"}</h1>
@@ -54,6 +54,7 @@ export function VaultLayout({
               </span>
             </div>
             <div className="vault-header-badges">
+              <Badge tone="muted">{config.chain.name}</Badge>
               <Badge tone="info">
                 {snapshot.data.threshold.toString()} of {snapshot.data.counts.humans.toString()} humans
               </Badge>

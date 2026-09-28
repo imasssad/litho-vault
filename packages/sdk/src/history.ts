@@ -1,5 +1,6 @@
-import { getAddress, zeroPadValue, type Interface, type Log, type Provider } from "ethers";
+import { getAddress, isAddress, zeroPadValue, type Interface, type Log, type Provider } from "ethers";
 import { accountInterface, aiGuardInterface, recoveryGuardInterface } from "./abi";
+import { formatAmount, shortAddress } from "./format";
 import type { Address, Hex } from "./types";
 
 export interface VaultEvent {
@@ -75,42 +76,81 @@ export async function vaultHistory(
   return events.sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex);
 }
 
-const DESCRIPTIONS: Record<string, (a: Record<string, unknown>) => string> = {
+function litho(value: unknown): string {
+  // The indexer API sends amounts as decimal strings.
+  if (typeof value === "string" && /^\d+$/.test(value)) return formatAmount(BigInt(value));
+  return typeof value === "bigint" ? formatAmount(value) : String(value);
+}
+
+function duration(value: unknown): string {
+  const s = Number(value);
+  if (!Number.isFinite(s) || s <= 0) return "none";
+  const units: [number, string][] = [[86_400, "day"], [3_600, "hour"], [60, "minute"], [1, "second"]];
+  for (const [size, name] of units) {
+    if (s % size === 0) return `${s / size} ${name}${s / size === 1 ? "" : "s"}`;
+  }
+  return `${s} seconds`;
+}
+
+const DESCRIPTIONS: Record<string, (a: Record<string, unknown>, ad: (v: unknown) => string) => string> = {
   AccountInitialized: (a) => `Vault created with threshold ${a.threshold}`,
-  Deposit: (a) => `Received ${a.amount} wei from ${a.sender}`,
-  ProposalCreated: (a) => `Proposal #${a.proposalId} created by ${a.proposer}`,
-  ApprovalAdded: (a) => `${a.signer} approved proposal #${a.proposalId}`,
-  ApprovalRevoked: (a) => `${a.signer} revoked approval of proposal #${a.proposalId}`,
-  ProposalExecuted: (a) => `Proposal #${a.proposalId} executed by ${a.executor}`,
-  ProposalCancelled: (a) => `Proposal #${a.proposalId} cancelled by ${a.cancelledBy}`,
-  SignerAdded: (a) => `Signer ${a.signer} added`,
-  SignerRemoved: (a) => `Signer ${a.signer} removed`,
-  SignerReplaced: (a) => `Signer ${a.oldSigner} replaced by ${a.newSigner}`,
+  Deposit: (a, ad) => `Received ${litho(a.amount)} LITHO from ${ad(a.sender)}`,
+  ProposalCreated: (a, ad) => `Proposal #${a.proposalId} created by ${ad(a.proposer)}`,
+  ApprovalAdded: (a, ad) => `${ad(a.signer)} approved proposal #${a.proposalId}`,
+  ApprovalRevoked: (a, ad) => `${ad(a.signer)} revoked approval of proposal #${a.proposalId}`,
+  ProposalExecuted: (a, ad) => `Proposal #${a.proposalId} executed by ${ad(a.executor)}`,
+  ProposalCancelled: (a, ad) => `Proposal #${a.proposalId} cancelled by ${ad(a.cancelledBy)}`,
+  SignerAdded: (a, ad) => `Signer ${ad(a.signer)} added`,
+  SignerRemoved: (a, ad) => `Signer ${ad(a.signer)} removed`,
+  SignerReplaced: (a, ad) => `Signer ${ad(a.oldSigner)} replaced by ${ad(a.newSigner)}`,
   ThresholdChanged: (a) => `Threshold changed to ${a.threshold}`,
   MinHumanApprovalsChanged: (a) => `Human minimum changed to ${a.minHumanApprovals}`,
   ConfigurationChanged: (a) => `Configuration epoch ${a.previousEpoch} → ${a.newEpoch}`,
-  DefaultDelaySet: (a) => `Default timelock set to ${a.delay}s`,
-  SelfCallDelaySet: (a) => `Timelock for ${a.selector} set to ${a.delay}s`,
-  AssetLimitSet: (a) => `Limits for ${a.asset} set`,
+  DefaultDelaySet: (a) => `Default timelock set to ${duration(a.delay)}`,
+  SelfCallDelaySet: (a) => `Timelock for ${a.selector} set to ${duration(a.delay)}`,
+  AssetLimitSet: (a, ad) => `Limits for ${ad(a.asset)} set`,
   TargetAllowlistEnabled: (a) => `Allow list ${a.enabled ? "on" : "off"}`,
-  TargetAllowedSet: (a) => `${a.target} ${a.allowed ? "added to" : "removed from"} the allow list`,
-  TargetDeniedSet: (a) => `${a.target} ${a.denied ? "added to" : "removed from"} the deny list`,
-  AgentPermissionSet: (a) => `Agent ${a.agent} permissions updated`,
-  AgentTargetSet: (a) => `Agent ${a.agent} target ${a.target} ${a.allowed ? "allowed" : "removed"}`,
-  AgentSelectorSet: (a) => `Agent ${a.agent} function ${a.selector} ${a.allowed ? "allowed" : "removed"}`,
-  AgentAssetLimitSet: (a) => `Agent ${a.agent} limits for ${a.asset} set`,
-  AgentRevoked: (a) => `Agent ${a.agent} revoked`,
-  AgentActivity: (a) => `Agent ${a.agent} counted toward proposal #${a.proposalId}`,
-  HashApproved: (a) => `Vault ${a.approved ? "signed" : "withdrew signature of"} hash ${a.hash}`,
+  TargetAllowedSet: (a, ad) => `${ad(a.target)} ${a.allowed ? "added to" : "removed from"} the allow list`,
+  TargetDeniedSet: (a, ad) => `${ad(a.target)} ${a.denied ? "added to" : "removed from"} the deny list`,
+  AgentPermissionSet: (a, ad) => `Agent ${ad(a.agent)} permissions updated`,
+  AgentTargetSet: (a, ad) => `Agent ${ad(a.agent)} target ${ad(a.target)} ${a.allowed ? "allowed" : "removed"}`,
+  AgentSelectorSet: (a, ad) => `Agent ${ad(a.agent)} function ${a.selector} ${a.allowed ? "allowed" : "removed"}`,
+  AgentAssetLimitSet: (a, ad) => `Agent ${ad(a.agent)} limits for ${ad(a.asset)} set`,
+  AgentRevoked: (a, ad) => `Agent ${ad(a.agent)} revoked`,
+  AgentActivity: (a, ad) => `Agent ${ad(a.agent)} counted toward proposal #${a.proposalId}`,
+  HashApproved: (a) => `Vault ${a.approved ? "signed" : "withdrew signature of"} hash ${String(a.hash).slice(0, 10)}…`,
   AIConfigSet: () => "AI guard settings changed",
   AIAssessmentRecorded: (a) => `AI assessment for proposal #${a.proposalId}: risk ${a.riskScore}`,
   RecoveryConfigured: () => "Recovery settings changed",
-  RecoveryProposed: (a) => `Recovery #${a.requestId} proposed: replace ${a.oldSigner} with ${a.newSigner}`,
-  RecoveryApproved: (a) => `Guardian ${a.guardian} approved recovery #${a.requestId}`,
+  RecoveryProposed: (a, ad) => `Recovery #${a.requestId} proposed: replace ${ad(a.oldSigner)} with ${ad(a.newSigner)}`,
+  RecoveryApproved: (a, ad) => `Guardian ${ad(a.guardian)} approved recovery #${a.requestId}`,
   RecoveryCancelled: (a) => `Recovery #${a.requestId} cancelled`,
   RecoveryExecuted: (a) => `Recovery #${a.requestId} executed`,
 };
 
-export function describeEvent(event: Pick<VaultEvent, "name" | "args">): string {
-  return DESCRIPTIONS[event.name]?.(event.args) ?? event.name;
+/**
+ * One-line, human-readable description of an event. Amounts are shown in LITHO and addresses are
+ * shortened; pass `label` to show address-book names instead.
+ */
+export function describeEvent(event: Pick<VaultEvent, "name" | "args">, label?: (address: string) => string | undefined): string {
+  const ad = (v: unknown) => {
+    const text = String(v);
+    return (isAddress(text) && label?.(getAddress(text))) || shortAddress(text, 4);
+  };
+  return DESCRIPTIONS[event.name]?.(event.args, ad) ?? event.name;
 }
+
+/** Category of an event, for filtering and icons. */
+export function eventCategory(name: string): "funds" | "proposals" | "signers" | "policy" | "recovery" | "agents" | "other" {
+  for (const [group, names] of Object.entries(EVENT_GROUPS)) if ((names as readonly string[]).includes(name)) return group as keyof typeof EVENT_GROUPS;
+  return "other";
+}
+
+export const EVENT_GROUPS = {
+  funds: ["Deposit"],
+  proposals: ["ProposalCreated", "ApprovalAdded", "ApprovalRevoked", "ProposalExecuted", "ProposalCancelled", "HashApproved"],
+  signers: ["AccountInitialized", "SignerAdded", "SignerRemoved", "SignerReplaced", "ThresholdChanged", "MinHumanApprovalsChanged"],
+  policy: ["DefaultDelaySet", "SelfCallDelaySet", "AssetLimitSet", "TargetAllowlistEnabled", "TargetAllowedSet", "TargetDeniedSet", "ConfigurationChanged"],
+  recovery: ["RecoveryConfigured", "RecoveryProposed", "RecoveryApproved", "RecoveryCancelled", "RecoveryExecuted"],
+  agents: ["AgentPermissionSet", "AgentTargetSet", "AgentSelectorSet", "AgentAssetLimitSet", "AgentRevoked", "AgentActivity", "AIConfigSet", "AIAssessmentRecorded"],
+} as const satisfies Record<string, readonly string[]>;

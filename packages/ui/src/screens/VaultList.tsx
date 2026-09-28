@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp, useAsync } from "@litho-vault/app-core";
-import { type VaultCreatedEvent } from "@litho-vault/sdk";
-import { AddressText, Button, Card, Empty, ErrorText } from "../components/common";
+import { shortAddress, type VaultCreatedEvent } from "@litho-vault/sdk";
+import { AddressText, Button, Card, Empty, ErrorText, Identicon } from "../components/common";
 import { Link, navigate } from "../router";
 
 export function VaultList() {
@@ -46,14 +46,14 @@ export function VaultList() {
           <ul className="vault-list" data-testid="vault-list">
             {vaults.map((v) => (
               <li key={v.address} className="vault-row">
-                <span className="vault-avatar-sm" aria-hidden="true">
-                  {v.name.slice(0, 1).toUpperCase()}
+                <span className="vault-avatar-sm">
+                  <Identicon address={v.address} size={40} />
                 </span>
                 <div className="vault-row-main">
                   <Link to={`/v/${v.address}`} className="vault-link">
                     {v.name}
                   </Link>
-                  <span className="mono muted small">{v.address}</span>
+                  <span className="mono muted small" title={v.address}>{shortAddress(v.address, 8)}</span>
                 </div>
                 <Link to={`/v/${v.address}`} className="btn btn-secondary btn-small">
                   Open

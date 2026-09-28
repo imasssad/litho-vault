@@ -109,6 +109,9 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
     <button
       type="button"
       className="btn btn-ghost btn-small"
+      // Icon-only buttons still need an accessible name.
+      title={label.length <= 2 ? "Copy" : undefined}
+      aria-label={label.length <= 2 ? "Copy" : undefined}
       onClick={() => {
         void navigator.clipboard?.writeText(text).then(() => {
           setCopied(true);
@@ -121,6 +124,34 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   );
 }
 
+/**
+ * Deterministic 5×5 mirrored pattern drawn from the address bytes, so the same vault or signer
+ * always looks the same and look-alike addresses are easy to tell apart.
+ */
+export function Identicon({ address, size = 20 }: { address: string; size?: number }) {
+  const hex = address.toLowerCase().replace(/^0x/, "").padEnd(40, "0");
+  const byte = (i: number) => parseInt(hex.slice(i * 2, i * 2 + 2), 16) || 0;
+  const hue = Math.round(((byte(0) << 8) | byte(1)) / 65_535 * 360);
+  const fg = `hsl(${hue} 70% 58%)`;
+  const bg = `hsl(${(hue + 180) % 360} 35% 18%)`;
+  const cells: [number, number][] = [];
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 3; col++) {
+      if (byte(2 + row * 3 + col) % 2 === 0) continue;
+      cells.push([col, row]);
+      if (col < 2) cells.push([4 - col, row]);
+    }
+  }
+  return (
+    <svg className="identicon" width={size} height={size} viewBox="0 0 5 5" aria-hidden="true" shapeRendering="crispEdges">
+      <rect width="5" height="5" fill={bg} />
+      {cells.map(([x, y]) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={fg} />
+      ))}
+    </svg>
+  );
+}
+
 /** An address with its trusted label (if any), the full checksummed value on hover, and copy. */
 export function AddressText({ address, full }: { address: string; full?: boolean }) {
   const { registry, config } = useApp();
@@ -130,11 +161,12 @@ export function AddressText({ address, full }: { address: string; full?: boolean
   const url = explorerAddressUrl(config.chain, a);
   return (
     <span className="address" title={a}>
+      <Identicon address={a} size={18} />
       {label && <span className="address-label">{label}</span>}
       <span className="mono">{full ? a : shortAddress(a, 6)}</span>
       <CopyButton text={a} label="⧉" />
       {url && (
-        <a className="explorer-link" href={url} target="_blank" rel="noreferrer noopener">
+        <a className="explorer-link" href={url} target="_blank" rel="noreferrer noopener" title="View on the explorer">
           ↗
         </a>
       )}

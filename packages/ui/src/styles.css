@@ -736,6 +736,131 @@ select.input {
 
 .explorer-link {
   text-decoration: none;
+  color: var(--faint);
+}
+
+.explorer-link:hover {
+  color: var(--primary);
+}
+
+.identicon {
+  border-radius: 5px;
+  flex: none;
+}
+
+.table a {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.table a:hover {
+  text-decoration: underline;
+}
+
+/* ---------------------------------------------------------------- activity timeline */
+
+.event-list,
+.signer-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.signer-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.signer-list li:last-child {
+  border-bottom: 0;
+}
+
+.event-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.event-row:last-child {
+  border-bottom: 0;
+}
+
+.event-list.compact .event-row {
+  padding: 9px 0;
+}
+
+.event-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  flex: none;
+  background: var(--bg-2);
+  color: var(--muted);
+}
+
+.event-funds {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.event-proposals {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.event-signers,
+.event-agents {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.event-policy {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.event-recovery {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.event-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.event-text {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.event-meta {
+  font-size: 0.8rem;
+  color: var(--faint);
+}
+
+.event-meta a {
+  color: var(--faint);
+}
+
+.event-meta a:hover {
+  color: var(--primary);
 }
 
 /* ---------------------------------------------------------------- tables */
@@ -1003,16 +1128,20 @@ tr.me td {
 }
 
 .vault-avatar {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 52px;
   height: 52px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  font-size: 1.4rem;
-  font-weight: 700;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
   flex: none;
+}
+
+.vault-avatar .identicon,
+.vault-avatar-sm .identicon {
+  display: block;
+  border-radius: 0;
 }
 
 .vault-stats {
@@ -1307,14 +1436,12 @@ tr.me td {
 }
 
 .vault-avatar-sm {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 40px;
   height: 40px;
   border-radius: 11px;
-  background: var(--hero);
-  color: #fff;
-  font-weight: 700;
+  overflow: hidden;
+  border: 1px solid var(--border);
   flex: none;
 }
 
@@ -1366,5 +1493,10 @@ a.btn {
 }
 
 .app-extension .theme-label {
+  display: none;
+}
+
+/* The hero already shows the vault's identicon. */
+.vault-header .address .identicon {
   display: none;
 }
