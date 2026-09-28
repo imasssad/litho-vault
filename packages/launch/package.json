@@ -1,0 +1,29 @@
+{
+  "name": "@litho-vault/launch",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Mainnet integration: deploy, verify and publish the system contracts, and the scripted 16-step launch rehearsal",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "deploy": "tsx bin/deploy.ts",
+    "verify": "tsx bin/verify.ts",
+    "publish-addresses": "tsx bin/publish.ts",
+    "rehearse": "tsx bin/rehearse.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@litho-vault/sdk": "1.0.0",
+    "ethers": "6.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.4",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "5.0.2"
+  }
+}

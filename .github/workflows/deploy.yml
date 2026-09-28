@@ -1,0 +1,128 @@
+name: deploy
+
+# Deploys the system contracts to a Lithosphere testnet or to mainnet, then verifies and
+# publishes the addresses. It runs the full CI workflow first and deploys only if every job
+# passed (Tasklist §12: no production deployment when required security tests fail).
+#
+# Set up once in Settings → Environments:
+#   testnet: secret DEPLOYER_PRIVATE_KEY; variables RPC_URL, CHAIN_ID, EXPLORER_URL (optional)
+#   mainnet: secret DEPLOYER_PRIVATE_KEY; required reviewers; deployment branches/tags limited to v*
+#            optional variables RPC_URL, EXPLORER_API_URL; optional secret EXPLORER_API_KEY
+# Mainnet deployments must run from a version tag (the frozen release), never from a branch.
+on:
+  workflow_dispatch:
+    inputs:
+      network:
+        description: Target network
+        type: choice
+        options: [testnet, mainnet]
+        required: true
+      rehearse:
+        description: Run the 16-step rehearsal after deploying (testnet only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.network }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  gate:
+    name: Release gate
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mainnet only from a version tag
+        if: inputs.network == 'mainnet'
+        run: |
+          if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
+            echo "::error::Mainnet deployments must run from a version tag (got ${GITHUB_REF})"
+            exit 1
+          fi
+      - run: echo "CI passed on ${GITHUB_SHA}; deploying to ${{ inputs.network }}"
+
+  deploy:
+    name: Deploy to ${{ inputs.network }}
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.network }}
+    env:
+      NETWORK: ${{ inputs.network }}
+      RPC_URL: ${{ vars.RPC_URL }}
+      CHAIN_ID: ${{ vars.CHAIN_ID }}
+      EXPLORER_URL: ${{ vars.EXPLORER_URL }}
+      EXPLORER_API_URL: ${{ vars.EXPLORER_API_URL }}
+      EXPLORER_API_KEY: ${{ secrets.EXPLORER_API_KEY }}
+      DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+      CONFIRM_MAINNET: ${{ inputs.network == 'mainnet' && 'YES' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run compile -w @litho-vault/contracts
+      - name: Deploy
+        run: npm run deploy -w @litho-vault/launch
+      - name: Verify bytecode and wiring; submit sources to the explorer
+        run: npm run verify -w @litho-vault/launch
+      - name: Publish addresses (SDK module and docs/ADDRESSES.md)
+        run: npm run publish-addresses -w @litho-vault/launch
+      - name: Summary
+        run: cat docs/ADDRESSES.md >> "$GITHUB_STEP_SUMMARY"
+      # The record is the source of truth for the addresses: commit it (and the regenerated
+      # files) to the release branch in a reviewed pull request.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deployment-${{ inputs.network }}
+          path: |
+            deployments/
+            packages/sdk/src/generated/deployments.ts
+            docs/ADDRESSES.md
+          retention-days: 90
+
+  rehearse:
+    name: Rehearsal on testnet
+    needs: deploy
+    if: inputs.network == 'testnet' && inputs.rehearse
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: testnet
+    env:
+      NETWORK: testnet
+      RPC_URL: ${{ vars.RPC_URL }}
+      CHAIN_ID: ${{ vars.CHAIN_ID }}
+      EXPLORER_URL: ${{ vars.EXPLORER_URL }}
+      DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+      SIGNER_KEYS: ${{ secrets.REHEARSAL_SIGNER_KEYS }}
+      NEW_SIGNER_KEY: ${{ secrets.REHEARSAL_NEW_SIGNER_KEY }}
+      GUARDIAN_KEYS: ${{ secrets.REHEARSAL_GUARDIAN_KEYS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run compile -w @litho-vault/contracts
+      - uses: actions/download-artifact@v4
+        with: { name: deployment-testnet }
+      # Steps 1–13 run now; step 14 waits the 1-day recovery delay (exit code 75). Resume with
+      # the same command from a workstation using the uploaded state file.
+      - name: Rehearse
+        run: npm run rehearse -w @litho-vault/launch || [ $? -eq 75 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rehearsal-testnet
+          path: |
+            deployments/rehearsal/
+            docs/rehearsal/
+          retention-days: 90

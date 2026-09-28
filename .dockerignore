@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/dist-e2e
+**/dist-electron
+**/release
+**/artifacts
+**/cache
+**/coverage
+**/typechain-types
+**/test-results
+**/playwright-report
+**/.expo
+**/data
+apps/mobile/android
+apps/mobile/ios
+.git

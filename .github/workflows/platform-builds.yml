@@ -74,6 +74,35 @@ jobs:
             --build-arg VITE_FACTORY --build-arg VITE_LENS --build-arg VITE_AI_GUARD --build-arg VITE_RECOVERY_GUARD \
             --build-arg VITE_DEPLOY_BLOCK --build-arg VITE_INDEXER_URL --build-arg VITE_WALLETCONNECT_PROJECT_ID .
 
+  services:
+    name: Indexer and monitor (bundles and container images)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @litho-vault/indexer && npm run build -w @litho-vault/monitor
+      - name: Bundles start (fail fast on missing configuration, not on a missing module)
+        run: |
+          for svc in indexer monitor; do
+            out=$(timeout 10 node services/$svc/dist/main.mjs 2>&1 || true)
+            echo "$out" | grep -qi "cannot find module\|ERR_MODULE_NOT_FOUND" && { echo "$out"; exit 1; } || true
+          done
+      - name: Container images
+        run: |
+          docker build -f services/indexer/Dockerfile -t litho-vault-indexer:${{ github.sha }} .
+          docker build -f services/monitor/Dockerfile -t litho-vault-monitor:${{ github.sha }} .
+      - name: Staging stack configuration is valid
+        run: docker compose -f deploy/staging/docker-compose.yml --env-file deploy/staging/.env.example config -q
+      - uses: actions/upload-artifact@v4
+        with:
+          name: services
+          path: |
+            services/indexer/dist/main.mjs
+            services/monitor/dist/main.mjs
+
   extension:
     name: Browser extension (Chrome Web Store zip)
     runs-on: ubuntu-latest

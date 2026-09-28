@@ -1,3 +1,4 @@
+import { PUBLISHED_DEPLOYMENTS } from "./generated/deployments";
 import type { Address } from "./types";
 
 export interface ChainConfig {
@@ -25,6 +26,7 @@ export const LITHOSPHERE_MAINNET: ChainConfig = {
   rpcUrl: "https://rpc-mainnet.litho.ai",
   explorerUrl: "https://lithoscan.ai",
   nativeCurrency: { name: "LITHO", symbol: "LITHO", decimals: 18 },
+  contracts: PUBLISHED_DEPLOYMENTS[9005],
 };
 
 /** Local Hardhat chain used for development, tests and the scripted rehearsal. */
@@ -65,6 +67,9 @@ export function chainFromEnv(env: Record<string, string | undefined>, prefix = "
     return value;
   };
   const deployBlock = get("DEPLOY_BLOCK");
+  // Without an explicit factory, use the published deployment for this chain as a whole set
+  // (never a mix of configured and published addresses).
+  const published = get("FACTORY") ? undefined : PUBLISHED_DEPLOYMENTS[id];
   return {
     id,
     name: get("CHAIN_NAME") ?? base?.name ?? `Chain ${id}`,
@@ -72,7 +77,7 @@ export function chainFromEnv(env: Record<string, string | undefined>, prefix = "
     explorerUrl: get("EXPLORER_URL") ?? base?.explorerUrl,
     nativeCurrency: base?.nativeCurrency ?? { name: "LITHO", symbol: "LITHO", decimals: 18 },
     testnet: id !== LITHOSPHERE_MAINNET.id,
-    contracts: {
+    contracts: published ? { ...published } : {
       factory: address("FACTORY"),
       lens: address("LENS"),
       aiGuard: address("AI_GUARD"),

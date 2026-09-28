@@ -39,7 +39,26 @@ const config: HardhatUserConfig = {
       chainId: 9005,
       accounts: deployerKey ? [deployerKey] : [],
     },
+    // Any Lithosphere testnet or staging chain: set LITHO_TESTNET_RPC_URL and LITHO_TESTNET_CHAIN_ID.
+    lithoTestnet: {
+      url: process.env.LITHO_TESTNET_RPC_URL ?? "http://127.0.0.1:8545",
+      chainId: Number(process.env.LITHO_TESTNET_CHAIN_ID ?? 31337),
+      accounts: deployerKey ? [deployerKey] : [],
+    },
   },
+  // `npx hardhat verify --network lithosphere <address> <args>` submits sources to LithoScan's
+  // Etherscan-compatible API. The launch package's verify script does the same for all contracts.
+  etherscan: {
+    apiKey: { lithosphere: process.env.EXPLORER_API_KEY ?? "none" },
+    customChains: [
+      {
+        network: "lithosphere",
+        chainId: 9005,
+        urls: { apiURL: process.env.EXPLORER_API_URL ?? "https://lithoscan.ai/api", browserURL: "https://lithoscan.ai" },
+      },
+    ],
+  },
+  sourcify: { enabled: false },
   mocha: { timeout: 120_000 },
   gasReporter: { enabled: process.env.REPORT_GAS === "1" },
 };

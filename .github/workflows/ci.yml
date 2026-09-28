@@ -111,6 +111,30 @@ jobs:
       - run: npm test -w @litho-vault/indexer
       - run: npm test -w @litho-vault/monitor
 
+  launch:
+    name: Mainnet integration — deploy, verify, publish, 16-step rehearsal (local chain)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run compile -w @litho-vault/contracts
+      - name: Deployment, verification, domain-separation and transfer tests
+        run: npm test -w @litho-vault/launch
+      - name: Published addresses match deployments/
+        run: |
+          npm run publish-addresses -w @litho-vault/launch
+          git diff --exit-code packages/sdk/src/generated/deployments.ts docs/ADDRESSES.md
+      - name: Launch rehearsal on a local chain
+        run: npm run rehearse -w @litho-vault/launch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rehearsal-local
+          path: docs/rehearsal/local-31337.md
+
   web:
     name: Web app — build and browser tests
     runs-on: ubuntu-latest

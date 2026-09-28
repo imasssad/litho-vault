@@ -1,0 +1,77 @@
+# Testnet / staging stack: web app, indexer + read API, and the alert monitor.
+#   cp deploy/staging/.env.example deploy/staging/.env   # then fill it in
+#   docker compose -f deploy/staging/docker-compose.yml --env-file deploy/staging/.env up -d --build
+# Put a TLS-terminating proxy (the client's hosting) in front of ports 8080 and 8081.
+name: litho-vault-staging
+
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_CHAIN_ID: ${CHAIN_ID}
+        VITE_RPC_URL: ${PUBLIC_RPC_URL}
+        VITE_EXPLORER_URL: ${EXPLORER_URL}
+        VITE_FACTORY: ${FACTORY}
+        VITE_LENS: ${LENS}
+        VITE_AI_GUARD: ${AI_GUARD}
+        VITE_RECOVERY_GUARD: ${RECOVERY_GUARD}
+        VITE_DEPLOY_BLOCK: ${DEPLOY_BLOCK}
+        VITE_INDEXER_URL: ${PUBLIC_INDEXER_URL}
+        VITE_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-}
+    ports: ["8080:8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  indexer:
+    build:
+      context: ../..
+      dockerfile: services/indexer/Dockerfile
+    environment:
+      RPC_URL: ${RPC_URL}
+      CHAIN_ID: ${CHAIN_ID}
+      FACTORY: ${FACTORY}
+      AI_GUARD: ${AI_GUARD}
+      RECOVERY_GUARD: ${RECOVERY_GUARD}
+      START_BLOCK: ${DEPLOY_BLOCK}
+      CONFIRMATIONS: ${CONFIRMATIONS:-3}
+      CORS_ORIGINS: ${PUBLIC_WEB_URL}
+    volumes: [index-data:/data]
+    ports: ["8081:8080"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  monitor:
+    build:
+      context: ../..
+      dockerfile: services/monitor/Dockerfile
+    depends_on:
+      indexer: { condition: service_healthy }
+    environment:
+      EXPLORER_URL: ${EXPLORER_URL}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      SMTP_URL: ${SMTP_URL:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      WEBHOOK_URL: ${WEBHOOK_URL:-}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      LARGE_NATIVE_WEI: ${LARGE_NATIVE_WEI:-10000000000000000000000}
+      LARGE_TOKEN_THRESHOLDS: ${LARGE_TOKEN_THRESHOLDS:-}
+    volumes: [index-data:/data]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  index-data:
