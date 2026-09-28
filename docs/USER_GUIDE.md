@@ -104,7 +104,7 @@ never delayed by the timelock.
 
 - Check the **domain** (web) or the **extension ID** before connecting.
 - Never approve something you do not understand. Ask the proposer through a separate channel.
-- Use hardware wallets for signers of large vaults.
+- Use hardware wallets for signers of large vaults (see below).
 - Keep at least one more signer than the threshold, so losing one key does not lock the vault, and
   consider recovery guardians.
 - Nobody from Thanos or Lithosphere will ever ask for your seed phrase.
@@ -118,3 +118,26 @@ never delayed by the timelock.
 | Blocked by policy | The vault's own rules refuse it (limit, allow list). Change the policy by proposal if that is intended. |
 | Stale | Settings changed after it was proposed. Propose it again. |
 | Not a current signer | The signature comes from an address that is not (or no longer) a signer. |
+
+## 8. Hardware wallets (Ledger, Trezor)
+
+The app never talks to a hardware wallet directly: it asks the connected wallet, and that wallet
+asks the device. What works depends on the wallet in between.
+
+| Connected through | Approve on-chain (`eth_sendTransaction`) | Gas-free approval (EIP-712 `eth_signTypedData_v4`) |
+|---|---|---|
+| Thanos Wallet extension | Not yet: its Ledger/Trezor support is only for its own Send screen, not for websites | Not yet |
+| MetaMask or Rabby with a Ledger account | Yes | Yes (Ledger Ethereum app; turn on *blind signing* if the device cannot show the fields) |
+| MetaMask or Rabby with a Trezor account | Yes | Trezor Model T, Safe 3/5: yes. Trezor One: shows only hashes |
+| WalletConnect to a phone wallet paired with a hardware device | Depends on the phone wallet | Depends on the phone wallet |
+
+Chain: add Lithosphere (chain ID 9005, RPC `https://rpc-mainnet.litho.ai`) to that wallet; the
+device signs for any chain ID.
+
+**Check on the device before confirming.** For an on-chain approval the device shows the vault
+address as the recipient and data to `approve(proposalId)`. For a gas-free approval compare the
+*domain hash* and *message hash* on the device with the ones on the proposal page (Proposal →
+*Sign off-chain* shows both).
+
+Until Thanos Wallet exposes hardware accounts to websites, a Ledger or Trezor holder can also be a
+signer by approving from another wallet on the same device account (same address).

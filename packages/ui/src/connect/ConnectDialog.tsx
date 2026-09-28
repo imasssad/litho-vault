@@ -186,7 +186,8 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
             <span className="field-hint">View vaults without a wallet. Nothing can be signed.</span>
           </div>
           <p className="field-hint">
-            Hardware wallets (Ledger, Trezor) work through Thanos Wallet or any connected wallet that supports them; confirm the typed data on the device.
+            Ledger or Trezor: connect through a browser wallet that uses hardware accounts for websites (for example MetaMask or Rabby) and check every
+            approval on the device. Thanos Wallet does not offer its hardware accounts to websites yet.
           </p>
         </div>
       )}

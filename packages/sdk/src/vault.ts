@@ -19,7 +19,7 @@ import {
   type AIMode,
   type AIRecommendation,
 } from "./constants";
-import { approvalDigest, approvalTypedData, hashCalls, typedDataJson } from "./typed-data";
+import { approvalDeviceHashes, approvalDigest, approvalTypedData, hashCalls, typedDataJson } from "./typed-data";
 import type {
   AgentInfo,
   AgentPermission,
@@ -364,7 +364,9 @@ export class LithoVault {
     if (hashCalls(calls) !== proposal.callsHash) {
       throw new Error("The node returned calls that do not match the proposal hash; the RPC endpoint cannot be trusted");
     }
-    const digest = approvalDigest(approvalTypedData(network.chainId, this.address, proposal, calls));
+    const typed = approvalTypedData(network.chainId, this.address, proposal, calls);
+    const digest = approvalDigest(typed);
+    const deviceHashes = approvalDeviceHashes(typed);
     return {
       proposal,
       calls,
@@ -374,6 +376,7 @@ export class LithoVault {
       state: proposalStateOf(proposal, epoch, status, BigInt(block!.timestamp)),
       assessment: toAssessment(assessment),
       digest,
+      deviceHashes,
     };
   }
 

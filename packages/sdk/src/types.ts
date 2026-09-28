@@ -174,6 +174,8 @@ export interface ProposalDetails {
   assessment: AIAssessment | null;
   /** EIP-712 digest signers sign to approve off-chain. */
   digest: Hex;
+  /** Domain and message hashes a hardware wallet shows for that signature. */
+  deviceHashes: { domainHash: Hex; messageHash: Hex };
 }
 
 export interface CreateVaultConfig {

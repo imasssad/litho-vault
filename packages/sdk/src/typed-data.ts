@@ -124,6 +124,17 @@ export function approvalDigest(typed: ApprovalTypedData): Hex {
   return TypedDataEncoder.hash(typed.domain, typed.types, typed.message);
 }
 
+/**
+ * The two hashes a hardware wallet shows when it cannot display the fields (Ledger "blind
+ * signing", Trezor One): compare them with the ones in the app before confirming.
+ */
+export function approvalDeviceHashes(typed: ApprovalTypedData): { domainHash: Hex; messageHash: Hex } {
+  return {
+    domainHash: TypedDataEncoder.hashDomain(typed.domain),
+    messageHash: TypedDataEncoder.from(typed.types).hash(typed.message),
+  };
+}
+
 /** JSON for `eth_signTypedData_v4` (bigints as decimal strings, EIP712Domain included). */
 export function typedDataJson(domain: TypedDataDomain, types: Record<string, TypedDataField[]>, message: Record<string, unknown>) {
   const payload = TypedDataEncoder.getPayload(domain, types, message);

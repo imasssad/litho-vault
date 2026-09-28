@@ -57,6 +57,8 @@ test.describe("Thanos MultiSig main flows", () => {
     const id = await proposeTransfer(alice, vault, recipient, "0.5");
 
     const bob = await signerPage(browser, BOB, `/v/${vault}/proposals/${id}`);
+    await bob.getByTestId("device-hashes").locator("summary").click();
+    await expect(bob.getByTestId("device-hashes")).toContainText(/Domain hash\s*0x[0-9a-f]{64}/);
     await bob.getByTestId("sign-offchain").click();
     await expect(bob.getByTestId("collected-signatures")).toContainText(addressOf(BOB).slice(0, 8));
     await bob.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -224,7 +226,7 @@ test.describe("wallet safety", () => {
     await injectWallet(page, { account: addressOf(ALICE), mode: "legacy" });
     await page.goto("/");
     await page.getByTestId("connect").click();
-    await expect(page.getByText("Found only as window.ethereum")).toBeVisible();
+    await expect(page.getByText("Found only as a page global")).toBeVisible();
     await page.getByTestId("wallet-injected.window-ethereum").click();
     await expect(page.getByTestId("wallet-address")).toBeVisible();
   });

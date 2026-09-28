@@ -291,6 +291,16 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
             Signers can approve without gas by signing the proposal (EIP-712). Collect the signatures here, then anyone can submit them. Signatures only work for this
             proposal, on this vault and chain, under the current configuration.
           </p>
+          <details className="device-hashes" data-testid="device-hashes">
+            <summary>Signing with a Ledger or Trezor? Compare these on the device</summary>
+            <dl className="kv">
+              <dt>Domain hash</dt>
+              <dd className="mono">{details.deviceHashes.domainHash}</dd>
+              <dt>Message hash</dt>
+              <dd className="mono">{details.deviceHashes.messageHash}</dd>
+            </dl>
+            <p className="field-hint">If the device shows different values, reject on the device: you are not signing this proposal.</p>
+          </details>
           {check && (
             <ul className="plain" data-testid="collected-signatures">
               {check.valid.map((s) => (

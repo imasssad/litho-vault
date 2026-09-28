@@ -128,6 +128,7 @@ describe("readiness explanations", () => {
     status: { humanApprovals: 1n, agentApprovals: 0n, requiredApprovals: 2n, requiredHumanApprovals: 1n, aiBlock: AIBlock.OK, thresholdMet: false, ...over },
     assessment: null,
     digest: "0x",
+    deviceHashes: { domainHash: "0x", messageHash: "0x" },
   });
 
   it("lists every missing condition", () => {

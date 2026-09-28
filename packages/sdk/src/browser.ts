@@ -61,19 +61,21 @@ const LEGACY_UUID = "00000000-0000-4000-8000-000000000000";
 type LegacyProvider = Eip1193Provider & { isThanos?: boolean; isMetaMask?: boolean; isRabby?: boolean };
 
 /**
- * A wallet that only injects `window.ethereum` (no EIP-6963 announcement). Offered only when no
+ * A wallet that only injects `window.ethereum` or `window.thanos` (no EIP-6963 announcement). Offered only when no
  * wallet announced itself, and always flagged: the page cannot tell which extension it is.
  */
 export function legacyInjected(): DiscoveredWallet | null {
   if (typeof window === "undefined") return null;
-  const eth = (window as { ethereum?: LegacyProvider }).ethereum;
-  if (!eth || typeof eth.request !== "function") return null;
-  const claims = eth.isThanos ? "Thanos Wallet" : eth.isRabby ? "Rabby" : eth.isMetaMask ? "MetaMask" : null;
+  // Thanos Wallet injects window.thanos (and announces over EIP-6963); others use window.ethereum.
+  const w = window as { ethereum?: LegacyProvider; thanos?: LegacyProvider };
+  const eth = [w.ethereum, w.thanos].find((p) => typeof p?.request === "function");
+  if (!eth) return null;
+  const claims = eth === w.thanos || eth.isThanos ? "Thanos Wallet" : eth.isRabby ? "Rabby" : eth.isMetaMask ? "MetaMask" : null;
   return {
     info: { uuid: LEGACY_UUID, name: claims ? `Browser wallet (says ${claims})` : "Browser wallet", icon: "", rdns: LEGACY_RDNS },
     provider: eth,
     flags: [
-      "Found only as window.ethereum, so the extension cannot be identified. If several wallets are installed, the one loaded last answers; make sure it is the one you expect.",
+      "Found only as a page global (window.ethereum or window.thanos), so the extension cannot be identified. If several wallets are installed, the one loaded last answers; make sure it is the one you expect.",
     ],
   };
 }

@@ -1500,3 +1500,25 @@ a.btn {
 .vault-header .address .identicon {
   display: none;
 }
+
+.device-hashes {
+  margin: 4px 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.device-hashes summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.device-hashes dl {
+  margin-top: 10px;
+}
+
+.device-hashes dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+}
