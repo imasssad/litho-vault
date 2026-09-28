@@ -39,6 +39,7 @@ async function main() {
     chainId,
     corsOrigins: env("CORS_ORIGINS", "").split(",").map((s) => s.trim()).filter(Boolean),
     rateLimit: Number(env("RATE_LIMIT_PER_MINUTE", "300")),
+    trustProxyHops: Number(env("TRUST_PROXY_HOPS", "0")),
   });
   api.listen(port, env("HOST", "0.0.0.0"), () => console.log(`Indexer API on :${port} (chain ${chainId})`));
 

@@ -39,6 +39,7 @@ services:
       START_BLOCK: ${DEPLOY_BLOCK}
       CONFIRMATIONS: ${CONFIRMATIONS:-3}
       CORS_ORIGINS: ${PUBLIC_WEB_URL}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
     volumes: [index-data:/data]
     ports: ["8081:8080"]
     read_only: true

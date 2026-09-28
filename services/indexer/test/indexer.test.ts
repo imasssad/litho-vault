@@ -16,7 +16,7 @@ import {
   type ProvenanceReceipt,
 } from "@litho-vault/sdk";
 import { account, addresses, createVault, increaseTime, keys, provider } from "../../../packages/sdk/test/helpers";
-import { Indexer, Store, createApi } from "../src";
+import { Indexer, Store, clientAddress, createApi } from "../src";
 
 const alice = account(1);
 const bob = account(2);
@@ -277,5 +277,20 @@ describe("indexing", () => {
     await increaseTime(10);
     const r = await sync();
     expect(r.from).toBeGreaterThan(0);
+  });
+});
+
+describe("client address for rate limiting", () => {
+  const req = (xff: string | undefined, remote = "10.0.0.1") => ({ headers: xff === undefined ? {} : { "x-forwarded-for": xff }, socket: { remoteAddress: remote } }) as never;
+
+  it("ignores X-Forwarded-For unless proxies are trusted (clients cannot spoof it)", () => {
+    expect(clientAddress(req("1.2.3.4"), 0)).toBe("10.0.0.1");
+  });
+
+  it("takes the hop appended by the trusted proxy, not a client-supplied one", () => {
+    // The client sent "6.6.6.6"; the proxy appended the real address 1.2.3.4.
+    expect(clientAddress(req("6.6.6.6, 1.2.3.4"), 1)).toBe("1.2.3.4");
+    expect(clientAddress(req("6.6.6.6, 1.2.3.4, 172.16.0.2"), 2)).toBe("1.2.3.4");
+    expect(clientAddress(req(undefined), 1)).toBe("10.0.0.1");
   });
 });

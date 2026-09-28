@@ -21,6 +21,23 @@ export interface ApiOptions {
   /** Requests per minute per client address. */
   rateLimit?: number;
   maxBodyBytes?: number;
+  /**
+   * Number of reverse proxies in front of the API that append to X-Forwarded-For. 0 (default)
+   * ignores the header, so clients cannot spoof their address; behind one TLS proxy use 1.
+   */
+  trustProxyHops?: number;
+}
+
+/** The client address for rate limiting: the socket, or the Nth-from-right X-Forwarded-For hop. */
+export function clientAddress(req: Pick<IncomingMessage, "headers" | "socket">, trustProxyHops = 0): string {
+  const socket = req.socket.remoteAddress ?? "unknown";
+  if (trustProxyHops <= 0) return socket;
+  const header = req.headers["x-forwarded-for"];
+  const hops = (Array.isArray(header) ? header.join(",") : header ?? "")
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean);
+  return hops[hops.length - trustProxyHops] ?? hops[0] ?? socket;
 }
 
 class HttpError extends Error {
@@ -92,8 +109,16 @@ export function createApi(opts: ApiOptions): Server {
     b.at = now;
     if (b.tokens < cost) return false;
     b.tokens -= cost;
+    buckets.delete(ip);
     buckets.set(ip, b);
-    if (buckets.size > 50_000) buckets.clear();
+    // Bounded memory: drop the least recently refilled clients rather than resetting everyone.
+    if (buckets.size > 50_000) {
+      let n = 0;
+      for (const key of buckets.keys()) {
+        if (n++ >= 10_000) break;
+        buckets.delete(key);
+      }
+    }
     return true;
   };
 
@@ -299,7 +324,7 @@ export function createApi(opts: ApiOptions): Server {
   return createServer(async (req, res) => {
     const headers = cors(req);
     try {
-      const ip = req.socket.remoteAddress ?? "unknown";
+      const ip = clientAddress(req, opts.trustProxyHops);
       if (req.method === "OPTIONS") {
         res.writeHead(204, { ...headers, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "600" });
         return res.end();
