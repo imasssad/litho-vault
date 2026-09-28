@@ -67,6 +67,21 @@ export class Registry {
     return this.lookup(address)?.trusted === true;
   }
 
+  /**
+   * A trusted token (or native LITHO) whose symbol this untrusted token copies, if any. Anyone can
+   * deploy a contract called "USDC" or "LITHO"; the review must not let it pass as the real one.
+   */
+  symbolClash(token: TokenInfo): TokenInfo | null {
+    if (this.isTrusted(token.address) || token.kind === "native") return null;
+    const norm = (x: string) => x.normalize("NFKC").replace(/\s+/g, "").toUpperCase();
+    const symbol = norm(token.symbol);
+    if (symbol === norm(NATIVE_TOKEN.symbol)) return NATIVE_TOKEN;
+    for (const t of this.tokens.values()) {
+      if (t.address.toLowerCase() !== token.address.toLowerCase() && this.isTrusted(t.address) && norm(t.symbol) === symbol) return t;
+    }
+    return null;
+  }
+
   knownToken(address: string): TokenInfo | null {
     return this.tokens.get(address.toLowerCase()) ?? null;
   }
@@ -129,7 +144,7 @@ export class Registry {
     };
     let info: TokenInfo | null = null;
     if (await supports(INTERFACE_ID.ERC721)) {
-      info = { address: a, kind: "erc721", symbol: await read("symbol", "NFT"), name: await read("name", "NFT"), decimals: 0 };
+      info = { address: a, kind: "erc721", symbol: sanitize(await read("symbol", "NFT")), name: sanitize(await read("name", "NFT")), decimals: 0 };
     } else if (await supports(INTERFACE_ID.ERC1155)) {
       info = { address: a, kind: "erc1155", symbol: "ERC1155", name: "Multi-token", decimals: 0 };
     } else {

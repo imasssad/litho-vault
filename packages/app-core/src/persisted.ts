@@ -35,16 +35,21 @@ function cleanLabel(value: unknown, max = 40): string {
     .slice(0, max);
 }
 
+/** Upper bounds, so a crafted file cannot make the app unusable. */
+export const USER_DATA_LIMITS = { vaults: 500, contacts: 2_000, abis: 500 } as const;
+
+const list = <T>(value: unknown, max: number): T[] => (Array.isArray(value) ? (value.slice(0, max) as T[]) : []);
+
 /** Validates user data read from storage or imported from a file; drops invalid entries. */
 export function sanitizeUserData(raw: unknown): UserData {
   const data = (raw ?? {}) as Partial<UserData>;
-  const vaults = (Array.isArray(data.vaults) ? data.vaults : [])
+  const vaults = list<SavedVault>(data.vaults, USER_DATA_LIMITS.vaults)
     .filter((v) => v && isAddress(v.address) && Number.isSafeInteger(v.chainId))
     .map((v) => ({ address: getAddress(v.address), name: cleanLabel(v.name) || "Vault", chainId: v.chainId, addedAt: Number(v.addedAt) || 0 }));
-  const contacts = (Array.isArray(data.contacts) ? data.contacts : [])
+  const contacts = list<Contact>(data.contacts, USER_DATA_LIMITS.contacts)
     .filter((c) => c && isAddress(c.address) && cleanLabel(c.label))
     .map((c) => ({ address: getAddress(c.address), label: cleanLabel(c.label) }));
-  const abis = (Array.isArray(data.abis) ? data.abis : [])
+  const abis = list<SavedAbi>(data.abis, USER_DATA_LIMITS.abis)
     .filter((a) => {
       if (!a || !isAddress(a.address) || typeof a.abi !== "string" || a.abi.length > 200_000) return false;
       try {

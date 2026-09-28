@@ -74,6 +74,10 @@ describe("chain enforcement", () => {
     expect(() => chainFromEnv({ CHAIN_ID: "x" })).toThrow(/Invalid chain ID/);
     expect(() => chainFromEnv({ CHAIN_ID: "5", RPC_URL: "javascript:alert(1)" })).toThrow(/Invalid RPC URL/);
     expect(() => chainFromEnv({ FACTORY: "0x123" })).toThrow(/Invalid address/);
+    // The explorer URL becomes links: no javascript:, data: or attribute-breaking characters.
+    expect(() => chainFromEnv({ EXPLORER_URL: "javascript:alert(1)" })).toThrow(/Invalid explorer URL/);
+    expect(() => chainFromEnv({ EXPLORER_URL: 'https://x.io/" onmouseover="' })).toThrow(/Invalid explorer URL/);
+    expect(chainFromEnv({ EXPLORER_URL: "https://lithoscan.ai" }).explorerUrl).toBe("https://lithoscan.ai");
   });
 });
 

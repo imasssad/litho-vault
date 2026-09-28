@@ -181,6 +181,7 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
   // ------------------------------------------------------------------------------------------
   // Helpers
   // ------------------------------------------------------------------------------------------
+  const readRecord = async () => JSON.parse(await readFile(opts.recordFile, "utf8")) as DeploymentRecord;
   let s: StepRecord = state.steps[1]!;
   const note = (text: string) => {
     s.notes.push(text);
@@ -275,7 +276,7 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
     1: async () => {
       let record: DeploymentRecord;
       if (existsSync(opts.recordFile)) {
-        record = JSON.parse(await readFile(opts.recordFile, "utf8")) as DeploymentRecord;
+        record = await readRecord();
         note(`reusing the deployment in ${path.relative(process.cwd(), opts.recordFile)}`);
       } else {
         record = await deploySystem(target, provider, actors.deployer, log);
@@ -288,7 +289,7 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
     },
 
     2: async () => {
-      const record = JSON.parse(await readFile(opts.recordFile, "utf8")) as DeploymentRecord;
+      const record = await readRecord();
       const checks = await verifyDeployment(provider, record);
       for (const line of formatChecks(checks).split("\n")) note(line);
       ensure(checks.every((c) => c.ok), `all ${checks.length} deployment checks pass`);
@@ -296,7 +297,7 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
 
     3: async () => {
       await topUp();
-      const record = JSON.parse(await readFile(opts.recordFile, "utf8")) as DeploymentRecord;
+      const record = await readRecord();
       const factory = new VaultFactory(record.contracts.factory.address, provider, A);
       const config = {
         signers: [
@@ -468,7 +469,7 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
     },
 
     14: async () => {
-      const record = JSON.parse(await readFile(opts.recordFile, "utf8")) as DeploymentRecord;
+      const record = await readRecord();
       const guard = new RecoveryGuardClient(record.contracts.recoveryGuard.address, provider);
       const cfg = { enabled: true, threshold: 2, delay: 86_400n, window: 86_400n };
       const setup = await propose("configure", A, [adminCalls(v().address).configureRecovery(cfg)]);
@@ -521,7 +522,7 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
       const { review } = await reviewProposal(v(), pid, { registry, from: A.address });
       const fields = reviewFields(review);
       ensure(fields.length === 14, `the review of proposal #${pid} has all 14 fields`);
-      const record = JSON.parse(await readFile(opts.recordFile, "utf8")) as DeploymentRecord;
+      const record = await readRecord();
       const unknown = await reviewDraft(v(), [callBuilders.raw(record.contracts.factory.address, "0xdeadbeef")], { registry, from: A.address });
       ensure(unknown.warnings[0]?.message === UNKNOWN_CALL_WARNING, "a call to an unknown contract function shows the unknown-call warning first");
       // Manual part: each platform build is checked by a person against this vault.

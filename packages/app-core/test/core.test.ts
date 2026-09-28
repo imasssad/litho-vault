@@ -12,6 +12,7 @@ import {
   reconnectInjected,
   saveLastWallet,
   sanitizeUserData,
+  USER_DATA_LIMITS,
 } from "../src";
 
 const A = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
@@ -51,6 +52,9 @@ describe("stored user data", () => {
     expect(data.contacts).toEqual([{ address: B, label: "Payroll" }]);
     expect(data.abis).toHaveLength(1);
     expect(sanitizeUserData(null)).toEqual({ vaults: [], contacts: [], abis: [] });
+    // A crafted file cannot grow the lists without bound.
+    const many = Array.from({ length: 5_000 }, (_, i) => ({ address: `0x${(i + 1).toString(16).padStart(40, "0")}`, label: `c${i}` }));
+    expect(sanitizeUserData({ contacts: many }).contacts).toHaveLength(USER_DATA_LIMITS.contacts);
   });
 
   it("remembers only the wallet kind and identifier, and validates it on load", async () => {

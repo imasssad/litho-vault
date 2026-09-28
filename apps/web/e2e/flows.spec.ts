@@ -254,3 +254,20 @@ test.describe("appearance", () => {
     expect(await bg()).toBe("rgb(8, 8, 9)");
   });
 });
+
+test.describe("settings import", () => {
+  test("an import is reviewed before contacts become trusted", async ({ page }) => {
+    await page.goto("/#/settings");
+    const contact = "0x00000000000000000000000000000000000000aa";
+    await page.locator("textarea").last().fill(JSON.stringify({ contacts: [{ address: contact, label: "Imported payee" }] }));
+    await page.getByTestId("import-preview").click();
+    const review = page.getByTestId("import-review");
+    await expect(review).toContainText("treated as trusted");
+    await expect(review).toContainText("Imported payee");
+    // Nothing is stored until confirmed.
+    expect(await page.evaluate(() => window.localStorage.getItem("litho-vault:user-data:v1") ?? "")).not.toContain("Imported payee");
+    await page.getByTestId("import-confirm").click();
+    await expect(page.getByTestId("import-review")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.localStorage.getItem("litho-vault:user-data:v1") ?? "")).toContain("Imported payee");
+  });
+});

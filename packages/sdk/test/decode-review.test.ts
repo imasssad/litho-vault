@@ -122,6 +122,35 @@ describe("calldata decoding", () => {
   });
 });
 
+describe("token impersonation", () => {
+  it("flags an unknown token that copies the symbol of a trusted token or of LITHO", async () => {
+    const { vault } = await createVault(keys(1, 2), 1);
+    const to = randomWallet().address;
+    // The configured (trusted) "MLEP" lives at token1363; the MockToken at addresses.token also calls itself MLEP.
+    const reg = new Registry(provider).addToken({ address: addresses.token1363, kind: "erc20", symbol: "MLEP", name: "Real", decimals: 18 });
+    const fake = await decodeCall(callBuilders.tokenTransfer(addresses.token, to, 1n), 0, { vault: vault.address, registry: reg });
+    expect(fake.warnings.map((w) => w.code)).toEqual(expect.arrayContaining(["unknown-token", "token-impersonation"]));
+    expect(fake.warnings.find((w) => w.code === "token-impersonation")?.level).toBe("danger");
+
+    // The trusted token itself is not flagged.
+    const real = await decodeCall(callBuilders.tokenTransfer(addresses.token1363, to, 1n), 0, { vault: vault.address, registry: reg });
+    expect(real.warnings.map((w) => w.code)).not.toContain("token-impersonation");
+
+    // Without a clash there is no impersonation warning, only the unknown-token one.
+    const plain = await decodeCall(callBuilders.tokenTransfer(addresses.token, to, 1n), 0, { vault: vault.address, registry: new Registry(provider) });
+    expect(plain.warnings.map((w) => w.code)).not.toContain("token-impersonation");
+
+    // Anything calling itself LITHO (any case, with spaces) is flagged.
+    expect(reg.symbolClash({ address: addresses.token, kind: "erc20", symbol: " litho ", name: "x", decimals: 18 })?.kind).toBe("native");
+  });
+
+  it("strips control characters from NFT metadata too", async () => {
+    const info = await new Registry(provider).tokenInfo(addresses.nft);
+    expect(info?.kind).toBe("erc721");
+    expect(info?.symbol).toBe("MNFT");
+  });
+});
+
 describe("transaction review", () => {
   it("fills all 14 fields in a fixed order and simulates the batch", async () => {
     const { vault } = await createVault(keys(1, 2), 2, 1, parseEther("3"));

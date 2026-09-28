@@ -235,6 +235,14 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
           "unknown-token",
           `${token.symbol} at ${shortAddress(target)} is not in your known-token list. Anyone can deploy a token with any name; verify the address.`,
         );
+        const clash = ctx.registry.symbolClash(token);
+        if (clash) {
+          warn(
+            "danger",
+            "token-impersonation",
+            `This contract calls itself ${token.symbol}, but it is not the ${clash.symbol} ${clash.kind === "native" ? "native coin" : `token at ${shortAddress(clash.address)}`} you know. It may be a fake.`,
+          );
+        }
       }
       return base;
     }

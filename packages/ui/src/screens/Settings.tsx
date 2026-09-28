@@ -1,6 +1,6 @@
 import { Interface, isAddress } from "ethers";
 import { useState } from "react";
-import { parseAbi, sanitizeUserData, useApp } from "@litho-vault/app-core";
+import { parseAbi, sanitizeUserData, useApp, type UserData } from "@litho-vault/app-core";
 import { AddressInput, AddressText, Button, Card, ErrorText, Field, TextInput } from "../components/common";
 
 export function Settings() {
@@ -11,6 +11,9 @@ export function Settings() {
   const [abiText, setAbiText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [importText, setImportText] = useState("");
+  // Imported contacts and ABIs become trusted (no unknown-contract warning), so an import is
+  // previewed and confirmed, never applied straight from pasted text.
+  const [pending, setPending] = useState<UserData | null>(null);
   const c = config.chain.contracts ?? {};
 
   return (
@@ -143,25 +146,90 @@ export function Settings() {
         <Field label="Import (paste an export)">
           <TextInput value={importText} onChange={setImportText} multiline mono />
         </Field>
-        <Button
-          disabled={!importText.trim()}
-          onClick={() => {
-            setError(null);
-            try {
-              const incoming = sanitizeUserData(JSON.parse(importText));
-              void updateUserData((d) => ({
-                vaults: [...d.vaults, ...incoming.vaults],
-                contacts: [...d.contacts, ...incoming.contacts],
-                abis: [...d.abis, ...incoming.abis],
-              }));
-              setImportText("");
-            } catch {
-              setError("Not a valid export");
-            }
-          }}
-        >
-          Import
-        </Button>
+        {!pending && (
+          <Button
+            disabled={!importText.trim()}
+            testId="import-preview"
+            onClick={() => {
+              setError(null);
+              if (importText.length > 2_000_000) return setError("This file is too large to be an export");
+              try {
+                const incoming = sanitizeUserData(JSON.parse(importText));
+                if (!incoming.vaults.length && !incoming.contacts.length && !incoming.abis.length) return setError("Nothing to import");
+                setPending(incoming);
+              } catch {
+                setError("Not a valid export");
+              }
+            }}
+          >
+            Review import
+          </Button>
+        )}
+        {pending && (
+          <div className="stack-tight" data-testid="import-review">
+            <div className="warning warning-danger">
+              Contacts and contract ABIs you import are treated as trusted: calls to them no longer show the unknown-contract
+              warning. Only import a file you exported yourself.
+            </div>
+            {pending.vaults.length > 0 && (
+              <>
+                <h3>Vaults ({pending.vaults.length})</h3>
+                <ul className="plain">
+                  {pending.vaults.map((v) => (
+                    <li key={`${v.address}:${v.chainId}`}>
+                      {v.name} <span className="mono muted small">{v.address}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {pending.contacts.length > 0 && (
+              <>
+                <h3>Trusted contacts ({pending.contacts.length})</h3>
+                <ul className="plain">
+                  {pending.contacts.map((c) => (
+                    <li key={c.address}>
+                      {c.label} <span className="mono muted small">{c.address}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {pending.abis.length > 0 && (
+              <>
+                <h3>Contract ABIs ({pending.abis.length})</h3>
+                <ul className="plain">
+                  {pending.abis.map((a) => (
+                    <li key={a.address} className="mono small">
+                      {a.address}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <div className="actions">
+              <Button
+                kind="primary"
+                testId="import-confirm"
+                onClick={() => {
+                  const incoming = pending;
+                  void updateUserData((d) => sanitizeUserData({
+                    vaults: [...d.vaults, ...incoming.vaults],
+                    contacts: [...d.contacts, ...incoming.contacts],
+                    abis: [...d.abis, ...incoming.abis],
+                  }));
+                  setPending(null);
+                  setImportText("");
+                }}
+              >
+                Import these
+              </Button>
+              <Button kind="ghost" onClick={() => setPending(null)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );

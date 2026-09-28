@@ -66,6 +66,9 @@ export function chainFromEnv(env: Record<string, string | undefined>, prefix = "
     if (value && !/^0x[0-9a-fA-F]{40}$/.test(value)) throw new Error(`Invalid address in ${prefix}${key}`);
     return value;
   };
+  const explorerUrl = get("EXPLORER_URL") ?? base?.explorerUrl;
+  // The explorer URL becomes link targets in every app: only plain http(s) URLs.
+  if (explorerUrl && !/^https?:\/\/[^\s"'<>]+$/.test(explorerUrl)) throw new Error("Invalid explorer URL");
   const deployBlock = get("DEPLOY_BLOCK");
   // Without an explicit factory, use the published deployment for this chain as a whole set
   // (never a mix of configured and published addresses).
@@ -74,7 +77,7 @@ export function chainFromEnv(env: Record<string, string | undefined>, prefix = "
     id,
     name: get("CHAIN_NAME") ?? base?.name ?? `Chain ${id}`,
     rpcUrl,
-    explorerUrl: get("EXPLORER_URL") ?? base?.explorerUrl,
+    explorerUrl,
     nativeCurrency: base?.nativeCurrency ?? { name: "LITHO", symbol: "LITHO", decimals: 18 },
     testnet: id !== LITHOSPHERE_MAINNET.id,
     contracts: published ? { ...published } : {
