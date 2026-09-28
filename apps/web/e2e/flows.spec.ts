@@ -68,6 +68,8 @@ test.describe("Thanos MultiSig main flows", () => {
     const carol = await signerPage(browser, CAROL);
     await carol.goto(link);
     await expect(carol.getByTestId("collected-signatures")).toContainText(addressOf(BOB).slice(0, 8));
+    // Alice (proposer) + Bob = 2 of 3: executing is not offered yet.
+    await expect(carol.getByTestId("execute-with-signatures")).toBeDisabled();
     await carol.getByTestId("sign-offchain").click();
     await carol.getByTestId("execute-with-signatures").click();
     await expect(carol.getByTestId("state-badge").first()).toHaveText("Executed");

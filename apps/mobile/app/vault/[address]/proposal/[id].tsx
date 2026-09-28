@@ -38,7 +38,9 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
   const details = data.data?.details;
   const ack = useAcknowledgement(review);
   const [bundle, setBundle] = useState<SignatureBundle | null>(null);
-  const [check, setCheck] = useState<BundleCheck | null>(null);
+  // Verification result tied to the bundle it was computed for (never act on a stale result).
+  const [checked, setChecked] = useState<{ bundle: SignatureBundle; result: BundleCheck } | null>(null);
+  const check = checked && checked.bundle === bundle ? checked.result : null;
   const [pasted, setPasted] = useState("");
   const [bundleError, setBundleError] = useState<string | null>(null);
   const identity = details
@@ -62,7 +64,7 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
     if (!bundle || !identity) return;
     const signers = new Set(snapshot.signers.map((s) => s.address.toLowerCase()));
     let alive = true;
-    void verifyBundle(readProvider, bundle, identity, (a) => signers.has(a.toLowerCase())).then((c) => alive && setCheck(c));
+    void verifyBundle(readProvider, bundle, identity, (a) => signers.has(a.toLowerCase())).then((result) => alive && setChecked({ bundle, result }));
     return () => {
       alive = false;
     };
@@ -80,6 +82,8 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
   const mine = details.approvals.find((a) => a.signer.toLowerCase() === me);
   const isProposer = me === details.proposal.proposer.toLowerCase();
   const pendingValid = (check?.valid ?? []).filter((s) => !details.approvals.find((a) => a.signer === s.signer)?.approved);
+  const approvedOnChain = details.approvals.filter((a) => a.approved).length;
+  const enoughWithSignatures = check !== null && approvedOnChain + pendingValid.length >= Number(details.status.requiredApprovals);
   const run = (label: string, send: Parameters<typeof tx.run>[1]) => {
     void openWalletApp();
     return tx.run(label, send);
@@ -191,7 +195,7 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
           {pendingValid.length > 0 && (
             <>
               <Button title={`Submit ${pendingValid.length} approvals`} onPress={() => void run("Submit approvals", (s) => vaultWith(s).approveWithSignatures(id, pendingValid))} />
-              <Button title="Execute with approvals" kind="primary" disabled={!ack.allowed} onPress={() => void run("Execute with approvals", (s) => vaultWith(s).executeWithSignatures(id, check!.valid))} />
+              <Button title="Execute with approvals" kind="primary" disabled={!ack.allowed || !enoughWithSignatures} onPress={() => void run("Execute with approvals", (s) => vaultWith(s).executeWithSignatures(id, check!.valid))} />
             </>
           )}
         </Card>

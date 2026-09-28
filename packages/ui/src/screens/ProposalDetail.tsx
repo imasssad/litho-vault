@@ -64,7 +64,10 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
     ? { chainId: snapshot.chainId, vault: snapshot.address, proposalId: id, configEpoch: details.proposal.configEpoch, digest: details.digest }
     : null;
   const [bundle, setBundle] = useState<SignatureBundle | null>(null);
-  const [check, setCheck] = useState<BundleCheck | null>(null);
+  // The verification result together with the exact bundle it was computed for, so actions never
+  // use a result that is older than the signatures on screen.
+  const [checked, setChecked] = useState<{ bundle: SignatureBundle; result: BundleCheck } | null>(null);
+  const check = checked && checked.bundle === bundle ? checked.result : null;
   const [pasted, setPasted] = useState("");
   const [bundleError, setBundleError] = useState<string | null>(null);
 
@@ -106,7 +109,7 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
     if (!bundle || !identity || !details) return;
     let alive = true;
     const signers = new Set(snapshot.signers.map((s) => s.address.toLowerCase()));
-    void verifyBundle(readProvider, bundle, identity, (a) => signers.has(a.toLowerCase())).then((c) => alive && setCheck(c));
+    void verifyBundle(readProvider, bundle, identity, (a) => signers.has(a.toLowerCase())).then((result) => alive && setChecked({ bundle, result }));
     return () => {
       alive = false;
     };
@@ -122,6 +125,8 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
   const canApprove = open && myApproval && !myApproval.approved && (role === "signer" || role === "agent");
   const isProposer = me?.toLowerCase() === details.proposal.proposer.toLowerCase();
   const pendingValid = (check?.valid ?? []).filter((s) => !details.approvals.find((a) => a.signer === s.signer)?.approved);
+  const approvedOnChain = details.approvals.filter((a) => a.approved).length;
+  const enoughWithSignatures = check !== null && approvedOnChain + pendingValid.length >= Number(details.status.requiredApprovals);
 
   const signOffchain = async () => {
     try {
@@ -338,9 +343,15 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
               <Button onClick={() => void tx.run("Submit approvals", (s) => vaultWith(s).approveWithSignatures(id, pendingValid))} disabled={!session?.address || tx.pending !== null} testId="submit-approvals">
                 Submit {pendingValid.length} approval{pendingValid.length === 1 ? "" : "s"}
               </Button>
-              <Button kind="primary" onClick={() => void tx.run("Execute with approvals", (s) => vaultWith(s).executeWithSignatures(id, check!.valid))} disabled={!session?.address || !ack.allowed || tx.pending !== null} testId="execute-with-signatures">
+              <Button kind="primary" onClick={() => void tx.run("Execute with approvals", (s) => vaultWith(s).executeWithSignatures(id, check!.valid))} disabled={!session?.address || !ack.allowed || tx.pending !== null || !enoughWithSignatures} testId="execute-with-signatures">
                 Execute with approvals
               </Button>
+              {check === null && <span className="muted">Checking signatures…</span>}
+              {check !== null && !enoughWithSignatures && (
+                <span className="muted">
+                  {approvedOnChain + pendingValid.length} of {String(details.status.requiredApprovals)} approvals collected
+                </span>
+              )}
             </div>
           )}
         </Card>
