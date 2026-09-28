@@ -8,6 +8,17 @@
     /* storage unavailable */
   }
 
+  // The app ships no inline scripts, so a blocked inline or extension script comes from a browser
+  // extension (typically a wallet injecting its provider). The connect dialog explains it.
+  document.addEventListener("securitypolicyviolation", function (event) {
+    var directive = event.effectiveDirective || event.violatedDirective || "";
+    if (directive.indexOf("script-src") !== 0) return;
+    var source = String(event.blockedURI || "") + " " + String(event.sourceFile || "");
+    if (event.blockedURI === "inline" || /(chrome|moz|safari-web)-extension:/.test(source)) {
+      document.documentElement.setAttribute("data-extension-script-blocked", "1");
+    }
+  });
+
   function fail(message) {
     var boot = document.querySelector(".boot");
     var box = document.getElementById("boot-error");

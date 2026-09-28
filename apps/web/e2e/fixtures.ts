@@ -28,12 +28,14 @@ export interface InjectOptions {
   rdns?: string;
   /** Announce a second provider claiming the same identity (spoofing test). */
   impostor?: boolean;
+  /** "legacy": only window.ethereum, no EIP-6963; "late": announces itself 2 s after load. */
+  mode?: "eip6963" | "legacy" | "late";
 }
 
 /** Injects an EIP-6963 test wallet that forwards to the local Hardhat node (which signs for its accounts). */
 export async function injectWallet(page: Page, opts: InjectOptions) {
   await page.addInitScript(
-    ({ rpcUrl, account, chainId, refuseSwitch, name, rdns, impostor }) => {
+    ({ rpcUrl, account, chainId, refuseSwitch, name, rdns, impostor, mode }) => {
       const make = (uuid: string, walletName: string) => {
         let chain = chainId;
         const provider = {
@@ -63,7 +65,18 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
       };
       const wallets = [make("0f6e3a1c-2b4d-4e5f-8a9b-1c2d3e4f5a6b", name)];
       if (impostor) wallets.push(make("1f6e3a1c-2b4d-4e5f-8a9b-1c2d3e4f5a6b", name));
+      if (mode === "legacy") {
+        (window as unknown as { ethereum: unknown }).ethereum = Object.assign(wallets[0]!.provider, { isThanos: true });
+        return;
+      }
       const announce = () => wallets.forEach((w) => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze(w) })));
+      if (mode === "late") {
+        setTimeout(() => {
+          announce();
+          window.addEventListener("eip6963:requestProvider", announce);
+        }, 2_000);
+        return;
+      }
       window.addEventListener("eip6963:requestProvider", announce);
     },
     {
@@ -74,6 +87,7 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
       name: opts.name ?? "Test Wallet",
       rdns: opts.rdns ?? "dev.test.wallet",
       impostor: opts.impostor ?? false,
+      mode: opts.mode ?? "eip6963",
     },
   );
 }

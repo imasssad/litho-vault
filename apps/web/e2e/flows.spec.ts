@@ -220,6 +220,36 @@ test.describe("wallet safety", () => {
     await expect(page.getByTestId("wallet-address")).toHaveCount(0);
   });
 
+  test("a wallet that only injects window.ethereum is offered, flagged, and connects", async ({ page }) => {
+    await injectWallet(page, { account: addressOf(ALICE), mode: "legacy" });
+    await page.goto("/");
+    await page.getByTestId("connect").click();
+    await expect(page.getByText("Found only as window.ethereum")).toBeVisible();
+    await page.getByTestId("wallet-injected.window-ethereum").click();
+    await expect(page.getByTestId("wallet-address")).toBeVisible();
+  });
+
+  test("a wallet that announces itself late still appears in the open dialog", async ({ page }) => {
+    await injectWallet(page, { account: addressOf(ALICE), mode: "late" });
+    await page.goto("/");
+    await page.getByTestId("connect").click();
+    await expect(page.getByTestId("no-wallet")).toBeVisible();
+    await expect(page.getByTestId("wallet-dev.test.wallet")).toBeVisible({ timeout: 6_000 });
+  });
+
+  test("explains when the page blocked an extension's injected script", async ({ page }) => {
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const s = document.createElement("script");
+        s.textContent = "window.ethereum = {}";
+        document.head.appendChild(s);
+      });
+    });
+    await page.goto("/");
+    await page.getByTestId("connect").click();
+    await expect(page.getByTestId("no-wallet")).toContainText("security policy blocked a script from a browser extension");
+  });
+
   test("the page ships a strict Content Security Policy", async ({ page }) => {
     const response = await page.goto("/");
     const csp = response!.headers()["content-security-policy"]!;

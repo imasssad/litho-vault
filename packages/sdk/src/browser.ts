@@ -54,26 +54,107 @@ export function flagAnnouncements(wallets: { info: Eip6963ProviderInfo; provider
   });
 }
 
-/** Collects EIP-6963 announcements for `timeoutMs`. Never selects one automatically. */
+/** Identifier used for a wallet found only as `window.ethereum` (it has no EIP-6963 identity). */
+export const LEGACY_RDNS = "injected.window-ethereum";
+const LEGACY_UUID = "00000000-0000-4000-8000-000000000000";
+
+type LegacyProvider = Eip1193Provider & { isThanos?: boolean; isMetaMask?: boolean; isRabby?: boolean };
+
+/**
+ * A wallet that only injects `window.ethereum` (no EIP-6963 announcement). Offered only when no
+ * wallet announced itself, and always flagged: the page cannot tell which extension it is.
+ */
+export function legacyInjected(): DiscoveredWallet | null {
+  if (typeof window === "undefined") return null;
+  const eth = (window as { ethereum?: LegacyProvider }).ethereum;
+  if (!eth || typeof eth.request !== "function") return null;
+  const claims = eth.isThanos ? "Thanos Wallet" : eth.isRabby ? "Rabby" : eth.isMetaMask ? "MetaMask" : null;
+  return {
+    info: { uuid: LEGACY_UUID, name: claims ? `Browser wallet (says ${claims})` : "Browser wallet", icon: "", rdns: LEGACY_RDNS },
+    provider: eth,
+    flags: [
+      "Found only as window.ethereum, so the extension cannot be identified. If several wallets are installed, the one loaded last answers; make sure it is the one you expect.",
+    ],
+  };
+}
+
+function collect(found: Map<string, { info: Eip6963ProviderInfo; provider: Eip1193Provider }>): DiscoveredWallet[] {
+  const announced = flagAnnouncements([...found.values()]);
+  if (announced.length) return announced;
+  const legacy = legacyInjected();
+  return legacy ? [legacy] : [];
+}
+
+function listen(found: Map<string, { info: Eip6963ProviderInfo; provider: Eip1193Provider }>, onNew: () => void) {
+  const onAnnounce = (event: Event) => {
+    const detail = (event as CustomEvent<{ info?: Eip6963ProviderInfo; provider?: Eip1193Provider }>).detail;
+    const info = detail?.info;
+    if (!info || typeof info.uuid !== "string" || typeof info.rdns !== "string" || typeof info.name !== "string") return;
+    if (typeof detail.provider?.request !== "function") return;
+    // First announcement per uuid wins; a later one with the same uuid is ignored.
+    if (found.has(info.uuid)) return;
+    found.set(info.uuid, { info: { ...info, icon: String(info.icon ?? "") }, provider: detail.provider });
+    onNew();
+  };
+  window.addEventListener("eip6963:announceProvider", onAnnounce as EventListener);
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+  return () => window.removeEventListener("eip6963:announceProvider", onAnnounce as EventListener);
+}
+
+/**
+ * Collects EIP-6963 announcements for `timeoutMs` (falling back to `window.ethereum`). Never
+ * selects one automatically.
+ */
 export function discoverWallets(timeoutMs = 600): Promise<DiscoveredWallet[]> {
   if (typeof window === "undefined") return Promise.resolve([]);
   return new Promise((resolve) => {
     const found = new Map<string, { info: Eip6963ProviderInfo; provider: Eip1193Provider }>();
-    const onAnnounce = (event: Event) => {
-      const detail = (event as CustomEvent<{ info?: Eip6963ProviderInfo; provider?: Eip1193Provider }>).detail;
-      const info = detail?.info;
-      if (!info || typeof info.uuid !== "string" || typeof info.rdns !== "string" || typeof info.name !== "string") return;
-      if (typeof detail.provider?.request !== "function") return;
-      // First announcement per uuid wins; a later one with the same uuid is ignored.
-      if (!found.has(info.uuid)) found.set(info.uuid, { info: { ...info, icon: String(info.icon ?? "") }, provider: detail.provider });
-    };
-    window.addEventListener("eip6963:announceProvider", onAnnounce as EventListener);
-    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    const stop = listen(found, () => undefined);
     window.setTimeout(() => {
-      window.removeEventListener("eip6963:announceProvider", onAnnounce as EventListener);
-      resolve(flagAnnouncements([...found.values()]));
+      stop();
+      resolve(collect(found));
     }, timeoutMs);
   });
+}
+
+/**
+ * Keeps discovering while a wallet picker is open: reports after `settleMs`, then again whenever a
+ * wallet announces itself late (extensions can load after the page). Returns a stop function.
+ */
+export function watchWallets(onChange: (wallets: DiscoveredWallet[]) => void, settleMs = 600): () => void {
+  if (typeof window === "undefined") {
+    onChange([]);
+    return () => undefined;
+  }
+  const found = new Map<string, { info: Eip6963ProviderInfo; provider: Eip1193Provider }>();
+  let settled = false;
+  const stop = listen(found, () => settled && onChange(collect(found)));
+  const timers = [
+    window.setTimeout(() => {
+      settled = true;
+      onChange(collect(found));
+    }, settleMs),
+    // Ask again for wallets that were still starting up.
+    ...[1_500, 4_000].map((ms) =>
+      window.setTimeout(() => {
+        window.dispatchEvent(new Event("eip6963:requestProvider"));
+        if (settled) onChange(collect(found));
+      }, ms),
+    ),
+  ];
+  return () => {
+    stop();
+    timers.forEach((t) => window.clearTimeout(t));
+  };
+}
+
+/**
+ * True when the page's Content Security Policy blocked a script it did not ship itself (the app
+ * has no inline scripts), which is how some wallet extensions inject their provider. Recorded by
+ * the web app's boot script from the first moment of page load.
+ */
+export function walletScriptBlocked(): boolean {
+  return typeof document !== "undefined" && document.documentElement.dataset.extensionScriptBlocked === "1";
 }
 
 export interface PinnedWallet {

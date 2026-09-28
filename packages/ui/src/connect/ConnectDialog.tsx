@@ -2,7 +2,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { connectInjected, reconnectInjected, loadLastWallet, saveLastWallet, useApp, watchOnlySession, type WalletSession } from "@litho-vault/app-core";
 import { describeError } from "@litho-vault/sdk";
-import { discoverWallets, type DiscoveredWallet } from "@litho-vault/sdk/browser";
+import { LEGACY_RDNS, discoverWallets, walletScriptBlocked, watchWallets, type DiscoveredWallet } from "@litho-vault/sdk/browser";
 import { createSignClient, restoreSession, startPairing, type SignClientLike, type WalletConnectProvider } from "@litho-vault/walletconnect";
 import { Button, CopyButton, ErrorText, Modal } from "../components/common";
 import type { PlatformOptions } from "../platform";
@@ -31,9 +31,10 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
 
   useEffect(() => {
     cancelled.current = false;
-    if (platform.injected) void discoverWallets().then((w) => !cancelled.current && setWallets(w));
+    const stop = platform.injected ? watchWallets((w) => !cancelled.current && setWallets(w)) : undefined;
     return () => {
       cancelled.current = true;
+      stop?.();
     };
   }, [platform.injected]);
 
@@ -110,7 +111,23 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
             <>
               <h3>Browser wallets</h3>
               {wallets === null && <p className="muted">Looking for wallets…</p>}
-              {wallets?.length === 0 && <p className="muted">No browser wallet found. Install Thanos Wallet or use WalletConnect.</p>}
+              {wallets?.length === 0 && (
+                <div className="wallet-missing" data-testid="no-wallet">
+                  <p className="muted">No browser wallet found yet.</p>
+                  {walletScriptBlocked() ? (
+                    <p className="warning warning-danger">
+                      This page's security policy blocked a script from a browser extension. Your wallet may inject itself in a way this page does not allow; update the
+                      wallet, or connect with WalletConnect.
+                    </p>
+                  ) : (
+                    <ul className="plain field-hint">
+                      <li>Unlock the wallet, then reload this page (extensions installed after the page opened are not picked up).</li>
+                      <li>Check the extension may read this site: extension menu → site access → on this site.</li>
+                      <li>No extension? Install Thanos Wallet, or use WalletConnect.</li>
+                    </ul>
+                  )}
+                </div>
+              )}
               <p className="field-hint">
                 Pick your wallet yourself. Any extension can claim any name, so check the warnings below before connecting.
               </p>
@@ -121,7 +138,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
                       {/^data:image\//.test(w.info.icon) && <img src={w.info.icon} alt="" width={28} height={28} />}
                       <span>
                         <strong>{w.info.name}</strong>
-                        <span className="muted mono"> {w.info.rdns}</span>
+                        <span className="muted mono"> {w.info.rdns === LEGACY_RDNS ? "window.ethereum" : w.info.rdns}</span>
                       </span>
                     </button>
                     {w.flags.length > 0 && (
