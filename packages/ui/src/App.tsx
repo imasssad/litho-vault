@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { VaultAppProvider, saveLastWallet, useApp, type AppConfig, type KeyValueStore } from "@litho-vault/app-core";
 import { parseChainId, shortAddress } from "@litho-vault/sdk";
 import { Button, TxLink } from "./components/common";
+import { ThemeToggle } from "./components/ThemeToggle";
 import { ConnectDialog, useAutoReconnect } from "./connect/ConnectDialog";
 import type { PlatformOptions } from "./platform";
 import { Link, match, navigate, useRoute } from "./router";
@@ -187,6 +188,7 @@ function Shell({ platform }: { platform: PlatformOptions }) {
       <div className="main">
         <header className="topbar">
           <span className="topbar-title">Multisig accounts on Lithosphere</span>
+          <ThemeToggle />
           <WalletButton platform={platform} />
         </header>
         <main className="content">

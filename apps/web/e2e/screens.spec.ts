@@ -52,6 +52,11 @@ test("screenshots of every screen", async ({ browser }) => {
   await guest.screenshot({ path: `${OUT}/17-connect-dialog.png` });
   await guest.close();
 
+  // The theme switch: explicit light, then back to following the system.
+  await alice.getByTestId("theme-light").click();
+  await shot("18-theme-light-chosen");
+  await alice.getByTestId("theme-system").click();
+
   // Light theme and phone width.
   await alice.emulateMedia({ colorScheme: "light" });
   await alice.goto(`/#/v/${vault}/proposals`);

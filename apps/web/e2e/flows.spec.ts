@@ -230,3 +230,27 @@ test.describe("wallet safety", () => {
     await expect(page.getByTestId("network-badge")).toHaveText("Local test chain");
   });
 });
+
+test.describe("appearance", () => {
+  test("dark / light / system theme switch, remembered on this device", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const theme = () => page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+    // System (default) follows the OS: light here.
+    expect(await theme()).toBeNull();
+    expect(await bg()).toBe("rgb(244, 244, 247)");
+    await page.getByTestId("theme-dark").click();
+    expect(await theme()).toBe("dark");
+    expect(await bg()).toBe("rgb(8, 8, 9)");
+    await page.reload();
+    expect(await theme()).toBe("dark");
+    await expect(page.getByTestId("theme-dark")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("theme-light").click();
+    expect(await bg()).toBe("rgb(244, 244, 247)");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.getByTestId("theme-system").click();
+    expect(await theme()).toBeNull();
+    expect(await bg()).toBe("rgb(8, 8, 9)");
+  });
+});
