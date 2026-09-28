@@ -1,0 +1,494 @@
+import { Contract, getAddress, zeroPadValue, type JsonRpcProvider, type Log } from "ethers";
+import {
+  LithoVaultAccountAbi,
+  accountInterface,
+  aiGuardInterface,
+  factoryInterface,
+  recoveryGuardInterface,
+} from "@litho-vault/sdk";
+import type { Store } from "./db";
+
+export interface IndexerOptions {
+  provider: JsonRpcProvider;
+  store: Store;
+  factory: string;
+  aiGuard: string;
+  recoveryGuard: string;
+  /** Block the factory was deployed at. */
+  startBlock: number;
+  /** Blocks behind the head that are treated as final (reorg safety). */
+  confirmations?: number;
+  batchSize?: number;
+  /** Near the head, scan blocks for reverted transactions sent to vaults (failed executions). */
+  failedTxWindow?: number;
+  log?: (message: string) => void;
+}
+
+export interface SyncResult {
+  from: number;
+  to: number;
+  events: number;
+  reorgAt: number | null;
+}
+
+const MAX_ADDRESSES_PER_QUERY = 500;
+const REORG_CHECK_DEPTH = 32;
+
+/** EIP-1167 runtime code of a clone of `implementation`. */
+export function cloneRuntime(implementation: string): string {
+  return `0x363d3d373d3d3d363d73${implementation.slice(2).toLowerCase()}5af43d82803e903d91602b57fd5bf3`;
+}
+
+function jsonArgs(parsed: { fragment: { inputs: readonly { name: string }[] }; args: readonly unknown[] }): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const convert = (v: unknown): unknown => {
+    if (typeof v === "bigint") return v.toString();
+    // ethers Results are arrays too; named structs must keep their field names.
+    if (v && typeof v === "object" && "toArray" in v) {
+      const r = v as { toArray(): unknown[]; toObject?(): Record<string, unknown> };
+      try {
+        const obj = r.toObject?.();
+        if (obj && Object.keys(obj).length) return Object.fromEntries(Object.entries(obj).map(([k, x]) => [k, convert(x)]));
+      } catch {
+        // positional result
+      }
+      return r.toArray().map(convert);
+    }
+    if (Array.isArray(v)) return v.map(convert);
+    return v;
+  };
+  parsed.fragment.inputs.forEach((input, i) => {
+    out[input.name || `arg${i}`] = convert(parsed.args[i]);
+  });
+  return out;
+}
+
+/**
+ * Follows the chain and fills the index: vaults (from the factory), their events and the shared
+ * guards' events for them. It indexes only blocks at least `confirmations` deep, re-checks recent
+ * block hashes on every pass, and rolls back to the fork point when they changed.
+ */
+export class Indexer {
+  private readonly confirmations: number;
+  private readonly batchSize: number;
+  private readonly failedTxWindow: number;
+  private readonly timestamps = new Map<number, number>();
+  private implementation: string | null = null;
+
+  constructor(private readonly opts: IndexerOptions) {
+    this.confirmations = opts.confirmations ?? 3;
+    this.batchSize = opts.batchSize ?? 2_000;
+    this.failedTxWindow = opts.failedTxWindow ?? 64;
+  }
+
+  private log(message: string) {
+    this.opts.log?.(message);
+  }
+
+  get lastBlock(): number {
+    const v = this.opts.store.getMeta("lastBlock");
+    return v === null ? this.opts.startBlock - 1 : Number(v);
+  }
+
+  /** Index everything that is final now. */
+  async syncOnce(): Promise<SyncResult> {
+    const head = await this.opts.provider.getBlockNumber();
+    const reorgAt = await this.checkReorg();
+    const safe = head - this.confirmations;
+    const from = this.lastBlock + 1;
+    let events = 0;
+    for (let start = from; start <= safe; start += this.batchSize) {
+      const end = Math.min(safe, start + this.batchSize - 1);
+      events += await this.indexRange(start, end, head);
+    }
+    return { from, to: Math.max(safe, this.lastBlock), events, reorgAt };
+  }
+
+  /** Compares stored hashes of recent blocks with the chain; rolls back from the first mismatch. */
+  async checkReorg(): Promise<number | null> {
+    const store = this.opts.store;
+    const recent = store.all<{ number: number; hash: string }>("SELECT number, hash FROM blocks ORDER BY number DESC LIMIT ?", REORG_CHECK_DEPTH);
+    let forkAt: number | null = null;
+    for (const b of recent) {
+      const block = await this.opts.provider.getBlock(b.number);
+      if (!block || block.hash !== b.hash) forkAt = b.number;
+      else break;
+    }
+    if (forkAt !== null) {
+      this.log(`Reorg detected at block ${forkAt}; rolling back`);
+      store.rollbackFrom(forkAt);
+      this.timestamps.clear();
+    }
+    return forkAt;
+  }
+
+  private async timestamp(block: number): Promise<number> {
+    const cached = this.timestamps.get(block);
+    if (cached !== undefined) return cached;
+    const b = await this.opts.provider.getBlock(block);
+    const ts = b?.timestamp ?? 0;
+    this.timestamps.set(block, ts);
+    if (this.timestamps.size > 10_000) this.timestamps.clear();
+    return ts;
+  }
+
+  private vaultAddresses(): string[] {
+    return this.opts.store.all<{ address: string }>("SELECT address FROM vaults").map((r) => r.address);
+  }
+
+  private async logsFor(addresses: string[], from: number, to: number): Promise<Log[]> {
+    const out: Log[] = [];
+    for (let i = 0; i < addresses.length; i += MAX_ADDRESSES_PER_QUERY) {
+      out.push(...(await this.opts.provider.getLogs({ address: addresses.slice(i, i + MAX_ADDRESSES_PER_QUERY), fromBlock: from, toBlock: to })));
+    }
+    return out;
+  }
+
+  async indexRange(from: number, to: number, head: number): Promise<number> {
+    const { provider, store } = this.opts;
+    // 1. New vaults first, so their own events in the same range are picked up.
+    const factoryLogs = await provider.getLogs({ address: this.opts.factory, fromBlock: from, toBlock: to });
+    for (const log of factoryLogs) await this.onFactoryLog(log);
+    // 2. Vault events and guard events.
+    const vaults = new Set(this.vaultAddresses().map((a) => a.toLowerCase()));
+    const vaultLogs = vaults.size ? await this.logsFor([...vaults], from, to) : [];
+    const guardLogs = await provider.getLogs({ address: [this.opts.aiGuard, this.opts.recoveryGuard], fromBlock: from, toBlock: to });
+    const logs = [...vaultLogs, ...guardLogs].sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index);
+    let count = factoryLogs.length;
+    for (const log of logs) {
+      if (await this.onLog(log, vaults)) count++;
+    }
+    // 3. Reverted transactions to vaults, near the head only (a full scan of history is too costly).
+    if (to >= head - this.failedTxWindow - this.confirmations) {
+      await this.scanFailedExecutions(Math.max(from, head - this.failedTxWindow - this.confirmations), to, vaults);
+    }
+    const last = await provider.getBlock(to);
+    store.transaction(() => {
+      if (last) store.run("INSERT OR REPLACE INTO blocks(number, hash) VALUES(?, ?)", to, last.hash!);
+      store.run("DELETE FROM blocks WHERE number < ?", to - 4 * REORG_CHECK_DEPTH);
+      store.setMeta("lastBlock", String(to));
+    });
+    return count;
+  }
+
+  private insertEvent(vault: string, source: string, name: string, args: Record<string, unknown>, proposalId: bigint | null, log: Log, ts: number) {
+    this.opts.store.run(
+      "INSERT OR IGNORE INTO events(vault, source, name, args, proposal_id, block, log_index, tx, timestamp) VALUES(?,?,?,?,?,?,?,?,?)",
+      vault,
+      source,
+      name,
+      JSON.stringify(args),
+      proposalId === null ? null : Number(proposalId),
+      log.blockNumber,
+      log.index,
+      log.transactionHash,
+      ts,
+    );
+  }
+
+  private async onFactoryLog(log: Log) {
+    let parsed;
+    try {
+      parsed = factoryInterface.parseLog(log);
+    } catch {
+      return;
+    }
+    if (parsed?.name !== "AccountCreated") return;
+    const { store, provider } = this.opts;
+    const account = getAddress(parsed.args.account);
+    this.implementation ??= getAddress(await new Contract(this.opts.factory, ["function implementation() view returns (address)"], provider).getFunction("implementation").staticCall());
+    const code = await provider.getCode(account, log.blockNumber);
+    const codeOk = code.toLowerCase() === cloneRuntime(this.implementation) ? 1 : 0;
+    const ts = await this.timestamp(log.blockNumber);
+    const args = jsonArgs(parsed);
+    store.transaction(() => {
+      store.run(
+        "INSERT OR IGNORE INTO vaults(address, creator, salt, created_block, created_tx, code_ok, threshold, min_human, config_epoch, proposal_count, updated_block) VALUES(?,?,?,?,?,?,?,?,1,0,?)",
+        account,
+        getAddress(parsed.args.creator),
+        parsed.args.salt,
+        log.blockNumber,
+        log.transactionHash,
+        codeOk,
+        Number(parsed.args.threshold),
+        Number(parsed.args.minHumanApprovals),
+        log.blockNumber,
+      );
+      (parsed.args.signers as string[]).forEach((s, i) => {
+        store.run("INSERT OR IGNORE INTO signers(vault, signer, type, since_block) VALUES(?,?,?,?)", account, getAddress(s), Number(parsed.args.signerTypes[i]), log.blockNumber);
+      });
+      this.insertEvent(account, "factory", "AccountCreated", { ...args, codeOk: codeOk === 1 }, null, log, ts);
+    });
+  }
+
+  private async onLog(log: Log, vaults: Set<string>): Promise<boolean> {
+    const address = log.address.toLowerCase();
+    const isGuard = address === this.opts.aiGuard.toLowerCase() || address === this.opts.recoveryGuard.toLowerCase();
+    const iface = !isGuard ? accountInterface : address === this.opts.aiGuard.toLowerCase() ? aiGuardInterface : recoveryGuardInterface;
+    let parsed;
+    try {
+      parsed = iface.parseLog(log);
+    } catch {
+      return false;
+    }
+    if (!parsed) return false;
+    const vault = getAddress(isGuard ? parsed.args.account : log.address);
+    if (!vaults.has(vault.toLowerCase())) return false;
+    const args = jsonArgs(parsed);
+    const ts = await this.timestamp(log.blockNumber);
+    const id = (args.proposalId ?? args.requestId) as string | undefined;
+    // Calls are not in the event; read them from the vault at that block (they never change).
+    let calls: { target: string; value: bigint; data: string }[] = [];
+    if (parsed.name === "ProposalCreated") {
+      const c = new Contract(vault, LithoVaultAccountAbi as never, this.opts.provider);
+      calls = await c.getFunction("proposalCalls").staticCall(parsed.args.proposalId, { blockTag: log.blockNumber });
+    }
+    const { store } = this.opts;
+    const block = log.blockNumber;
+    const tx = log.transactionHash;
+    store.transaction(() => {
+      this.insertEvent(vault, isGuard ? (address === this.opts.aiGuard.toLowerCase() ? "ai-guard" : "recovery-guard") : "vault", parsed.name, args, id !== undefined ? BigInt(id) : null, log, ts);
+      const a = parsed.args;
+      const setPolicy = (key: string, value: unknown) =>
+        store.run("INSERT INTO policy(vault, key, value, block, tx) VALUES(?,?,?,?,?) ON CONFLICT(vault, key) DO UPDATE SET value = excluded.value, block = excluded.block, tx = excluded.tx", vault, key, JSON.stringify(value), block, tx);
+      const agentActivity = (agent: string, kind: string, proposal: bigint | null, detail: unknown) =>
+        store.run("INSERT INTO agent_activity(vault, agent, kind, proposal_id, detail, block, tx) VALUES(?,?,?,?,?,?,?)", vault, getAddress(agent), kind, proposal === null ? null : Number(proposal), JSON.stringify(detail), block, tx);
+      switch (parsed.name) {
+        case "ProposalCreated":
+          store.run(
+            "INSERT OR IGNORE INTO proposals(vault, id, proposer, status, config_epoch, executable_at, valid_until, calls_hash, metadata_hash, created_block, created_tx) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            vault,
+            Number(a.proposalId),
+            getAddress(a.proposer),
+            "pending",
+            Number(a.configEpoch),
+            Number(a.executableAt),
+            Number(a.validUntil),
+            a.callsHash,
+            a.metadataHash,
+            block,
+            tx,
+          );
+          calls.forEach((c, i) => {
+            store.run("INSERT OR IGNORE INTO calls(vault, proposal_id, idx, target, value, data) VALUES(?,?,?,?,?,?)", vault, Number(a.proposalId), i, getAddress(c.target), c.value.toString(), c.data);
+          });
+          store.run("UPDATE vaults SET proposal_count = MAX(proposal_count, ?), updated_block = ? WHERE address = ?", Number(a.proposalId), block, vault);
+          break;
+        case "ApprovalAdded":
+        case "ApprovalRevoked":
+          store.run(
+            "INSERT INTO approvals(vault, proposal_id, signer, approved, block, tx) VALUES(?,?,?,?,?,?) ON CONFLICT(vault, proposal_id, signer) DO UPDATE SET approved = excluded.approved, block = excluded.block, tx = excluded.tx",
+            vault,
+            Number(a.proposalId),
+            getAddress(a.signer),
+            parsed.name === "ApprovalAdded" ? 1 : 0,
+            block,
+            tx,
+          );
+          break;
+        case "ProposalExecuted":
+          store.run("UPDATE proposals SET status = 'executed', executed_tx = ?, executed_by = ?, executed_block = ? WHERE vault = ? AND id = ?", tx, getAddress(a.executor), block, vault, Number(a.proposalId));
+          break;
+        case "ProposalCancelled":
+          store.run("UPDATE proposals SET status = 'cancelled', cancelled_tx = ?, cancelled_by = ?, cancelled_block = ? WHERE vault = ? AND id = ?", tx, getAddress(a.cancelledBy), block, vault, Number(a.proposalId));
+          break;
+        case "SignerAdded":
+          store.run("INSERT OR REPLACE INTO signers(vault, signer, type, since_block) VALUES(?,?,?,?)", vault, getAddress(a.signer), Number(a.signerType), block);
+          break;
+        case "SignerRemoved":
+          store.run("DELETE FROM signers WHERE vault = ? AND signer = ?", vault, getAddress(a.signer));
+          break;
+        case "SignerReplaced":
+          store.run("DELETE FROM signers WHERE vault = ? AND signer = ?", vault, getAddress(a.oldSigner));
+          store.run("INSERT OR REPLACE INTO signers(vault, signer, type, since_block) VALUES(?,?,?,?)", vault, getAddress(a.newSigner), Number(a.signerType), block);
+          break;
+        case "ThresholdChanged":
+          store.run("UPDATE vaults SET threshold = ?, updated_block = ? WHERE address = ?", Number(a.threshold), block, vault);
+          break;
+        case "MinHumanApprovalsChanged":
+          store.run("UPDATE vaults SET min_human = ?, updated_block = ? WHERE address = ?", Number(a.minHumanApprovals), block, vault);
+          break;
+        case "ConfigurationChanged":
+          store.run("UPDATE vaults SET config_epoch = ?, updated_block = ? WHERE address = ?", Number(a.newEpoch), block, vault);
+          store.run("UPDATE proposals SET status = 'stale' WHERE vault = ? AND status = 'pending' AND config_epoch < ?", vault, Number(a.newEpoch));
+          store.run("UPDATE recovery_requests SET status = 'stale' WHERE vault = ? AND status = 'pending'", vault);
+          break;
+        case "DefaultDelaySet":
+          setPolicy("defaultDelay", String(a.delay));
+          break;
+        case "SelfCallDelaySet":
+          setPolicy(`selfCallDelay:${a.selector}`, String(a.delay));
+          break;
+        case "AssetLimitSet":
+          setPolicy(`assetLimit:${getAddress(a.asset)}`, { maxPerTx: String(a.maxPerTx), maxPerDay: String(a.maxPerDay) });
+          break;
+        case "TargetAllowlistEnabled":
+          setPolicy("targetAllowlist", Boolean(a.enabled));
+          break;
+        case "TargetAllowedSet":
+          setPolicy(`allowed:${getAddress(a.target)}`, Boolean(a.allowed));
+          break;
+        case "TargetDeniedSet":
+          setPolicy(`denied:${getAddress(a.target)}`, Boolean(a.denied));
+          break;
+        case "HashApproved":
+          setPolicy(`hash:${a.hash}`, Boolean(a.approved));
+          break;
+        case "AgentPermissionSet":
+          setPolicy(`agent:${getAddress(a.agent)}`, args.permission);
+          agentActivity(a.agent, "permission", null, args.permission);
+          break;
+        case "AgentTargetSet":
+          agentActivity(a.agent, "target", null, { target: getAddress(a.target), allowed: a.allowed });
+          break;
+        case "AgentSelectorSet":
+          agentActivity(a.agent, "selector", null, { selector: a.selector, allowed: a.allowed });
+          break;
+        case "AgentAssetLimitSet":
+          agentActivity(a.agent, "limit", null, { asset: getAddress(a.asset), maxPerTx: String(a.maxPerTx), maxPerDay: String(a.maxPerDay) });
+          break;
+        case "AgentRevoked":
+          agentActivity(a.agent, "revoked", null, {});
+          break;
+        case "AgentActivity":
+          agentActivity(a.agent, "counted", a.proposalId, {});
+          break;
+        case "AIConfigSet":
+          setPolicy("ai", args.config);
+          break;
+        case "AIAssessmentRecorded":
+          store.run(
+            "INSERT OR REPLACE INTO ai_assessments(vault, proposal_id, risk, recommendation, receipt_hash, expires_at, block, tx) VALUES(?,?,?,?,?,?,?,?)",
+            vault,
+            Number(a.proposalId),
+            Number(a.riskScore),
+            Number(a.recommendation),
+            a.receiptHash,
+            Number(a.expiresAt),
+            block,
+            tx,
+          );
+          break;
+        case "RecoveryConfigured":
+          setPolicy("recovery", args.config);
+          break;
+        case "RecoveryProposed":
+          store.run(
+            "INSERT OR IGNORE INTO recovery_requests(vault, id, old_signer, new_signer, proposer, execute_after, expires_at, status, approvals, block) VALUES(?,?,?,?,?,?,?,?,0,?)",
+            vault,
+            Number(a.requestId),
+            getAddress(a.oldSigner),
+            getAddress(a.newSigner),
+            getAddress(a.guardian),
+            Number(a.executeAfter),
+            Number(a.expiresAt),
+            "pending",
+            block,
+          );
+          break;
+        case "RecoveryApproved":
+          store.run("UPDATE recovery_requests SET approvals = approvals + 1 WHERE vault = ? AND id = ?", vault, Number(a.requestId));
+          break;
+        case "RecoveryCancelled":
+          store.run("UPDATE recovery_requests SET status = 'cancelled' WHERE vault = ? AND id = ?", vault, Number(a.requestId));
+          break;
+        case "RecoveryExecuted":
+          store.run("UPDATE recovery_requests SET status = 'executed' WHERE vault = ? AND id = ?", vault, Number(a.requestId));
+          break;
+        default:
+          break;
+      }
+    });
+    return true;
+  }
+
+  /** Finds reverted transactions sent to vaults (failed executions, approvals, proposals). */
+  private async scanFailedExecutions(from: number, to: number, vaults: Set<string>) {
+    const { provider, store } = this.opts;
+    for (let n = from; n <= to; n++) {
+      const block = await provider.getBlock(n, true);
+      if (!block) continue;
+      for (const tx of block.prefetchedTransactions) {
+        if (!tx.to || !vaults.has(tx.to.toLowerCase())) continue;
+        const receipt = await provider.getTransactionReceipt(tx.hash);
+        if (!receipt || receipt.status !== 0) continue;
+        let method = tx.data.slice(0, 10);
+        let proposalId: number | null = null;
+        try {
+          const parsed = accountInterface.parseTransaction({ data: tx.data, value: tx.value });
+          if (parsed) {
+            method = parsed.name;
+            if (["execute", "executeWithSignatures", "approve", "approveWithSignatures", "revoke", "cancel"].includes(parsed.name)) proposalId = Number(parsed.args[0]);
+          }
+        } catch {
+          // unknown method
+        }
+        const vault = getAddress(tx.to);
+        const inserted = store.run(
+          "INSERT OR IGNORE INTO failed_executions(vault, tx, sender, method, proposal_id, block, timestamp) VALUES(?,?,?,?,?,?,?)",
+          vault,
+          tx.hash,
+          getAddress(tx.from),
+          method,
+          proposalId,
+          n,
+          block.timestamp,
+        );
+        if (Number(inserted.changes) > 0) {
+          store.run(
+            "INSERT OR IGNORE INTO events(vault, source, name, args, proposal_id, block, log_index, tx, timestamp) VALUES(?,?,?,?,?,?,?,?,?)",
+            vault,
+            "tx",
+            "TransactionFailed",
+            JSON.stringify({ method, sender: getAddress(tx.from) }),
+            proposalId,
+            n,
+            -1 - (tx.index ?? 0),
+            tx.hash,
+            block.timestamp,
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * Re-reads a vault's configuration from the contract and corrects the index where it drifted.
+   * Returns the differences found (the monitor alerts on them).
+   */
+  async reconcile(vault: string): Promise<string[]> {
+    const { store, provider } = this.opts;
+    const c = new Contract(vault, LithoVaultAccountAbi as never, provider);
+    const [threshold, minHuman, epoch, count, [signers, types]] = await Promise.all([
+      c.getFunction("threshold").staticCall(),
+      c.getFunction("minHumanApprovals").staticCall(),
+      c.getFunction("configEpoch").staticCall(),
+      c.getFunction("proposalCount").staticCall(),
+      c.getFunction("getSigners").staticCall(),
+    ]);
+    const row = store.get<{ threshold: number; min_human: number; config_epoch: number; proposal_count: number }>("SELECT threshold, min_human, config_epoch, proposal_count FROM vaults WHERE address = ?", vault);
+    if (!row) return [];
+    const diffs: string[] = [];
+    if (row.threshold !== Number(threshold)) diffs.push(`threshold ${row.threshold} → ${threshold}`);
+    if (row.min_human !== Number(minHuman)) diffs.push(`minHuman ${row.min_human} → ${minHuman}`);
+    if (row.config_epoch !== Number(epoch)) diffs.push(`epoch ${row.config_epoch} → ${epoch}`);
+    if (row.proposal_count > Number(count)) diffs.push(`proposalCount ${row.proposal_count} → ${count}`);
+    const indexed = store.all<{ signer: string; type: number }>("SELECT signer, type FROM signers WHERE vault = ? ORDER BY signer", vault);
+    const actual = (signers as string[]).map((s, i) => ({ signer: getAddress(s), type: Number(types[i]) })).sort((a, b) => (a.signer < b.signer ? -1 : 1));
+    if (JSON.stringify(indexed) !== JSON.stringify(actual)) diffs.push("signer set differs");
+    if (diffs.length) {
+      store.transaction(() => {
+        store.run("UPDATE vaults SET threshold = ?, min_human = ?, config_epoch = ?, proposal_count = MIN(proposal_count, ?) WHERE address = ?", Number(threshold), Number(minHuman), Number(epoch), Number(count), vault);
+        store.run("DELETE FROM signers WHERE vault = ?", vault);
+        for (const s of actual) store.run("INSERT INTO signers(vault, signer, type, since_block) VALUES(?,?,?,?)", vault, s.signer, s.type, this.lastBlock);
+      });
+      this.log(`Reconciled ${vault}: ${diffs.join(", ")}`);
+    }
+    return diffs;
+  }
+}
+
+/** Topic filter helper for guard events of one vault (account is the first indexed argument). */
+export function accountTopic(vault: string): string {
+  return zeroPadValue(getAddress(vault), 32);
+}

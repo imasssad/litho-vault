@@ -1,0 +1,32 @@
+{
+  "name": "@litho-vault/monitor",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Alerting for Litho Vault: rules over the indexer's event stream, delivered by email, Telegram, Slack or webhook",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning dist/main.mjs",
+    "dev": "tsx src/main.ts",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/main.mjs --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@litho-vault/indexer": "1.0.0",
+    "@litho-vault/sdk": "1.0.0",
+    "ethers": "6.17.0",
+    "nodemailer": "10.0.11"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.4",
+    "@types/nodemailer": "8.0.2",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "5.0.2"
+  }
+}

@@ -108,6 +108,8 @@ jobs:
       - run: npm test -w @litho-vault/walletconnect
       - run: npm test -w @litho-vault/extension
       - run: npm test -w @litho-vault/desktop
+      - run: npm test -w @litho-vault/indexer
+      - run: npm test -w @litho-vault/monitor
 
   web:
     name: Web app — build and browser tests
