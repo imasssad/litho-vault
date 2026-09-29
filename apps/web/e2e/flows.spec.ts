@@ -17,7 +17,7 @@ async function proposeTransfer(page: import("@playwright/test").Page, vault: str
   return Number(page.url().match(/\/proposals\/(\d+)/)![1]);
 }
 
-test.describe("Thanos MultiSig main flows", () => {
+test.describe("Litho Vault main flows", () => {
   test("create a 2-of-3 vault, propose, approve with a second signer and execute", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 2);

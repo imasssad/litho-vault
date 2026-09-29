@@ -19,13 +19,13 @@ const connect = ["'self'", rpc, indexer, ...walletConnect].filter(Boolean).join(
 
 const manifest = {
   manifest_version: 3,
-  name: "Thanos MultiSig",
+  name: "Litho Vault",
   version: pkg.version,
   description: "Multi-signature Litho Vault accounts on Lithosphere, with Thanos Wallet.",
   minimum_chrome_version: "116",
   action: {
     default_popup: "popup.html",
-    default_title: "Thanos MultiSig",
+    default_title: "Litho Vault",
     default_icon: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" },
   },
   icons: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" },

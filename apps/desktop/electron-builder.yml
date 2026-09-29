@@ -1,7 +1,7 @@
 appId: fi.thanos.multisig
-productName: Thanos MultiSig
+productName: Litho Vault
 # The package name is scoped (@litho-vault/desktop), which is not a valid file name.
-executableName: thanos-multisig
+executableName: litho-vault
 copyright: Copyright © Thanos
 directories:
   output: release

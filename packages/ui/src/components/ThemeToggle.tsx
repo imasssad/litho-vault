@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 
 type ThemeChoice = "system" | "dark" | "light";
 
-const KEY = "thanos-multisig:theme";
+const KEY = "litho-vault:theme";
+/** Key used before the rename to Litho Vault; read so a saved choice survives the update. */
+const LEGACY_KEY = "thanos-multisig:theme";
 
 /** The saved choice on this device ("system" follows the operating system's setting). */
 function readTheme(): ThemeChoice {
   try {
-    const value = window.localStorage.getItem(KEY);
+    const value = window.localStorage.getItem(KEY) ?? window.localStorage.getItem(LEGACY_KEY);
     return value === "dark" || value === "light" ? value : "system";
   } catch {
     return "system";
@@ -22,6 +24,7 @@ function applyTheme(choice: ThemeChoice) {
 
 function saveTheme(choice: ThemeChoice) {
   try {
+    window.localStorage.removeItem(LEGACY_KEY);
     if (choice === "system") window.localStorage.removeItem(KEY);
     else window.localStorage.setItem(KEY, choice);
   } catch {

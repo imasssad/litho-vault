@@ -1,12 +1,12 @@
-# Litho Vault + Thanos MultiSig
+# Litho Vault
 
-LEP100-15 multisignature smart accounts for Lithosphere (chain ID 9005), and **Thanos MultiSig**, the
-app that manages them on the web, in a browser extension, on Windows and macOS, and on iOS and Android.
+LEP100-15 multisignature smart accounts for Lithosphere (chain ID 9005), and the **Litho Vault** app
+that manages them on the web, in a browser extension, on Windows and macOS, and on iOS and Android.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | 1 | Account, factory and guard contracts; security and fuzz test suite; contract CI | Delivered: `packages/contracts` |
-| 2 | SDK; Thanos MultiSig features and the 14-field transaction review; signing (injected wallets, WalletConnect, Thanos extension, off-chain approvals); web, extension, desktop and mobile apps; browser and SDK tests; builds for every platform | Delivered: `packages/sdk`, `app-core`, `ui`, `walletconnect`, `apps/*` |
+| 2 | SDK; Litho Vault app features and the 14-field transaction review; signing (injected wallets, WalletConnect, Thanos extension, off-chain approvals); web, extension, desktop and mobile apps; browser and SDK tests; builds for every platform | Delivered: `packages/sdk`, `app-core`, `ui`, `walletconnect`, `apps/*` |
 | 3 | Executable LEP100-15 conformance suite; indexer and API; monitoring and alerts; full CI/CD with deploy gating; mainnet integration and the 16-step rehearsal; launch pack | Delivered: `conformance/`, `services/*`, `packages/launch`, `.github/workflows`, `docs/` |
 
 Mainnet deployment and funding follow the independent audit ([docs/LAUNCH_RUNBOOK.md](docs/LAUNCH_RUNBOOK.md)).
@@ -54,7 +54,7 @@ The Signature, Timelock, Policy, Budget and Agent guards live in the account. Th
 
 Emergency actions (cancelling a proposal or a recovery request, revoking an agent) skip the timelock, so a response is never slowed down by it.
 
-## Thanos MultiSig
+## Litho Vault app
 
 One code base for every platform: shared React screens (web, extension, desktop) and a React Native app
 (iOS, Android), all on the same SDK and app core.

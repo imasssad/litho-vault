@@ -69,7 +69,7 @@ jobs:
         with: { name: web-dist, path: apps/web/dist/ }
       - name: Container image builds
         run: |
-          docker build -f apps/web/Dockerfile -t thanos-multisig-web:${{ github.sha }} \
+          docker build -f apps/web/Dockerfile -t litho-vault-web:${{ github.sha }} \
             --build-arg VITE_CHAIN_ID --build-arg VITE_RPC_URL --build-arg VITE_EXPLORER_URL \
             --build-arg VITE_FACTORY --build-arg VITE_LENS --build-arg VITE_AI_GUARD --build-arg VITE_RECOVERY_GUARD \
             --build-arg VITE_DEPLOY_BLOCK --build-arg VITE_INDEXER_URL --build-arg VITE_WALLETCONNECT_PROJECT_ID .
@@ -222,12 +222,12 @@ jobs:
         working-directory: apps/mobile/ios
         run: |
           set -o pipefail
-          xcodebuild -workspace ThanosMultiSig.xcworkspace -scheme ThanosMultiSig -configuration Release \
+          xcodebuild -workspace LithoVault.xcworkspace -scheme LithoVault -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO | tail -n 200
-          cd build/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/ThanosMultiSig-simulator.zip" ThanosMultiSig.app
+          cd build/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/LithoVault-simulator.zip" LithoVault.app
       - uses: actions/upload-artifact@v4
         with:
           name: ios-simulator-app
-          path: ThanosMultiSig-simulator.zip
+          path: LithoVault-simulator.zip
           if-no-files-found: error

@@ -22,7 +22,7 @@ export interface AppConfig {
  * `process.env.EXPO_PUBLIC_*`, …). Unknown or malformed values throw at startup instead of
  * silently pointing the app somewhere else.
  */
-export function configFromEnv(env: Record<string, string | undefined>, prefix: string, appName = "Thanos MultiSig"): AppConfig {
+export function configFromEnv(env: Record<string, string | undefined>, prefix: string, appName = "Litho Vault"): AppConfig {
   const chain = chainFromEnv(env, prefix);
   const get = (key: string) => env[`${prefix}${key}`]?.trim() || undefined;
   const indexerUrl = get("INDEXER_URL");

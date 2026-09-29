@@ -1,6 +1,6 @@
-# Thanos MultiSig — user guide
+# Litho Vault — user guide
 
-Thanos MultiSig manages **Litho Vaults**: shared accounts on Lithosphere that move funds only when
+The Litho Vault app manages **vaults**: shared accounts on Lithosphere that move funds only when
 enough of their owners (signers) approve. The same features are available on the web, in the browser
 extension, on Windows and macOS, and on iOS and Android.
 

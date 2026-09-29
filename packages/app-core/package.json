@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
-  "description": "Platform-independent state, hooks and actions shared by the Thanos MultiSig apps",
+  "description": "Platform-independent state, hooks and actions shared by the Litho Vault apps",
   "type": "module",
   "sideEffects": false,
   "exports": {

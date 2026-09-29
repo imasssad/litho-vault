@@ -36,7 +36,7 @@ export default function Layout() {
         <RestoreSession />
         <StatusBar style="auto" />
         <Stack screenOptions={{ headerStyle: { backgroundColor: t.panel }, headerTintColor: t.text, contentStyle: { backgroundColor: t.bg } }}>
-          <Stack.Screen name="index" options={{ title: "Thanos MultiSig" }} />
+          <Stack.Screen name="index" options={{ title: "Litho Vault" }} />
           <Stack.Screen name="connect" options={{ title: "Connect a wallet", presentation: "modal" }} />
           <Stack.Screen name="create" options={{ title: "Create vault" }} />
           <Stack.Screen name="import" options={{ title: "Import or watch" }} />

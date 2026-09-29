@@ -1,6 +1,6 @@
 # Security review and hardening — Milestones 2 and 3
 
-Internal review of the SDK, the Thanos MultiSig apps (web, extension, desktop, mobile), the indexer,
+Internal review of the SDK, the Litho Vault apps (web, extension, desktop, mobile), the indexer,
 the alert monitor and the launch tooling. It complements [SECURITY_TEST_MATRIX.md](SECURITY_TEST_MATRIX.md)
 (contracts, Milestone 1). It is **not** a substitute for the independent audit (Tasklist §14); the
 scope for that audit is in [AUDIT_HANDOFF.md](AUDIT_HANDOFF.md).

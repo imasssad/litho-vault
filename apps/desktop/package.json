@@ -1,12 +1,12 @@
 {
   "name": "@litho-vault/desktop",
-  "productName": "Thanos MultiSig",
+  "productName": "Litho Vault",
   "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "Thanos MultiSig for Windows and macOS",
-  "desktopName": "thanos-multisig.desktop",
+  "description": "Litho Vault for Windows and macOS",
+  "desktopName": "litho-vault.desktop",
   "author": "Thanos",
   "main": "dist-electron/main.cjs",
   "scripts": {

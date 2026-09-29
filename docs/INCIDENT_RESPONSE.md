@@ -1,6 +1,6 @@
 # Incident response
 
-Template and playbooks for security incidents affecting Litho Vault accounts, the Thanos MultiSig apps
+Template and playbooks for security incidents affecting Litho Vault accounts, the Litho Vault apps
 or the supporting services. Fill in the contacts before launch and rehearse one playbook per quarter.
 
 ## Contacts

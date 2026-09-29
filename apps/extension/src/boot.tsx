@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { configFromEnv } from "@litho-vault/app-core";
-import { ThanosMultiSigApp } from "@litho-vault/ui";
+import { LithoVaultApp } from "@litho-vault/ui";
 import "@litho-vault/ui/styles.css";
 import "./extension.css";
 import { chromeStore } from "./storage";
@@ -22,7 +22,7 @@ export function boot(view: "popup" | "app") {
             </button>
           </div>
         )}
-        <ThanosMultiSigApp
+        <LithoVaultApp
           config={config}
           store={chromeStore}
           platform={{

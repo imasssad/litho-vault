@@ -2,7 +2,7 @@
   "name": "litho-vault",
   "private": true,
   "version": "1.0.0",
-  "description": "Litho Vault + Thanos MultiSig: LEP100-15 smart-account infrastructure for Lithosphere",
+  "description": "Litho Vault: LEP100-15 smart-account infrastructure for Lithosphere",
   "license": "Apache-2.0",
   "workspaces": [
     "packages/*",

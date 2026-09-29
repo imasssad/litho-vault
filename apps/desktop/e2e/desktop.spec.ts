@@ -15,7 +15,7 @@ test("the desktop app starts with the security baseline in place", async () => {
   const app = await electron.launch({ args, env: { ...process.env, ELECTRON_ENABLE_LOGGING: "1" }, timeout: 60_000 });
   app.process().stderr?.on("data", (d: Buffer) => process.stderr.write(`[electron] ${d}`));
   const page = await app.firstWindow();
-  await expect(page.locator(".brand")).toContainText("Thanos MultiSig");
+  await expect(page.locator(".brand")).toContainText("Litho Vault");
   expect(page.url()).toBe("app://bundle/index.html");
 
   const prefs = await app.evaluate(({ BrowserWindow }) => {

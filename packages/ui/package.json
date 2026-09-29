@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
-  "description": "Thanos MultiSig user interface (React DOM) shared by web, browser extension and desktop",
+  "description": "Litho Vault user interface (React DOM) shared by web, browser extension and desktop",
   "type": "module",
   "sideEffects": ["*.css"],
   "exports": {

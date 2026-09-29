@@ -31,7 +31,7 @@ async function createWindow() {
     height: 840,
     minWidth: 820,
     minHeight: 620,
-    title: "Thanos MultiSig",
+    title: "Litho Vault",
     show: false,
     backgroundColor: "#080809",
     webPreferences: {

@@ -2,7 +2,7 @@
 // reason on the start-up screen instead of leaving it spinning.
 (function () {
   try {
-    var theme = window.localStorage.getItem("thanos-multisig:theme");
+    var theme = window.localStorage.getItem("litho-vault:theme") || window.localStorage.getItem("thanos-multisig:theme");
     if (theme === "dark" || theme === "light") document.documentElement.setAttribute("data-theme", theme);
   } catch (e) {
     /* storage unavailable */
@@ -48,7 +48,7 @@
     box.hidden = false;
     box.textContent = "";
     var title = document.createElement("strong");
-    title.textContent = "Thanos MultiSig could not start. ";
+    title.textContent = "Litho Vault could not start. ";
     var detail = document.createElement("code");
     detail.textContent = message;
     box.appendChild(title);

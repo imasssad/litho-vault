@@ -165,7 +165,7 @@ function Shell({ platform }: { platform: PlatformOptions }) {
           </span>
           <span className="brand-text">
             <span className="brand-name">{config.appName}</span>
-            <span className="brand-sub">Litho Vault · LEP100-15</span>
+            <span className="brand-sub">Multisig vaults · LEP100-15</span>
           </span>
         </Link>
         <nav className="sidenav" aria-label="Main">
@@ -200,8 +200,8 @@ function Shell({ platform }: { platform: PlatformOptions }) {
   );
 }
 
-/** The complete Thanos MultiSig app. Each platform passes its configuration, storage and wallet options. */
-export function ThanosMultiSigApp({ config, store, platform }: { config: AppConfig; store: KeyValueStore; platform: PlatformOptions }) {
+/** The complete Litho Vault app. Each platform passes its configuration, storage and wallet options. */
+export function LithoVaultApp({ config, store, platform }: { config: AppConfig; store: KeyValueStore; platform: PlatformOptions }) {
   return (
     <VaultAppProvider config={config} store={store}>
       <Shell platform={platform} />
