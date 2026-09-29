@@ -28,7 +28,7 @@ export interface InjectOptions {
   rdns?: string;
   /** Announce a second provider claiming the same identity (spoofing test). */
   impostor?: boolean;
-  /** "legacy": only window.ethereum, no EIP-6963; "late": announces itself 2 s after load. */
+  /** "legacy": only window.thanos, no EIP-6963; "late": announces itself 2 s after load. */
   mode?: "eip6963" | "legacy" | "late";
 }
 
@@ -66,7 +66,8 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
       const wallets = [make("0f6e3a1c-2b4d-4e5f-8a9b-1c2d3e4f5a6b", name)];
       if (impostor) wallets.push(make("1f6e3a1c-2b4d-4e5f-8a9b-1c2d3e4f5a6b", name));
       if (mode === "legacy") {
-        (window as unknown as { ethereum: unknown }).ethereum = Object.assign(wallets[0]!.provider, { isThanos: true });
+        // Like Thanos Wallet on a page where its EIP-6963 announcement fails.
+        (window as unknown as { thanos: unknown }).thanos = wallets[0]!.provider;
         return;
       }
       const announce = () => wallets.forEach((w) => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze(w) })));

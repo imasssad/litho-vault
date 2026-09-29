@@ -141,11 +141,16 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
                         <span className="muted mono"> {w.source ?? w.info.rdns}</span>
                       </span>
                     </button>
-                    {w.flags.length > 0 && (
+                    {(w.flags.length > 0 || (w.notices?.length ?? 0) > 0) && (
                       <ul className="warnings">
                         {w.flags.map((f) => (
                           <li key={f} className="warning warning-danger">
                             {f}
+                          </li>
+                        ))}
+                        {w.notices?.map((n) => (
+                          <li key={n} className="warning warning-warning">
+                            {n}
                           </li>
                         ))}
                       </ul>

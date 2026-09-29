@@ -6,6 +6,7 @@
  * and the user chooses. The choice is pinned by uuid and rdns for the session.
  */
 import type { Eip1193Provider } from "./wallet";
+import { THANOS_WALLET_ICON } from "./wallet-icons";
 
 export interface Eip6963ProviderInfo {
   uuid: string;
@@ -19,6 +20,8 @@ export interface DiscoveredWallet {
   provider: Eip1193Provider;
   /** Reasons to distrust this announcement; empty when nothing looks wrong. */
   flags: string[];
+  /** Things worth knowing that are not a sign of an attack (shown as notices, not warnings). */
+  notices?: string[];
   /** For wallets found without EIP-6963: the page global they were found on. */
   source?: "window.ethereum" | "window.thanos";
 }
@@ -73,15 +76,19 @@ export function legacyInjected(): DiscoveredWallet | null {
   const source = typeof w.ethereum?.request === "function" ? "window.ethereum" : typeof w.thanos?.request === "function" ? "window.thanos" : null;
   if (!source) return null;
   const eth = (source === "window.ethereum" ? w.ethereum : w.thanos)!;
-  const claims = source === "window.thanos" || eth.isThanos ? "Thanos Wallet" : eth.isRabby ? "Rabby" : eth.isMetaMask ? "MetaMask" : null;
-  const flags = [`Found only as ${source}, so the page cannot verify which extension this is. If several wallets are installed, check it is the one you expect.`];
-  // Wallets that build their EIP-6963 announcement with crypto.randomUUID (Thanos Wallet does)
-  // cannot announce on plain-http pages, where that function does not exist.
-  if (!window.isSecureContext) flags.push("This page is served over plain http, where some wallets (including Thanos Wallet) cannot identify themselves. Use the https address once it is set up.");
+  const thanos = source === "window.thanos" || eth.isThanos === true;
+  const claims = thanos ? "Thanos Wallet" : eth.isRabby ? "Rabby" : eth.isMetaMask ? "MetaMask" : null;
+  const notices = [
+    `Found as ${source} instead of through the wallet standard, so the page cannot confirm which extension this is. If you have several wallets installed, check the approval pop-up comes from the one you expect.`,
+  ];
+  // Wallets that build their EIP-6963 announcement with crypto.randomUUID cannot announce on
+  // plain-http pages where it is missing (the web app's boot script adds it; this covers the rest).
+  if (!window.isSecureContext) notices.push("This page is served over plain http. Use the https address once it is set up.");
   return {
-    info: { uuid: LEGACY_UUID, name: claims ? `Browser wallet (says ${claims})` : "Browser wallet", icon: "", rdns: LEGACY_RDNS },
+    info: { uuid: LEGACY_UUID, name: claims ?? "Browser wallet", icon: thanos ? THANOS_WALLET_ICON : "", rdns: LEGACY_RDNS },
     provider: eth,
-    flags,
+    flags: [],
+    notices,
     source,
   };
 }

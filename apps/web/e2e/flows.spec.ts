@@ -222,11 +222,15 @@ test.describe("wallet safety", () => {
     await expect(page.getByTestId("wallet-address")).toHaveCount(0);
   });
 
-  test("a wallet that only injects window.ethereum is offered, flagged, and connects", async ({ page }) => {
+  test("Thanos Wallet found only as window.thanos is shown with its name and icon, with a notice, and connects", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), mode: "legacy" });
     await page.goto("/");
     await page.getByTestId("connect").click();
-    await expect(page.getByText("Found only as window.ethereum")).toBeVisible();
+    const option = page.getByTestId("wallet-injected.window-ethereum");
+    await expect(option).toContainText("Thanos Wallet");
+    await expect(option.locator("img")).toHaveAttribute("src", /^data:image\/png;base64,/);
+    await expect(page.locator(".warning-warning").first()).toContainText("Found as window.thanos");
+    await expect(page.locator(".warning-danger")).toHaveCount(0);
     await page.getByTestId("wallet-injected.window-ethereum").click();
     await expect(page.getByTestId("wallet-address")).toBeVisible();
   });
@@ -250,6 +254,13 @@ test.describe("wallet safety", () => {
     await page.goto("/");
     await page.getByTestId("connect").click();
     await expect(page.getByTestId("no-wallet")).toContainText("security policy blocked a script from a browser extension");
+  });
+
+  test("wallets that need crypto.randomUUID can announce themselves on plain http", async ({ page }) => {
+    // localhost counts as secure; remove randomUUID as a plain-http page would not have it.
+    await page.addInitScript(() => Object.defineProperty(Crypto.prototype, "randomUUID", { value: undefined, configurable: true }));
+    await page.goto("/");
+    expect(await page.evaluate(() => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(crypto.randomUUID()))).toBe(true);
   });
 
   test("the page ships a strict Content Security Policy", async ({ page }) => {

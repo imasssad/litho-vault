@@ -8,6 +8,27 @@
     /* storage unavailable */
   }
 
+  // Browsers only provide crypto.randomUUID on https pages. Wallet extensions such as Thanos Wallet
+  // use it to announce themselves (EIP-6963), so on a plain-http address they would stay hidden.
+  // Provide it from crypto.getRandomValues (available everywhere) before the wallets load.
+  try {
+    if (window.crypto && typeof window.crypto.getRandomValues === "function" && typeof window.crypto.randomUUID !== "function") {
+      Object.defineProperty(window.crypto, "randomUUID", {
+        configurable: true,
+        value: function randomUUID() {
+          var b = window.crypto.getRandomValues(new Uint8Array(16));
+          b[6] = (b[6] & 0x0f) | 0x40; // version 4
+          b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
+          var h = [];
+          for (var i = 0; i < 16; i++) h.push((b[i] + 0x100).toString(16).slice(1));
+          return h.slice(0, 4).join("") + "-" + h.slice(4, 6).join("") + "-" + h.slice(6, 8).join("") + "-" + h.slice(8, 10).join("") + "-" + h.slice(10).join("");
+        },
+      });
+    }
+  } catch (e) {
+    /* leave it: wallets are still found through the fallback */
+  }
+
   // The app ships no inline scripts, so a blocked inline or extension script comes from a browser
   // extension (typically a wallet injecting its provider). The connect dialog explains it.
   document.addEventListener("securitypolicyviolation", function (event) {
