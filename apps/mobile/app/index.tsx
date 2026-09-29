@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { View } from "react-native";
 import { saveLastWallet, useApp } from "@litho-vault/app-core";
 import { shortAddress } from "@litho-vault/sdk";
-import { AddressText, Badge, Button, Card, Row, Screen, T } from "../src/components/ui";
+import { AddressText, Badge, Button, Card, Identicon, Row, Screen, T } from "../src/components/ui";
 
 export default function Home() {
   const { userData, config, session, setSession, store, updateUserData } = useApp();
@@ -36,9 +36,15 @@ export default function Home() {
           <T muted>No vaults yet. Create one, or import an existing vault by its address.</T>
         ) : (
           vaults.map((v) => (
-            <View key={v.address} style={{ paddingVertical: 8, gap: 4 }}>
-              <Button title={v.name} onPress={() => router.push(`/vault/${v.address}`)} />
-              <AddressText address={v.address} />
+            <View key={v.address} style={{ paddingVertical: 8, gap: 6 }}>
+              <Row>
+                <Identicon address={v.address} size={36} />
+                <View style={{ flex: 1 }}>
+                  <T bold>{v.name}</T>
+                  <AddressText address={v.address} noIcon />
+                </View>
+              </Row>
+              <Button title="Open" kind="primary" onPress={() => router.push(`/vault/${v.address}`)} />
               <Button title="Remove" onPress={() => void updateUserData((d) => ({ ...d, vaults: d.vaults.filter((x) => x.address !== v.address) }))} />
             </View>
           ))

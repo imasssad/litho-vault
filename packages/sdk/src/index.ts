@@ -9,6 +9,7 @@ export * from "./factory";
 export * from "./fees";
 export * from "./format";
 export * from "./history";
+export * from "./identicon";
 export * from "./inspect";
 export * from "./policy";
 export * from "./presets";

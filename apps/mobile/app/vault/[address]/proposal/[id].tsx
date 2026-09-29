@@ -158,6 +158,14 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
       {open && (
         <Card title="Off-chain approvals">
           <T muted>Collect gas-free signatures from signers, then anyone can submit them.</T>
+          <View style={{ gap: 4, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: t.border }} testID="device-hashes">
+            <T bold>Signing with a Ledger or Trezor? Compare these on the device</T>
+            <T muted style={{ fontSize: 12 }}>Domain hash</T>
+            <T mono selectable>{details.deviceHashes.domainHash}</T>
+            <T muted style={{ fontSize: 12 }}>Message hash</T>
+            <T mono selectable>{details.deviceHashes.messageHash}</T>
+            <T muted style={{ fontSize: 12 }}>If the device shows different values, reject on the device: you are not signing this proposal.</T>
+          </View>
           {check?.valid.map((s) => (
             <Row key={s.signer}>
               <T>✔</T>

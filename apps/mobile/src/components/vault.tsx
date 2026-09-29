@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
 import type { VaultSnapshot } from "@litho-vault/sdk";
-import { AddressText, Badge, Button, ErrorText, Loading, Screen, T } from "./ui";
+import { AddressText, Badge, Button, ErrorText, Identicon, Loading, Screen, T } from "./ui";
 
 const SECTIONS = [
   ["", "Overview"],
@@ -18,19 +18,25 @@ const SECTIONS = [
 
 /** Loads the vault and renders one section with the section switcher on top. */
 export function VaultScreen({ address, children }: { address: string; children: (snapshot: VaultSnapshot) => ReactNode }) {
-  const { userData, session } = useApp();
+  const { userData, session, config } = useApp();
   const snapshot = useSnapshot(address);
   const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
   const role = roleOf(snapshot.data, session?.address);
   return (
     <Screen>
-      <View style={{ gap: 4 }}>
-        <T bold style={{ fontSize: 20 }}>
-          {saved?.name ?? "Vault"}
-        </T>
-        <AddressText address={address} full />
+      <View style={{ gap: 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Identicon address={address} size={44} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T bold style={{ fontSize: 20 }}>
+              {saved?.name ?? "Vault"}
+            </T>
+            <AddressText address={address} noIcon />
+          </View>
+        </View>
         {snapshot.data && (
-          <View style={{ flexDirection: "row", gap: 6 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            <Badge tone={config.chain.testnet ? "warning" : "muted"}>{config.chain.name}</Badge>
             <Badge tone="info">
               {`${snapshot.data.threshold} of ${snapshot.data.counts.humans} humans`}
             </Badge>

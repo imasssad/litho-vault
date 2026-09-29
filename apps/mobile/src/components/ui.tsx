@@ -4,39 +4,50 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useColorScheme, type TextStyle, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useApp } from "@litho-vault/app-core";
-import { PROPOSAL_STATE_LABEL, SIGNER_TYPE_LABEL, shortAddress, type ProposalState, type SignerType, type Warning } from "@litho-vault/sdk";
+import { PROPOSAL_STATE_LABEL, SIGNER_TYPE_LABEL, identiconPattern, shortAddress, type ProposalState, type SignerType, type Warning } from "@litho-vault/sdk";
 
+// The Thanos palette, the same values as the web app's stylesheet.
 const LIGHT = {
-  bg: "#f6f7fb",
+  bg: "#f4f4f7",
   panel: "#ffffff",
-  text: "#151a2d",
-  muted: "#5c6378",
-  border: "#dde1ec",
-  primary: "#4b3fd9",
-  danger: "#c62b3b",
-  dangerBg: "#fdecee",
-  warning: "#a35d00",
-  warningBg: "#fff4e0",
-  success: "#17804a",
-  successBg: "#e6f6ed",
-  info: "#2457b8",
-  infoBg: "#e8effc",
+  panel2: "#f4f4f7",
+  text: "#0a0a0f",
+  muted: "#52525b",
+  faint: "#71717a",
+  border: "#d4d4d8",
+  primary: "#3b7af7",
+  primarySoft: "rgba(59, 122, 247, 0.1)",
+  accent: "#8b7df7",
+  accentSoft: "rgba(139, 125, 247, 0.12)",
+  danger: "#dc2626",
+  dangerBg: "#fdecec",
+  warning: "#a16207",
+  warningBg: "#fef6d8",
+  success: "#16a34a",
+  successBg: "#e6f6ec",
+  info: "#3b7af7",
+  infoBg: "#e8f0fe",
 };
 const DARK: typeof LIGHT = {
-  bg: "#0f1220",
-  panel: "#171b2e",
-  text: "#e8eaf4",
-  muted: "#9aa1b8",
-  border: "#2a3050",
-  primary: "#7b70ff",
-  danger: "#ff6b7a",
-  dangerBg: "#3a1920",
-  warning: "#ffb547",
-  warningBg: "#3a2c12",
-  success: "#4cd38a",
-  successBg: "#12301f",
-  info: "#7aa7ff",
-  infoBg: "#16254a",
+  bg: "#080809",
+  panel: "#141418",
+  panel2: "#1c1c22",
+  text: "#f0f0f4",
+  muted: "#9696aa",
+  faint: "#6e6e7c",
+  border: "#282834",
+  primary: "#3b7af7",
+  primarySoft: "rgba(59, 122, 247, 0.14)",
+  accent: "#8b7df7",
+  accentSoft: "rgba(139, 125, 247, 0.14)",
+  danger: "#f87171",
+  dangerBg: "rgba(248, 113, 113, 0.12)",
+  warning: "#eab308",
+  warningBg: "rgba(234, 179, 8, 0.12)",
+  success: "#10b981",
+  successBg: "rgba(16, 185, 129, 0.12)",
+  info: "#3b7af7",
+  infoBg: "rgba(59, 122, 247, 0.12)",
 };
 
 export function useTheme() {
@@ -173,14 +184,28 @@ export function AddressField(props: { label: string; value: string; onChangeText
   );
 }
 
-export function AddressText({ address, full }: { address: string; full?: boolean }) {
+/** The address's identicon: the same pattern as on the web, drawn with plain views. */
+export function Identicon({ address, size = 18 }: { address: string; size?: number }) {
+  const { fg, bg, cells } = identiconPattern(address);
+  const cell = size / 5;
+  return (
+    <View style={{ width: size, height: size, backgroundColor: bg, borderRadius: Math.max(3, size / 5), overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {cells.map(([x, y]) => (
+        <View key={`${x}-${y}`} style={{ position: "absolute", left: x * cell, top: y * cell, width: cell, height: cell, backgroundColor: fg }} />
+      ))}
+    </View>
+  );
+}
+
+export function AddressText({ address, full, noIcon }: { address: string; full?: boolean; noIcon?: boolean }) {
   const { registry } = useApp();
   const t = useTheme();
   if (!isAddress(address)) return <T mono>{address}</T>;
   const label = registry.lookup(address)?.label;
   return (
-    <Pressable onLongPress={() => void Clipboard.setStringAsync(getAddress(address))} accessibilityHint="Long-press to copy">
-      <Text style={{ color: t.text }}>
+    <Pressable onLongPress={() => void Clipboard.setStringAsync(getAddress(address))} accessibilityHint="Long-press to copy" style={styles.address}>
+      {noIcon ? null : <Identicon address={address} />}
+      <Text style={{ color: t.text, flexShrink: 1 }}>
         {label ? <Text style={{ fontWeight: "600" }}>{label} </Text> : null}
         <Text style={styles.mono}>{full ? getAddress(address) : shortAddress(address, 6)}</Text>
       </Text>
@@ -288,7 +313,7 @@ export function KeyValue({ k, v }: { k: string; v: ReactNode }) {
 
 const styles = StyleSheet.create({
   screen: { padding: 14, gap: 12 },
-  card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 8 },
+  card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
   h2: { fontSize: 17, fontWeight: "700" },
@@ -299,4 +324,5 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 15 },
   badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, alignSelf: "flex-start" },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  address: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
 });

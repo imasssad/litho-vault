@@ -9,6 +9,7 @@ import {
   explorerAddressUrl,
   explorerTxUrl,
   formatAmount,
+  identiconPattern,
   shortAddress,
   type SignerType,
   type Warning,
@@ -124,24 +125,9 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   );
 }
 
-/**
- * Deterministic 5×5 mirrored pattern drawn from the address bytes, so the same vault or signer
- * always looks the same and look-alike addresses are easy to tell apart.
- */
+/** The address's identicon (pattern from the SDK, identical on every platform). */
 export function Identicon({ address, size = 20 }: { address: string; size?: number }) {
-  const hex = address.toLowerCase().replace(/^0x/, "").padEnd(40, "0");
-  const byte = (i: number) => parseInt(hex.slice(i * 2, i * 2 + 2), 16) || 0;
-  const hue = Math.round(((byte(0) << 8) | byte(1)) / 65_535 * 360);
-  const fg = `hsl(${hue} 70% 58%)`;
-  const bg = `hsl(${(hue + 180) % 360} 35% 18%)`;
-  const cells: [number, number][] = [];
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 3; col++) {
-      if (byte(2 + row * 3 + col) % 2 === 0) continue;
-      cells.push([col, row]);
-      if (col < 2) cells.push([4 - col, row]);
-    }
-  }
+  const { fg, bg, cells } = identiconPattern(address);
   return (
     <svg className="identicon" width={size} height={size} viewBox="0 0 5 5" aria-hidden="true" shapeRendering="crispEdges">
       <rect width="5" height="5" fill={bg} />

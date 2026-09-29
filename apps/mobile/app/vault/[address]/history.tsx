@@ -1,23 +1,27 @@
 import { useLocalSearchParams } from "expo-router";
-import { View } from "react-native";
+import { useState } from "react";
 import { useHistory } from "@litho-vault/app-core";
-import { describeEvent, type VaultSnapshot } from "@litho-vault/sdk";
-import { Card, ErrorText, Loading, T } from "../../../src/components/ui";
+import { EVENT_GROUPS, type VaultSnapshot } from "@litho-vault/sdk";
+import { EventRow } from "../../../src/components/events";
+import { Card, Choice, ErrorText, Loading, T } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
+
+const FILTERS = ["all", ...Object.keys(EVENT_GROUPS)] as const;
 
 function Events({ snapshot }: { snapshot: VaultSnapshot }) {
   const history = useHistory(snapshot.address, snapshot);
+  const [group, setGroup] = useState<string>("all");
+  const names: readonly string[] | null = group === "all" ? null : EVENT_GROUPS[group as keyof typeof EVENT_GROUPS];
+  const events = (history.data ?? []).filter((e) => !names || names.includes(e.name) || (group === "funds" && e.name === "ProposalExecuted"));
   return (
     <Card title="History">
+      <Choice options={FILTERS.map((g) => ({ value: g, label: g[0]!.toUpperCase() + g.slice(1) }))} value={group} onChange={setGroup} />
       {history.loading && !history.data && <Loading what="Reading events" />}
       <ErrorText error={history.error} />
-      {(history.data ?? []).map((e) => (
-        <View key={`${e.transactionHash}-${e.logIndex}`} style={{ paddingVertical: 4 }}>
-          <T>{describeEvent(e)}</T>
-          <T muted mono>{`block ${e.blockNumber} · ${e.transactionHash.slice(0, 12)}…`}</T>
-        </View>
+      {events.map((e, i) => (
+        <EventRow key={`${e.transactionHash}-${e.logIndex}`} event={e} vault={snapshot.address} last={i === events.length - 1} />
       ))}
-      {history.data?.length === 0 && <T muted>No events.</T>}
+      {history.data && events.length === 0 && <T muted>No events.</T>}
     </Card>
   );
 }
