@@ -1,5 +1,5 @@
 import { getAddress, isAddress } from "ethers";
-import { useEffect, useState } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { VaultAppProvider, saveLastWallet, useApp, type AppConfig, type KeyValueStore } from "@litho-vault/app-core";
 import { parseChainId, shortAddress } from "@litho-vault/sdk";
 import { Button, TxLink } from "./components/common";
@@ -100,6 +100,24 @@ function Notices() {
   );
 }
 
+/** Keeps a failing screen from blanking the whole app; the next navigation tries again. */
+class ScreenBoundary extends Component<{ path: string; children: ReactNode }, { error: Error | null; path: string }> {
+  override state = { error: null as Error | null, path: this.props.path };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  static getDerivedStateFromProps(props: { path: string }, state: { error: Error | null; path: string }) {
+    return props.path === state.path ? null : { error: null, path: props.path };
+  }
+
+  override render() {
+    if (this.state.error) return <p className="error-text">This screen could not be shown: {this.state.error.message}</p>;
+    return this.props.children;
+  }
+}
+
 function Routes() {
   const path = useRoute();
   const vaultMatch = match("/v/:address", path.split("/").slice(0, 3).join("/"));
@@ -109,10 +127,12 @@ function Routes() {
     const base = `/v/${address}`;
     const sub = path.split("?")[0]!.slice(base.length);
     return (
-      <VaultLayout address={getAddress(address)} path={path.split("?")[0]!}>
+      // Keyed by address and proposal, so no state (a snapshot, collected signatures, an
+      // acknowledgement) carries over from one vault or proposal to the next.
+      <VaultLayout key={getAddress(address)} address={getAddress(address)} path={path.split("?")[0]!}>
         {(snapshot) => {
           const proposal = match("/proposals/:id", sub);
-          if (proposal && /^\d+$/.test(proposal.id!)) return <ProposalDetail snapshot={snapshot} id={BigInt(proposal.id!)} />;
+          if (proposal && /^\d+$/.test(proposal.id!)) return <ProposalDetail key={proposal.id} snapshot={snapshot} id={BigInt(proposal.id!)} />;
           switch (sub) {
             case "":
             case "/":
@@ -192,7 +212,9 @@ function Shell({ platform }: { platform: PlatformOptions }) {
           <WalletButton platform={platform} />
         </header>
         <main className="content">
-          <Routes />
+          <ScreenBoundary path={path}>
+            <Routes />
+          </ScreenBoundary>
         </main>
       </div>
       <Notices />

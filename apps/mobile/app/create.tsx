@@ -39,7 +39,7 @@ export default function Create() {
   const [salt] = useState(randomSalt);
   const signers = rows.filter((r) => isAddress(r.address.trim())).map((r) => ({ address: getAddress(r.address.trim()), type: r.type as SignerType }));
   const cfg = { signers, threshold: Number(threshold) || 0, minHumanApprovals: Number(minHuman) || 0, salt };
-  const errors = validateVaultConfig(cfg);
+  const errors = rows.some((r) => r.address.trim() && !isAddress(r.address.trim())) ? ["Fix the invalid addresses"] : validateVaultConfig(cfg);
   const humans = signers.filter((s) => isHumanSigner(s.type)).length;
   const predicted = useAsync(async () => (factory && session?.address && errors.length === 0 ? factory.predictAddress(session.address, cfg) : null), [factory, session?.address, JSON.stringify(cfg), errors.length]);
   const presetInfo = preset === "none" ? null : SECURITY_PRESETS[preset];

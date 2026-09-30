@@ -3,7 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { buildCalls, draftId, useApp, useDraftReview, type DraftCall } from "@litho-vault/app-core";
-import { MAX_CALLS, ZERO_HASH, parseDuration, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { MAX_CALLS, ZERO_HASH, delayForCalls, parseDuration, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { ReviewView, useAcknowledgement, usePropose } from "../../../src/components/review";
 import { AddressField, Button, Card, Choice, ErrorText, Field, Loading, T } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
@@ -97,10 +97,13 @@ function Builder({ snapshot }: { snapshot: VaultSnapshot }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, registry]);
   let expirySeconds: bigint | null = null;
-  try {
-    expirySeconds = expiry.trim() ? BigInt(parseDuration(expiry)) : null;
-  } catch {
-    expirySeconds = null;
+  let expiryError: string | null = null;
+  if (expiry.trim()) {
+    try {
+      expirySeconds = BigInt(parseDuration(expiry));
+    } catch (e) {
+      expiryError = (e as Error).message;
+    }
   }
   return (
     <>
@@ -117,6 +120,7 @@ function Builder({ snapshot }: { snapshot: VaultSnapshot }) {
         <Button title="Add to batch" disabled={drafts.length >= MAX_CALLS} onPress={() => setDrafts((l) => [...l, blank(kind)])} />
         <Field label="Note for signers (optional)" value={note} onChangeText={setNote} />
         <Field label="Expires after (optional, e.g. 7d)" value={expiry} onChangeText={setExpiry} />
+        <ErrorText error={expiryError} />
         <ErrorText error={buildError} />
       </Card>
       {calls && (
@@ -128,11 +132,12 @@ function Builder({ snapshot }: { snapshot: VaultSnapshot }) {
           <Button
             title={pending ?? "Propose"}
             kind="primary"
-            disabled={!review.data || !ack.allowed || pending !== null}
+            disabled={!review.data || !review.current || !ack.allowed || pending !== null || expiryError !== null}
             onPress={() =>
               void propose(calls, "Propose transaction", {
                 metadataHash: note.trim() ? keccak256(toUtf8Bytes(note.trim())) : ZERO_HASH,
-                validUntil: expirySeconds !== null ? snapshot.blockTimestamp + expirySeconds + snapshot.defaultDelay : 0n,
+                // Counted from when the timelock ends, which self-calls can make longer than the default.
+                validUntil: expirySeconds !== null ? snapshot.blockTimestamp + expirySeconds + delayForCalls(snapshot, calls) : 0n,
               })
             }
           />

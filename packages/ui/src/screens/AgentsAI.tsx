@@ -51,6 +51,12 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
   const [limitAsset, setLimitAsset] = useState("");
   const [limitPerTx, setLimitPerTx] = useState("");
   const [limitPerDay, setLimitPerDay] = useState("");
+  // The permissions form always starts from the selected agent's current envelope.
+  const selectAgent = (address: string) => {
+    setAgent(address);
+    const permission = snapshot.agents.find((a) => a.address === address)?.permission;
+    if (permission) setPerm(permission);
+  };
 
   const lookup = useAsync(async () => {
     if (!vault || !isAddress(agent)) return null;
@@ -99,7 +105,7 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
       {snapshot.agents.length > 0 && (
         <Card title="Agent envelope">
           <Field label="Agent">
-            <Select value={agent} options={snapshot.agents.map((a) => ({ value: a.address, label: a.address }))} onChange={setAgent} />
+            <Select value={agent} options={snapshot.agents.map((a) => ({ value: a.address, label: a.address }))} onChange={selectAgent} />
           </Field>
           <h3>Check permissions</h3>
           <div className="grid-3">

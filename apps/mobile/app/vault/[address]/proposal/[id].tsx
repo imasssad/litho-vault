@@ -10,6 +10,7 @@ import {
   SignerType,
   addSignature,
   adminCalls,
+  approvalSigners,
   decodeBundle,
   describeAI,
   describeError,
@@ -62,9 +63,8 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
 
   useEffect(() => {
     if (!bundle || !identity) return;
-    const signers = new Set(snapshot.signers.map((s) => s.address.toLowerCase()));
     let alive = true;
-    void verifyBundle(readProvider, bundle, identity, (a) => signers.has(a.toLowerCase())).then((result) => alive && setChecked({ bundle, result }));
+    void verifyBundle(readProvider, bundle, identity, approvalSigners(snapshot.signers)).then((result) => alive && setChecked({ bundle, result }));
     return () => {
       alive = false;
     };

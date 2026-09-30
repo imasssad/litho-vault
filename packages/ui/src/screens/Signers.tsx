@@ -60,7 +60,17 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
                   <td>{s.type === SignerType.AGENT ? agentStatus(snapshot, s.address) : <Badge tone="success">Active</Badge>}</td>
                   <td>
                     {role === "signer" && (
-                      <Button kind="ghost" onClick={() => propose(`Remove signer ${s.address}`, [admin.removeSigner(s.address, newThreshold)])}>
+                      <Button
+                        kind="ghost"
+                        onClick={() =>
+                          // The vault requires minimum human approvals ≤ threshold after every call, so
+                          // a lowered threshold first needs a matching minimum.
+                          propose(`Remove signer ${s.address}`, [
+                            ...(snapshot.minHumanApprovals > BigInt(newThreshold) ? [admin.setMinHumanApprovals(newThreshold)] : []),
+                            admin.removeSigner(s.address, newThreshold),
+                          ])
+                        }
+                      >
                         Remove
                       </Button>
                     )}
@@ -101,7 +111,7 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
             </div>
             <Button
               kind="primary"
-              disabled={!isAddress(addAddress.trim()) || addThreshold < 1 || addThreshold > addHumans}
+              disabled={!isAddress(addAddress.trim()) || !Number.isInteger(addThreshold) || addThreshold < 1 || addThreshold > addHumans}
               onClick={() => propose("Add signer", [admin.addSigner(addAddress.trim(), addType, addThreshold)])}
               testId="propose-add-signer"
             >
@@ -135,7 +145,7 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
             </div>
             <Button
               kind="primary"
-              disabled={threshold < 1 || threshold > humans || minHuman < 1 || minHuman > threshold || (BigInt(threshold) === snapshot.threshold && BigInt(minHuman) === snapshot.minHumanApprovals)}
+              disabled={!Number.isInteger(threshold) || !Number.isInteger(minHuman) || threshold < 1 || threshold > humans || minHuman < 1 || minHuman > threshold || (BigInt(threshold) === snapshot.threshold && BigInt(minHuman) === snapshot.minHumanApprovals)}
               onClick={() => {
                 const calls: Call[] = [];
                 // Order matters: the vault checks minHuman ≤ threshold after each call.

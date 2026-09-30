@@ -1,16 +1,17 @@
 import { useState } from "react";
-import { useProposalList } from "@litho-vault/app-core";
-import { ProposalState, formatTimestamp, type VaultSnapshot } from "@litho-vault/sdk";
+import { useOpenProposals, useProposalList } from "@litho-vault/app-core";
+import { formatTimestamp, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Button, Card, Empty, ErrorText, Loading, StateBadge } from "../components/common";
 import { Link } from "../router";
-
-const OPEN = new Set<ProposalState>([ProposalState.PENDING, ProposalState.QUEUED, ProposalState.READY]);
 
 export function Proposals({ snapshot }: { snapshot: VaultSnapshot }) {
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState<"open" | "all">("all");
-  const list = useProposalList(snapshot.address, page, 10);
-  const rows = (list.data ?? []).filter((p) => filter === "all" || OPEN.has(p.state));
+  const all = useProposalList(snapshot.address, page, 10);
+  // "Open" lists every open proposal, not only the open ones on the current page.
+  const open = useOpenProposals(filter === "open" ? snapshot.address : undefined);
+  const list = filter === "open" ? open : all;
+  const rows = list.data ?? [];
   const total = Number(snapshot.proposalCount);
   return (
     <Card
@@ -63,15 +64,17 @@ export function Proposals({ snapshot }: { snapshot: VaultSnapshot }) {
           </tbody>
         </table>
       )}
-      <div className="actions">
-        <Button kind="ghost" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0}>
-          Newer
-        </Button>
-        <span className="muted">Page {page + 1}</span>
-        <Button kind="ghost" onClick={() => setPage((p) => p + 1)} disabled={(page + 1) * 10 >= total}>
-          Older
-        </Button>
-      </div>
+      {filter === "all" && (
+        <div className="actions">
+          <Button kind="ghost" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0}>
+            Newer
+          </Button>
+          <span className="muted">Page {page + 1}</span>
+          <Button kind="ghost" onClick={() => setPage((p) => p + 1)} disabled={(page + 1) * 10 >= total}>
+            Older
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }

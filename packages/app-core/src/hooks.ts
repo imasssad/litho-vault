@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ContractTransactionResponse, Signer } from "ethers";
+import { isAddress, type ContractTransactionResponse, type Signer } from "ethers";
 import {
   LithoVault,
   RecoveryGuardClient,
@@ -59,9 +59,10 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], pollMs?: 
   return { ...state, reload };
 }
 
+/** The vault at `address`, or null for a missing or malformed address (e.g. from a hand-edited link). */
 export function useVault(address: string | undefined): LithoVault | null {
   const { readProvider } = useApp();
-  return useMemo(() => (address ? new LithoVault(address, { provider: readProvider }) : null), [address, readProvider]);
+  return useMemo(() => (address && isAddress(address) ? new LithoVault(address, { provider: readProvider }) : null), [address, readProvider]);
 }
 
 export function useSnapshot(address: string | undefined, pollMs = 15_000) {
@@ -85,6 +86,12 @@ export function useProposalList(address: string | undefined, page: number, pageS
   return useAsync<ProposalDetails[]>(async () => (vault ? vault.listProposals({ offset: page * pageSize, limit: pageSize }) : []), [vault, page, pageSize], 20_000);
 }
 
+/** Every proposal still open for approval or execution, not only those on the first page. */
+export function useOpenProposals(address: string | undefined) {
+  const vault = useVault(address);
+  return useAsync<ProposalDetails[]>(async () => (vault ? vault.openProposals() : []), [vault], 20_000);
+}
+
 export function useProposalReview(address: string | undefined, id: bigint | undefined) {
   const vault = useVault(address);
   const { registry, userAbis, session } = useApp();
@@ -95,21 +102,31 @@ export function useProposalReview(address: string | undefined, id: bigint | unde
   );
 }
 
-/** Review of a draft batch, recomputed when the calls change (debounced). */
+/** Identifies a call list, so a review or an acknowledgement stays tied to the calls it covers. */
+export function callsKey(calls: readonly { target: string; value: bigint; data: string }[] | null | undefined): string {
+  return JSON.stringify((calls ?? []).map((c) => [c.target.toLowerCase(), c.value.toString(), c.data.toLowerCase()]));
+}
+
+/**
+ * Review of a draft batch, recomputed when the calls change (debounced). While a new review is
+ * pending the previous one stays on screen; `current` says whether `data` covers exactly `calls`,
+ * so nothing is proposed that the user has not seen reviewed.
+ */
 export function useDraftReview(address: string | undefined, calls: Call[] | null) {
   const vault = useVault(address);
   const { registry, userAbis, session } = useApp();
-  const key = useMemo(() => JSON.stringify(calls, (_k, v) => (typeof v === "bigint" ? v.toString() : v)), [calls]);
+  const key = useMemo(() => callsKey(calls), [calls]);
   const [debounced, setDebounced] = useState(key);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(key), 400);
     return () => clearTimeout(t);
   }, [key]);
-  return useAsync<TransactionReview | null>(
+  const state = useAsync<TransactionReview | null>(
     async () => (vault && calls && calls.length ? reviewDraft(vault, calls, { registry, userAbis, from: session?.address ?? undefined }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [vault, debounced, registry, userAbis, session?.address],
   );
+  return { ...state, current: Boolean(state.data) && callsKey(state.data?.rawCalls) === key };
 }
 
 export function useHistory(address: string | undefined, snapshot: VaultSnapshot | null | undefined) {

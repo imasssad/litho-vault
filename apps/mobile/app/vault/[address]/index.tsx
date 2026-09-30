@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
-import { useHistory, useProposalList } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, ProposalState, formatAmount, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { useHistory, useOpenProposals } from "@litho-vault/app-core";
+import { AI_MODE_LABEL, formatAmount, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { EventRow } from "../../../src/components/events";
 import { AddressText, Button, Card, Loading, Row, StateBadge, T, TypeBadge } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
@@ -22,8 +22,8 @@ function RecentActivity({ snapshot }: { snapshot: VaultSnapshot }) {
 
 export default function Overview() {
   const { address } = useLocalSearchParams<{ address: string }>();
-  const proposals = useProposalList(address, 0, 10);
-  const open = (proposals.data ?? []).filter((p) => p.state === ProposalState.PENDING || p.state === ProposalState.QUEUED || p.state === ProposalState.READY);
+  const proposals = useOpenProposals(address);
+  const open = proposals.data ?? [];
   return (
     <VaultScreen address={address}>
       {(s) => (

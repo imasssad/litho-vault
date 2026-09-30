@@ -12,19 +12,31 @@ export function ImportVault() {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
+  // A vault the official factory did not create is only added after the user saw the warning.
+  const [unofficial, setUnofficial] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const typed = isAddress(address.trim()) ? getAddress(address.trim()) : null;
+  const confirming = unofficial !== null && unofficial === typed;
+
+  const changeAddress = (value: string) => {
+    setAddress(value);
+    setWarning(null);
+    setUnofficial(null);
+  };
 
   const add = async () => {
     setError(null);
-    setWarning(null);
-    if (!isAddress(address.trim())) return setError("Enter the vault's address");
-    const a = getAddress(address.trim());
+    if (!typed) return setError("Enter the vault's address");
+    const a = typed;
     setBusy(true);
     try {
       const vault = new LithoVault(a, { provider: readProvider });
       if (!(await vault.isVault())) return setError("This address is not a Litho Vault on this network");
-      if (factory && !(await factory.isAccount(a))) {
-        setWarning("This vault was not created by this network's official factory. Its code may differ; only continue if you know where it came from.");
+      if (!confirming && factory && !(await factory.isAccount(a))) {
+        setUnofficial(a);
+        return setWarning(
+          "This vault was not created by this network's official factory. Its code may differ from the audited vault; only add it if you know where it came from.",
+        );
       }
       await updateUserData((d) => ({ ...d, vaults: [...d.vaults, { address: a, name: name || "Vault", chainId: config.chain.id, addedAt: Date.now() }] }));
       navigate(`/v/${a}`);
@@ -39,18 +51,18 @@ export function ImportVault() {
     <Card title="Import or watch a vault">
       <p className="field-hint">Add any Litho Vault by its address. If you are a signer, you can act on it; otherwise it is watch-only.</p>
       <Field label="Vault address">
-        <AddressInput value={address} onChange={setAddress} testId="import-address" />
+        <AddressInput value={address} onChange={changeAddress} testId="import-address" />
       </Field>
       <Field label="Name (only stored on this device)">
         <TextInput value={name} onChange={setName} testId="import-name" />
       </Field>
+      {warning && <p className="warning warning-warning">{warning}</p>}
       <div className="actions">
-        <Button kind="primary" onClick={() => void add()} disabled={busy} testId="import-submit">
-          Add vault
+        <Button kind={confirming ? "danger" : "primary"} onClick={() => void add()} disabled={busy} testId="import-submit">
+          {confirming ? "Add anyway" : "Add vault"}
         </Button>
       </div>
       <ErrorText error={error} />
-      {warning && <p className="warning warning-warning">{warning}</p>}
     </Card>
   );
 }

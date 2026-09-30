@@ -37,15 +37,19 @@ function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
   const [perTx, setPerTx] = useState("");
   const [perDay, setPerDay] = useState("");
   const [target, setTarget] = useState("");
+  const limitTokens = useAsync(async () => {
+    const infos = await Promise.all(snapshot.limitedAssets.map((a) => registry.tokenInfo(a.asset).catch(() => null)));
+    return new Map(snapshot.limitedAssets.map((a, i) => [a.asset.toLowerCase(), infos[i]?.kind === "erc20" ? infos[i] : null]));
+  }, [registry, snapshot.address, snapshot.configEpoch]);
   const status = useAsync(async () => {
     if (!vault || !isAddress(target.trim())) return null;
     const [allowed, denied] = await Promise.all([vault.targetAllowed(target.trim()), vault.targetDenied(target.trim())]);
     return { allowed, denied };
   }, [vault, target, snapshot.configEpoch]);
-  const propose = (title: string, build: () => Call[]) => {
+  const propose = async (title: string, build: () => Call[] | Promise<Call[]>) => {
     setError(null);
     try {
-      setPending({ title, calls: build() });
+      setPending({ title, calls: await build() });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -82,9 +86,11 @@ function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
       </Card>
       <Card title="Spending limits">
         <T>{`LITHO: per tx ${snapshot.nativeLimit.maxPerTx ? formatAmount(snapshot.nativeLimit.maxPerTx) : "no limit"}, per day ${snapshot.nativeLimit.maxPerDay ? formatAmount(snapshot.nativeLimit.maxPerDay) : "no limit"}`}</T>
-        {snapshot.limitedAssets.map((a) => (
-          <T key={a.asset} muted mono>{`${a.asset.slice(0, 10)}… per tx ${a.limit.maxPerTx}, per day ${a.limit.maxPerDay}`}</T>
-        ))}
+        {snapshot.limitedAssets.map((a) => {
+          const token = limitTokens.data?.get(a.asset.toLowerCase());
+          const show = (value: bigint) => (!value ? "no limit" : token ? `${formatAmount(value, token.decimals)} ${token.symbol}` : `${value} base units`);
+          return <T key={a.asset} muted mono>{`${a.asset.slice(0, 10)}… per tx ${show(a.limit.maxPerTx)}, per day ${show(a.limit.maxPerDay)}`}</T>;
+        })}
         {canPropose && (
           <>
             <AddressField label="Token (empty for LITHO)" value={asset} onChangeText={setAsset} />
@@ -93,10 +99,13 @@ function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
             <Button
               title="Propose limit"
               onPress={() =>
-                propose("Set spending limit", () => {
+                void propose("Set spending limit", async () => {
                   const a = asset.trim() || NATIVE_ASSET;
                   if (a !== NATIVE_ASSET && !isAddress(a)) throw new Error("Enter a token address or leave empty for LITHO");
-                  const decimals = a === NATIVE_ASSET ? 18 : (registry.knownToken(a)?.decimals ?? 18);
+                  // Amounts are entered in whole tokens, so the token's own decimals must be known.
+                  const info = a === NATIVE_ASSET ? null : await registry.tokenInfo(a);
+                  if (a !== NATIVE_ASSET && (!info || info.kind !== "erc20")) throw new Error("This address is not an LEP100/ERC-20 token");
+                  const decimals = info?.decimals ?? 18;
                   return [admin.setAssetLimit(a, parseAmount(perTx || "0", decimals), parseAmount(perDay || "0", decimals))];
                 })
               }

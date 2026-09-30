@@ -1,5 +1,5 @@
 import { getAddress, isAddress } from "ethers";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useApp, useAsync, useTransaction } from "@litho-vault/app-core";
 import {
   LithoVault,
@@ -66,21 +66,15 @@ export function CreateVault() {
 
   const presetInfo = preset === "none" ? null : SECURITY_PRESETS[preset];
   const needsAttester = presetInfo && presetInfo.aiMode !== 0;
-  const setupCalls = useMemo(() => {
-    if (!presetInfo || !applyPreset || !predicted.data) return null;
-    try {
-      return presetSetupCalls(predicted.data, presetInfo, signers, { aiAttester: isAddress(attester) ? attester : undefined });
-    } catch {
-      return null;
-    }
-  }, [presetInfo, applyPreset, predicted.data, attester, signers]);
 
   const create = async () => {
     if (!factory) return;
     const created = await tx.run("Create vault", (signer) => new VaultFactory(factory.address, readProvider, signer).create(config_), (r) => VaultFactory.createdFromReceipt(r));
     if (!created) return;
     await updateUserData((d) => ({ ...d, vaults: [...d.vaults, { address: created.account, name: name || "Vault", chainId: config.chain.id, addedAt: Date.now() }] }));
-    if (setupCalls && presetInfo) {
+    if (presetInfo && applyPreset) {
+      // Self-calls for the vault that was actually created, not the address shown while typing.
+      const setupCalls = presetSetupCalls(created.account, presetInfo, signers, { aiAttester: isAddress(attester) ? attester : undefined });
       const id = await tx.run(
         `Propose ${presetInfo.name} settings`,
         (signer) => new LithoVault(created.account, { provider: readProvider, signer }).propose(setupCalls),

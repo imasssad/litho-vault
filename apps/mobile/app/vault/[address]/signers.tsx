@@ -7,6 +7,9 @@ import { ProposeSheet } from "../../../src/components/review";
 import { AddressField, AddressText, Badge, Button, Card, Choice, Field, Row, T, TypeBadge } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
 
+/** Whole numbers only: `BigInt("2.")` or `BigInt("1.5")` would throw. */
+const isCount = (text: string) => /^\d+$/.test(text.trim());
+
 function SignersBody({ snapshot }: { snapshot: VaultSnapshot }) {
   const { session } = useApp();
   const role = roleOf(snapshot, session?.address);
@@ -39,12 +42,14 @@ function SignersBody({ snapshot }: { snapshot: VaultSnapshot }) {
             {role === "signer" && (
               <Button
                 title="Remove"
-                onPress={() =>
+                onPress={() => {
+                  const newThreshold = Math.max(1, Math.min(Number(snapshot.threshold), humans - (isHumanSigner(s.type) ? 1 : 0)));
+                  // The vault requires minimum human approvals ≤ threshold after every call.
                   setPending({
                     title: "Remove signer",
-                    calls: [admin.removeSigner(s.address, Math.max(1, Math.min(Number(snapshot.threshold), humans - (isHumanSigner(s.type) ? 1 : 0))))],
-                  })
-                }
+                    calls: [...(snapshot.minHumanApprovals > BigInt(newThreshold) ? [admin.setMinHumanApprovals(newThreshold)] : []), admin.removeSigner(s.address, newThreshold)],
+                  });
+                }}
               />
             )}
           </Row>
@@ -66,7 +71,7 @@ function SignersBody({ snapshot }: { snapshot: VaultSnapshot }) {
               onChange={setType}
             />
             <Field label="New threshold" value={addThreshold} onChangeText={setAddThreshold} keyboardType="numeric" />
-            <Button title="Propose" kind="primary" disabled={!isAddress(addr.trim())} onPress={() => setPending({ title: "Add signer", calls: [admin.addSigner(addr.trim(), type as SignerType, Number(addThreshold))] })} />
+            <Button title="Propose" kind="primary" disabled={!isAddress(addr.trim()) || !isCount(addThreshold)} onPress={() => setPending({ title: "Add signer", calls: [admin.addSigner(addr.trim(), type as SignerType, Number(addThreshold))] })} />
           </Card>
           <Card title="Replace a signer">
             <Choice options={snapshot.signers.map((s) => ({ value: s.address, label: `${s.address.slice(0, 8)}…` }))} value={oldSigner} onChange={setOldSigner} />
@@ -79,10 +84,11 @@ function SignersBody({ snapshot }: { snapshot: VaultSnapshot }) {
             <Button
               title="Propose"
               kind="primary"
+              disabled={!isCount(threshold) || !isCount(minHuman)}
               onPress={() => {
                 const calls: Call[] = [];
-                const t = BigInt(threshold || "0");
-                const m = BigInt(minHuman || "0");
+                const t = BigInt(threshold.trim());
+                const m = BigInt(minHuman.trim());
                 if (m < snapshot.minHumanApprovals) calls.push(admin.setMinHumanApprovals(m));
                 if (t !== snapshot.threshold) calls.push(admin.changeThreshold(t));
                 if (m > snapshot.minHumanApprovals) calls.push(admin.setMinHumanApprovals(m));

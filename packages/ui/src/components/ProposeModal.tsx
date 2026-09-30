@@ -43,7 +43,7 @@ export function ProposeModal({ vault, calls, title, onClose }: { vault: string; 
         <Button
           kind="primary"
           testId="confirm-propose"
-          disabled={!review.data || !ack.allowed || pending !== null || sent}
+          disabled={!review.data || !review.current || !ack.allowed || pending !== null || sent}
           onClick={async () => {
             setSent(true);
             const id = await propose(calls, title);

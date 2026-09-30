@@ -1,14 +1,14 @@
-import { useApp, useAsync, useHistory, useProposalList } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { useApp, useAsync, useHistory, useOpenProposals } from "@litho-vault/app-core";
+import { AI_MODE_LABEL, NATIVE_ASSET, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, Button, Card, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
 import { Link, navigate } from "../router";
 
 export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
   const { registry } = useApp();
-  const proposals = useProposalList(snapshot.address, 0, 10);
+  const proposals = useOpenProposals(snapshot.address);
   const history = useHistory(snapshot.address, snapshot);
-  const open = (proposals.data ?? []).filter((p) => p.state === ProposalState.PENDING || p.state === ProposalState.QUEUED || p.state === ProposalState.READY);
+  const open = proposals.data ?? [];
   const tokens = useAsync(
     async () =>
       Promise.all(

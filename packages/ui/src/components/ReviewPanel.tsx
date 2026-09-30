@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { callsKey } from "@litho-vault/app-core";
 import { reviewFields, type TransactionReview } from "@litho-vault/sdk";
 import { AddressText, Checkbox, Warnings } from "./common";
 
@@ -102,14 +103,17 @@ export function ReviewPanel({ review, compact }: { review: TransactionReview; co
 
 /**
  * Signers must tick this before approving or signing anything with danger warnings or unknown
- * contract calls. Returns whether the action may proceed.
+ * contract calls. Returns whether the action may proceed. The acknowledgement covers the exact
+ * calls it was given for: when the calls change, it has to be given again.
  */
 export function useAcknowledgement(review: TransactionReview | null | undefined) {
-  const [acknowledged, setAcknowledged] = useState(false);
+  const [acknowledgedFor, setAcknowledgedFor] = useState<string | null>(null);
+  const subject = callsKey(review?.rawCalls);
+  const acknowledged = acknowledgedFor === subject;
   const required = Boolean(review?.requiresAcknowledgement);
   const box = required ? (
     <div className="acknowledge">
-      <Checkbox checked={acknowledged} onChange={setAcknowledged} testId="acknowledge">
+      <Checkbox checked={acknowledged} onChange={(checked) => setAcknowledgedFor(checked ? subject : null)} testId="acknowledge">
         I have verified the target contract, function and amounts with the proposer through a separate, trusted channel, and I understand the warnings above.
       </Checkbox>
     </div>

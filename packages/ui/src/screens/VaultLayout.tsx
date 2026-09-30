@@ -74,7 +74,7 @@ export function VaultLayout({
           );
         })}
       </nav>
-      {snapshot.error && !snapshot.data && <ErrorText error={snapshot.error} />}
+      {snapshot.error && <ErrorText error={snapshot.data ? `Could not refresh the vault; showing the last state read. ${snapshot.error}` : snapshot.error} />}
       {!snapshot.data && snapshot.loading && <Loading what="Reading the vault" />}
       {snapshot.data && children(snapshot.data)}
     </div>

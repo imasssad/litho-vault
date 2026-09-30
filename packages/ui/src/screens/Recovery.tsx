@@ -1,6 +1,6 @@
 import { isAddress } from "ethers";
 import { useState } from "react";
-import { roleOf, useApp, useRecoveryRequests, useTransaction } from "@litho-vault/app-core";
+import { durationInput, roleOf, useApp, useRecoveryRequests, useTransaction } from "@litho-vault/app-core";
 import {
   RecoveryGuardClient,
   SignerType,
@@ -29,8 +29,9 @@ export function Recovery({ snapshot }: { snapshot: VaultSnapshot }) {
 
   const [enabled, setEnabled] = useState(cfg.enabled || guardians.length > 0);
   const [threshold, setThreshold] = useState(Math.max(1, cfg.threshold || Math.ceil(guardians.length / 2)));
-  const [delay, setDelay] = useState(cfg.enabled ? formatDuration(cfg.delay).replace(/ days?/, "d").replace(/ hours?/, "h") : "3d");
-  const [window_, setWindow] = useState(cfg.enabled ? "7d" : "7d");
+  // Pre-filled with the current settings, so changing one of them keeps the others.
+  const [delay, setDelay] = useState(cfg.enabled ? durationInput(cfg.delay) : "3d");
+  const [window_, setWindow] = useState(cfg.enabled ? durationInput(cfg.window) : "7d");
   const [oldSigner, setOldSigner] = useState("");
   const [newSigner, setNewSigner] = useState("");
 
@@ -49,7 +50,7 @@ export function Recovery({ snapshot }: { snapshot: VaultSnapshot }) {
           )}
         </p>
         <p className="field-hint">
-          Guardians can replace a lost Key or Contract signer after a quorum and a delay. They can never move funds. Owners can cancel any request, without waiting for the
+          Guardians can replace a lost Key or Contract signer once a quorum approves and the delay, counted from the request, has passed. They can never move funds. Owners can cancel any request, without waiting for the
           timelock. Any configuration change also voids open requests.
         </p>
         <h3>Guardians</h3>

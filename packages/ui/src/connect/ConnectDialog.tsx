@@ -9,6 +9,12 @@ import type { PlatformOptions } from "../platform";
 
 let signClient: Promise<SignClientLike> | null = null;
 
+/** The dApp identity wallets show. The client is shared, so a reconnect must announce the same origin. */
+function walletConnectMetadata(appName: string) {
+  const url = window.location.origin.startsWith("http") ? window.location.origin : "https://thanos.fi";
+  return { name: appName, description: "Multi-signature vaults on Lithosphere", url, icons: [] };
+}
+
 function wcSession(provider: WalletConnectProvider): WalletSession {
   return {
     kind: "walletconnect",
@@ -64,7 +70,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
     try {
       signClient ??= createSignClient({
         projectId: config.walletConnectProjectId ?? "",
-        metadata: { name: config.appName, description: "Multi-signature vaults on Lithosphere", url: window.location.origin.startsWith("http") ? window.location.origin : "https://thanos.fi", icons: [] },
+        metadata: walletConnectMetadata(config.appName),
       });
       const client = await signClient;
       const restored = restoreSession(client, config.chain);
@@ -223,7 +229,7 @@ export function useAutoReconnect(platform: PlatformOptions) {
         if (restored) setSession(restored);
       } else if (last.kind === "walletconnect" && platform.walletConnect && config.walletConnectProjectId) {
         try {
-          signClient ??= createSignClient({ projectId: config.walletConnectProjectId, metadata: { name: config.appName, description: "Multi-signature vaults on Lithosphere", url: "https://thanos.fi", icons: [] } });
+          signClient ??= createSignClient({ projectId: config.walletConnectProjectId, metadata: walletConnectMetadata(config.appName) });
           const restored = restoreSession(await signClient, config.chain);
           if (restored && isThanosWalletName(restored.wallet.name)) setSession(wcSession(restored));
         } catch {

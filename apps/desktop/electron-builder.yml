@@ -11,6 +11,16 @@ files:
   - dist-electron/**
   - package.json
 asar: true
+# Electron fuses, flipped in the packaged binary: nobody can run it as plain Node.js, pass
+# NODE_OPTIONS or attach an inspector to inject code into the signed app, and the app only loads
+# from its asar archive.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
+  resetAdHocDarwinSignature: true
 # Signing: provide CSC_LINK / CSC_KEY_PASSWORD (and for macOS notarization APPLE_ID,
 # APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID) as CI secrets. Without them the build is unsigned.
 mac:

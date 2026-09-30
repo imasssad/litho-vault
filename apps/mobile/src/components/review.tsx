@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Modal, View } from "react-native";
-import { useApp, useDraftReview, useTransaction } from "@litho-vault/app-core";
+import { callsKey, useApp, useDraftReview, useTransaction } from "@litho-vault/app-core";
 import { LithoVault, proposalIdFromReceipt, reviewFields, type Call, type TransactionReview } from "@litho-vault/sdk";
 import { openWalletApp } from "../wallet";
 import { Button, Card, ErrorText, Loading, Screen, T, Toggle, Warnings, useTheme } from "./ui";
@@ -40,14 +40,17 @@ export function ReviewView({ review }: { review: TransactionReview }) {
   );
 }
 
+/** The acknowledgement covers the exact calls it was given for: when they change, it is asked again. */
 export function useAcknowledgement(review: TransactionReview | null | undefined) {
-  const [ack, setAck] = useState(false);
+  const [ackFor, setAckFor] = useState<string | null>(null);
+  const subject = callsKey(review?.rawCalls);
+  const ack = ackFor === subject;
   const required = Boolean(review?.requiresAcknowledgement);
   const box = required ? (
     <Toggle
       label="I have verified the target, function and amounts with the proposer through a separate, trusted channel, and I understand the warnings."
       value={ack}
-      onValueChange={setAck}
+      onValueChange={(v) => setAckFor(v ? subject : null)}
       testID="acknowledge"
     />
   ) : null;
@@ -83,7 +86,7 @@ export function ProposeSheet({ vault, calls, title, onClose }: { vault: string; 
           <Button
             title={pending ?? "Propose"}
             kind="primary"
-            disabled={!review.data || !ack.allowed || pending !== null}
+            disabled={!review.data || !review.current || !ack.allowed || pending !== null}
             onPress={async () => {
               const id = await propose(calls ?? [], title);
               if (id !== undefined) onClose();

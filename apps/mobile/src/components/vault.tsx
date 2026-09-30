@@ -1,3 +1,4 @@
+import { isAddress } from "ethers";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
@@ -22,6 +23,13 @@ export function VaultScreen({ address, children }: { address: string; children: 
   const snapshot = useSnapshot(address);
   const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
   const role = roleOf(snapshot.data, session?.address);
+  if (!isAddress(address)) {
+    return (
+      <Screen>
+        <ErrorText error="Invalid vault address" />
+      </Screen>
+    );
+  }
   return (
     <Screen>
       <View style={{ gap: 6 }}>
@@ -49,7 +57,7 @@ export function VaultScreen({ address, children }: { address: string; children: 
           <Button key={suffix} title={label} onPress={() => router.replace(`/vault/${address}${suffix}`)} />
         ))}
       </ScrollView>
-      {snapshot.error && !snapshot.data && <ErrorText error={snapshot.error} />}
+      {snapshot.error && <ErrorText error={snapshot.data ? `Could not refresh the vault; showing the last state read. ${snapshot.error}` : snapshot.error} />}
       {!snapshot.data && snapshot.loading && <Loading what="Reading the vault" />}
       {snapshot.data && children(snapshot.data)}
     </Screen>

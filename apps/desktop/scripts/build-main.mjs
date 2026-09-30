@@ -2,6 +2,8 @@
 // the main process sends as a header for every app:// response.
 import { build } from "esbuild";
 import { writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { loadEnv } from "vite";
 
 const origin = (url) => {
   try {
@@ -10,7 +12,9 @@ const origin = (url) => {
     return null;
   }
 };
-const env = process.env;
+// The same values Vite built into the renderer: apps/desktop/.env files, overridden by the
+// process environment.
+const env = loadEnv(process.env.MODE ?? "production", fileURLToPath(new URL("..", import.meta.url)), "VITE_");
 const connect = [
   "'self'",
   origin(env.VITE_RPC_URL) ?? "https://rpc-mainnet.litho.ai",

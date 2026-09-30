@@ -122,3 +122,12 @@ export async function buildCalls(drafts: readonly DraftCall[], ctx: { vault: str
   }
   return calls;
 }
+
+/** A duration as form input that `parseDuration` reads back exactly (e.g. 3d, 36h, 90m, 45s). */
+export function durationInput(seconds: bigint | number): string {
+  const s = BigInt(seconds);
+  if (s > 0n && s % 86_400n === 0n) return `${s / 86_400n}d`;
+  if (s > 0n && s % 3_600n === 0n) return `${s / 3_600n}h`;
+  if (s > 0n && s % 60n === 0n) return `${s / 60n}m`;
+  return `${s}s`;
+}

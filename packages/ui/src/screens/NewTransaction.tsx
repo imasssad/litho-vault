@@ -1,7 +1,7 @@
 import { keccak256, toUtf8Bytes } from "ethers";
 import { useEffect, useMemo, useState } from "react";
 import { buildCalls, draftId, parseAbi, useApp, useDraftReview, type DraftCall } from "@litho-vault/app-core";
-import { MAX_CALLS, ZERO_HASH, parseDuration, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { MAX_CALLS, ZERO_HASH, delayForCalls, parseDuration, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressInput, Button, Card, ErrorText, Field, Loading, Select, TextInput } from "../components/common";
 import { usePropose } from "../components/ProposeModal";
 import { ReviewPanel, useAcknowledgement } from "../components/ReviewPanel";
@@ -240,11 +240,12 @@ export function NewTransaction({ snapshot }: { snapshot: VaultSnapshot }) {
             <Button
               kind="primary"
               testId="propose"
-              disabled={!review.data || !ack.allowed || pending !== null || expiryError !== null}
+              disabled={!review.data || !review.current || !ack.allowed || pending !== null || expiryError !== null}
               onClick={() =>
                 void propose(calls, "Propose transaction", {
                   metadataHash: note.trim() ? keccak256(toUtf8Bytes(note.trim())) : ZERO_HASH,
-                  validUntil: expirySeconds !== null ? snapshot.blockTimestamp + expirySeconds + BigInt(snapshot.defaultDelay) : 0n,
+                  // Counted from when the timelock ends, which self-calls can make longer than the default.
+                  validUntil: expirySeconds !== null ? snapshot.blockTimestamp + expirySeconds + delayForCalls(snapshot, calls) : 0n,
                 })
               }
             >

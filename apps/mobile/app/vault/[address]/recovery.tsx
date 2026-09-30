@@ -2,7 +2,7 @@ import { isAddress } from "ethers";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { roleOf, useApp, useRecoveryRequests, useTransaction } from "@litho-vault/app-core";
+import { durationInput, roleOf, useApp, useRecoveryRequests, useTransaction } from "@litho-vault/app-core";
 import { RecoveryGuardClient, SignerType, adminCalls, formatDuration, formatTimestamp, isHumanSigner, parseDuration, recoveryRequestState, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { ProposeSheet } from "../../../src/components/review";
 import { AddressField, AddressText, Badge, Button, Card, Choice, ErrorText, Field, Row, T, Toggle } from "../../../src/components/ui";
@@ -19,8 +19,9 @@ function RecoveryBody({ snapshot }: { snapshot: VaultSnapshot }) {
   const [pending, setPending] = useState<{ title: string; calls: Call[] } | null>(null);
   const [enabled, setEnabled] = useState(cfg.enabled || guardians.length > 0);
   const [threshold, setThreshold] = useState(String(cfg.threshold || Math.max(1, Math.ceil(guardians.length / 2))));
-  const [delay, setDelay] = useState("3d");
-  const [window_, setWindow] = useState("7d");
+  // Pre-filled with the current settings, so changing one of them keeps the others.
+  const [delay, setDelay] = useState(cfg.enabled ? durationInput(cfg.delay) : "3d");
+  const [window_, setWindow] = useState(cfg.enabled ? durationInput(cfg.window) : "7d");
   const [oldSigner, setOldSigner] = useState("");
   const [newSigner, setNewSigner] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +34,7 @@ function RecoveryBody({ snapshot }: { snapshot: VaultSnapshot }) {
     <>
       <Card title="Recovery settings" right={<Badge tone={cfg.enabled ? "success" : "muted"}>{cfg.enabled ? "On" : "Off"}</Badge>}>
         {cfg.enabled && <T>{`${cfg.threshold} of ${guardians.length} guardians, ${formatDuration(cfg.delay)} delay, ${formatDuration(cfg.window)} to execute`}</T>}
-        <T muted>Guardians can replace a lost Key or Contract signer after a quorum and a delay, never move funds. Owners can cancel any request.</T>
+        <T muted>Guardians can replace a lost Key or Contract signer once a quorum approves and the delay, counted from the request, has passed; they never move funds. Owners can cancel any request.</T>
         {guardians.map((g) => (
           <AddressText key={g.address} address={g.address} />
         ))}

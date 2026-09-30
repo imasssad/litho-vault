@@ -1,8 +1,12 @@
 // Writes dist/manifest.json from the build environment: the only host permissions are the
 // Thanos app origin (for the signing bridge) and the RPC/indexer origins.
 import { readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { loadEnv } from "vite";
 
-const env = process.env;
+// The same values Vite built into the bundle: apps/extension/.env files, overridden by the
+// process environment.
+const env = loadEnv(process.env.MODE ?? "production", fileURLToPath(new URL("..", import.meta.url)), "VITE_");
 const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const origin = (url) => {
   try {
