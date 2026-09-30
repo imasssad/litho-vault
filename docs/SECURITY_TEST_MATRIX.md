@@ -108,9 +108,9 @@ Gas at maximum sizes (Hardhat, Paris; Lithosphere's block gas limit to be confir
 | Operation | Gas |
 |---|---|
 | Propose a 64-call batch | 7.76M |
-| Execute it with 25 off-chain signatures, 50 signers | 2.68M |
-| Execute with 16 limited tokens and a native limit, 50 signers | 1.58M |
-| Typical 2-of-3: create account / propose / approve / execute | 389k / 284k / 61k / 114k |
+| Execute it with 25 off-chain signatures, 50 signers | 2.74M |
+| Execute with 16 limited tokens and a native limit, 50 signers | 1.64M |
+| Typical 2-of-3: create account / propose / approve / execute | 389k / 284k / 63k / 114k |
 
 ## Known limits (documented, by design)
 
