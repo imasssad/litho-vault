@@ -120,6 +120,7 @@ describe("policy mirror", () => {
     const cases = [
       [callBuilders.native(bob.address, 1n)],
       [admin.changeThreshold(1)],
+      [admin.setSelfCallDelay("changeThreshold", 0)],
       [admin.cancelProposal(1n)],
       [admin.cancelProposal(1n), callBuilders.native(bob.address, 1n)],
     ];

@@ -1,8 +1,8 @@
-import { formatUnits, type Interface } from "ethers";
+import type { Interface } from "ethers";
 import { decodeCalls, type DecodedCall, type Warning } from "./decode";
 import { AIBlock, NATIVE_ASSET, PROPOSAL_STATE_LABEL, ProposalState } from "./constants";
 import type { FeeEstimate } from "./fees";
-import { formatDuration, formatTimestamp, shortAddress } from "./format";
+import { formatDuration, formatTimestamp, formatTokenUnits, shortAddress } from "./format";
 import { checkPolicy, type TargetStatus } from "./policy";
 import type { Registry } from "./registry";
 import type { SimulationResult } from "./simulate";
@@ -74,7 +74,7 @@ function amountOf(call: DecodedCall): string | null {
   }
   const max = 2n ** 255n;
   if (call.amount >= max) return `unlimited ${call.asset.symbol}`;
-  return `${formatUnits(call.amount, call.asset.decimals)} ${call.asset.symbol}`;
+  return formatTokenUnits(call.amount, call.asset.decimals, call.asset.symbol);
 }
 
 function actionTypeOf(decoded: DecodedCall[]): string {

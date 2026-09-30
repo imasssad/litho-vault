@@ -42,8 +42,8 @@ export function validateVaultConfig(config: CreateVaultConfig): string[] {
   const threshold = Number(config.threshold);
   const minHuman = Number(config.minHumanApprovals);
   if (humans === 0) errors.push("At least one human signer (Key or Contract) is required");
-  if (threshold < 1 || threshold > humans) errors.push(`Threshold must be between 1 and ${humans} (the number of human signers)`);
-  if (minHuman < 1 || minHuman > threshold) errors.push("Minimum human approvals must be between 1 and the threshold");
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > humans) errors.push(`Threshold must be between 1 and ${humans} (the number of human signers)`);
+  if (!Number.isInteger(minHuman) || minHuman < 1 || minHuman > threshold) errors.push("Minimum human approvals must be between 1 and the threshold");
   void guardians;
   return errors;
 }

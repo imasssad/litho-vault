@@ -1,5 +1,6 @@
 import { AbiCoder, Interface, formatUnits } from "ethers";
 import { accountInterface, aiGuardInterface, factoryInterface, recoveryGuardInterface } from "./abi";
+import { formatTimestamp } from "./format";
 
 const coder = AbiCoder.defaultAbiCoder();
 
@@ -26,7 +27,7 @@ const MESSAGES: Record<string, (args: unknown[]) => string> = {
   NotPending: () => "The proposal was already executed or cancelled",
   StaleProposal: () => "The vault's configuration changed after this proposal was created, so it can no longer be used",
   ProposalExpired: () => "The proposal has expired",
-  TimelockActive: ([t]) => `The timelock is still running until ${new Date(Number(t) * 1000).toISOString()}`,
+  TimelockActive: ([t]) => `The timelock is still running until ${formatTimestamp(t as bigint)}`,
   AlreadyApproved: () => "Already approved",
   NotApproved: () => "You have not approved this proposal",
   NotReady: () => "Not enough approvals yet",
@@ -41,19 +42,19 @@ const MESSAGES: Record<string, (args: unknown[]) => string> = {
   TargetDenied: ([a]) => `${String(a)} is on the vault's deny list`,
   TargetNotAllowed: ([a]) => `${String(a)} is not on the vault's allow list`,
   TxLimitExceeded: ([asset, amount, limit]) =>
-    `Amount ${fmt(amount)} of ${assetName(asset)} exceeds the per-transaction limit of ${fmt(limit)}`,
+    `Amount ${fmt(amount, asset)} of ${assetName(asset)} exceeds the per-transaction limit of ${fmt(limit, asset)}`,
   TooManyLimitedAssets: () => "At most 16 tokens can have limits",
   BudgetExceeded: ([asset, spent, limit]) =>
-    `Daily budget for ${assetName(asset)} exceeded (already spent ${fmt(spent)} of ${fmt(limit)} today)`,
+    `Daily budget for ${assetName(asset)} exceeded (already spent ${fmt(spent, asset)} of ${fmt(limit, asset)} today)`,
   UndeclaredOutflow: ([asset, declared, actual]) =>
-    `${assetName(asset)} left the vault beyond what the calls declare (${fmt(actual)} vs ${fmt(declared)})`,
+    `${assetName(asset)} left the vault beyond what the calls declare (${fmt(actual, asset)} vs ${fmt(declared, asset)})`,
   NotAgent: ([a]) => `${String(a)} is not an agent signer`,
   AgentNotAuthorized: ([a]) => `Agent ${String(a)} is not authorized for this`,
   AgentCannotCallSelf: () => "Agents cannot change the vault's configuration",
   AgentTargetNotAllowed: ([a, t]) => `Agent ${String(a)} may not call ${String(t)}`,
   AgentSelectorNotAllowed: ([a, s]) => `Agent ${String(a)} may not call function ${String(s)}`,
   AgentLimitExceeded: ([a, asset, amount, limit]) =>
-    `Agent ${String(a)} limit for ${assetName(asset)} exceeded (${fmt(amount)} > ${fmt(limit)})`,
+    `Agent ${String(a)} limit for ${assetName(asset)} exceeded (${fmt(amount, asset)} > ${fmt(limit, asset)})`,
   AIDisabled: () => "AI assessments are turned off for this vault",
   InvalidAIConfig: () => "Invalid AI settings",
   ProposalNotOpen: () => "The proposal is not open",
@@ -74,16 +75,22 @@ const MESSAGES: Record<string, (args: unknown[]) => string> = {
 
 const interfaces: Interface[] = [accountInterface, aiGuardInterface, recoveryGuardInterface, factoryInterface];
 
-function fmt(v: unknown) {
+function isNative(asset: unknown) {
+  return String(asset) === "0x0000000000000000000000000000000000000000";
+}
+
+/** LITHO amounts in LITHO; token amounts in base units, since the token's decimals are not known here. */
+function fmt(v: unknown, asset: unknown) {
   try {
-    return formatUnits(BigInt(v as bigint), 18);
+    const amount = BigInt(v as bigint);
+    return isNative(asset) ? formatUnits(amount, 18) : `${amount} base units`;
   } catch {
     return String(v);
   }
 }
 
 function assetName(asset: unknown) {
-  return String(asset) === "0x0000000000000000000000000000000000000000" ? "LITHO" : `token ${String(asset)}`;
+  return isNative(asset) ? "LITHO" : `token ${String(asset)}`;
 }
 
 function nested(reason: unknown) {

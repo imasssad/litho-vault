@@ -318,15 +318,17 @@ export class LithoVault {
   }
 
   async approvalStatus(id: bigint): Promise<ApprovalStatus> {
-    const [evaluation, minHuman] = await Promise.all([
+    const [evaluation, minHuman, threshold] = await Promise.all([
       this.fn("evaluate").staticCall(id),
       this.fn("minHumanApprovals").staticCall(),
+      this.fn("threshold").staticCall(),
     ]);
     const humans = BigInt(evaluation[0]);
     const agents = BigInt(evaluation[1]);
     const aiBlock = Number(evaluation[2]);
     const required = BigInt(evaluation[3]);
-    const requiredHuman = BigInt(minHuman);
+    // A requirement raised by AI risk must be met by humans alone (agents do not count toward it).
+    const requiredHuman = required > BigInt(threshold) ? required : BigInt(minHuman);
     return {
       humanApprovals: humans,
       agentApprovals: agents,
@@ -388,6 +390,29 @@ export class LithoVault {
     const ids: bigint[] = [];
     for (let id = count - offset; id >= 1n && BigInt(ids.length) < limit; id--) ids.push(id);
     return Promise.all(ids.map((id) => this.proposalDetails(id)));
+  }
+
+  /**
+   * Proposals that can still be approved or executed, newest first, however many newer ones
+   * exist. A configuration change voids every older proposal and epochs only grow with the
+   * proposal ID, so the scan stops at the first proposal of an earlier epoch (or after `maxScan`).
+   */
+  async openProposals(options: { maxScan?: number } = {}): Promise<ProposalDetails[]> {
+    const [count, epoch] = await Promise.all([this.proposalCount(), this.configEpoch()]);
+    const maxScan = BigInt(options.maxScan ?? 500);
+    const last = count > maxScan ? count - maxScan : 0n;
+    const pending: bigint[] = [];
+    scan: for (let id = count; id > last; id -= 20n) {
+      const batch: bigint[] = [];
+      for (let i = id; i > last && i > id - 20n; i--) batch.push(i);
+      const proposals = await Promise.all(batch.map((i) => this.proposal(i)));
+      for (const p of proposals) {
+        if (p.configEpoch !== epoch) break scan;
+        if (p.status === ProposalStatus.PENDING) pending.push(p.id);
+      }
+    }
+    const details = await Promise.all(pending.map((id) => this.proposalDetails(id)));
+    return details.filter((d) => d.state === ProposalState.PENDING || d.state === ProposalState.QUEUED || d.state === ProposalState.READY);
   }
 
   /** The on-chain approval digest, for cross-checking the locally computed one. */

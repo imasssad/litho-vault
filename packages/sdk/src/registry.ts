@@ -149,7 +149,9 @@ export class Registry {
       info = { address: a, kind: "erc1155", symbol: "ERC1155", name: "Multi-token", decimals: 0 };
     } else {
       const decimals = await read<bigint | null>("decimals", null);
-      if (decimals !== null && decimals <= 255n) {
+      // uint8 allows up to 255, but past 77 no uint256 amount reaches one whole token (and ethers
+      // cannot format past 80): such a contract is not treated as a token.
+      if (decimals !== null && decimals <= 77n) {
         info = {
           address: a,
           kind: "erc20",

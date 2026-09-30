@@ -195,9 +195,11 @@ export interface PinnedWallet {
  */
 export async function confirmPinnedWallet(pinned: PinnedWallet, timeoutMs = 400): Promise<DiscoveredWallet> {
   const wallets = await discoverWallets(timeoutMs);
+  // rdns compared without case, like flagAnnouncements: "IO.METAMASK" claims to be io.metamask.
+  const rdns = pinned.rdns.toLowerCase();
   const match = wallets.find((w) => w.info.uuid === pinned.uuid);
-  if (!match || match.info.rdns !== pinned.rdns) throw new Error("The wallet you connected is no longer available; reconnect");
-  const impostors = wallets.filter((w) => w.info.rdns === pinned.rdns && w.info.uuid !== pinned.uuid);
+  if (!match || match.info.rdns.toLowerCase() !== rdns) throw new Error("The wallet you connected is no longer available; reconnect");
+  const impostors = wallets.filter((w) => w.info.rdns.toLowerCase() === rdns && w.info.uuid !== pinned.uuid);
   if (impostors.length) throw new Error(`Another extension now claims to be ${pinned.rdns}; reconnect and check your extensions`);
   return match;
 }

@@ -1,8 +1,8 @@
-import { MaxUint256, formatUnits, getAddress } from "ethers";
+import { MaxUint256, getAddress } from "ethers";
 import { ADMIN_SELECTORS, PROTECTIVE_FUNCTIONS, adminFunctionForSelector, isSelfCall, selectorOf } from "./calls";
 import { AIMode, NATIVE_ASSET } from "./constants";
 import type { Warning } from "./decode";
-import { formatDuration } from "./format";
+import { formatDuration, formatTokenUnits } from "./format";
 import type { SimulationResult } from "./simulate";
 import type { Address, AssetLimit, Call, Spend, VaultSnapshot } from "./types";
 
@@ -61,6 +61,12 @@ export function delayForCalls(snapshot: Pick<VaultSnapshot, "address" | "default
       if (!fn || !PROTECTIVE_FUNCTIONS.includes(fn)) protective = false;
       const d = fn ? snapshot.selfCallDelays[fn] ?? 0n : 0n;
       if (d > delay) delay = d;
+      if (fn === "setSelfCallDelay" && c.data.length >= 18) {
+        // Changing a delay also waits for the delay being changed.
+        const changed = adminFunctionForSelector(`0x${c.data.slice(10, 18)}`);
+        const current = changed ? snapshot.selfCallDelays[changed] ?? 0n : 0n;
+        if (current > delay) delay = current;
+      }
     } else {
       protective = false;
     }
@@ -108,7 +114,7 @@ export function checkPolicy(input: PolicyCheckInput): PolicyCheck {
   const warnings: Warning[] = [];
   const name = (asset: string) => (asset === NATIVE_ASSET ? "LITHO" : asset);
   const fmt = (asset: string, amount: bigint) =>
-    amount === MaxUint256 ? "unlimited" : formatUnits(amount, asset === NATIVE_ASSET ? 18 : input.decimals?.get(asset.toLowerCase()) ?? 18);
+    amount === MaxUint256 ? "unlimited" : formatTokenUnits(amount, asset === NATIVE_ASSET ? 18 : input.decimals?.get(asset.toLowerCase()) ?? 18);
 
   calls.forEach((c, i) => {
     if (isSelfCall(snapshot.address, c)) return;

@@ -14,9 +14,27 @@ export function formatAmount(value: bigint, decimals = 18, maxFraction = 6): str
   return trimmed ? `${grouped}.${trimmed}` : grouped;
 }
 
+/**
+ * A token amount with its symbol. Decimals come from token contracts or configuration, so where
+ * ethers cannot scale by them (more than 80) the amount is shown in base units instead of throwing.
+ */
+export function formatTokenUnits(value: bigint, decimals: number, symbol?: string): string {
+  const unit = symbol ? ` ${symbol}` : "";
+  try {
+    return `${formatUnits(value, decimals)}${unit}`;
+  } catch {
+    return `${value}${unit} base units`;
+  }
+}
+
 /** Parses a user-entered decimal amount; throws a readable error. */
 export function parseAmount(text: string, decimals = 18): bigint {
-  const clean = text.trim().replace(/,/g, "");
+  const trimmed = text.trim();
+  // Commas only as thousands separators ("1,234.5"); a decimal comma ("0,5") must not become 5.
+  if (trimmed.includes(",") && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(trimmed)) {
+    throw new Error("Use a period for decimals, such as 0.5; commas may only separate thousands, as in 1,234.5");
+  }
+  const clean = trimmed.replace(/,/g, "");
   if (!/^\d+(\.\d+)?$/.test(clean)) throw new Error("Enter a number such as 1.5");
   const [, fraction = ""] = clean.split(".");
   if (fraction.length > decimals) throw new Error(`At most ${decimals} decimal places`);
@@ -47,7 +65,10 @@ export function formatDuration(seconds: number | bigint): string {
 export function formatTimestamp(seconds: number | bigint): string {
   const n = Number(seconds);
   if (!n) return "never";
-  return new Date(n * 1000).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  // uint64 timestamps (e.g. an expiry of type(uint64).max) reach far past what Date can hold.
+  const date = new Date(n * 1000);
+  if (Number.isNaN(date.getTime())) return "far future";
+  return date.toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
 }
 
 /** "in 3 hours" / "2 days ago", relative to `now` (seconds). */

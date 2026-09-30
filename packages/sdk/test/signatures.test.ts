@@ -1,9 +1,12 @@
-import { Contract, Signature, TypedDataEncoder, parseEther, toBeHex } from "ethers";
+import { Contract, Signature, TypedDataEncoder, parseEther, toBeHex, type HDNodeWallet } from "ethers";
 import { describe, expect, it } from "vitest";
 import {
   AITransactionGuardAbi,
+  NATIVE_ASSET,
   SignerType,
   addSignature,
+  adminCalls,
+  approvalSigners,
   approvalTypedData,
   assessmentTypedData,
   callBuilders,
@@ -19,6 +22,7 @@ import {
   serializeBundle,
   sortSignatures,
   verifyBundle,
+  type Call,
 } from "../src";
 import { account, addresses, createVault, deployMock, keys, provider, randomWallet } from "./helpers";
 
@@ -127,6 +131,98 @@ describe("signature collection", () => {
 
     await (await vault.withSigner(carol).approveWithSignatures(id, check.valid)).wait();
     expect((await vault.proposalDetails(id)).status.humanApprovals).toBe(2n);
+  });
+
+  it("counts only approvals the vault accepts: guardians and agents it would refuse are invalid", async () => {
+    const guardian = account(10);
+    const agent = account(12);
+    const { vault } = await createVault(
+      [...keys(1, 2), { address: guardian.address, type: SignerType.RECOVERY }, { address: agent.address, type: SignerType.AGENT }],
+      1,
+      1,
+      parseEther("1"),
+    );
+    const admin = adminCalls(vault.address);
+    const dest = randomWallet().address;
+    const configure = async (calls: Call[]) => {
+      const id = proposalIdFromReceipt(await (await vault.withSigner(alice).propose(calls)).wait());
+      await (await vault.withSigner(alice).execute(id)).wait();
+    };
+    const collect = async (...signers: HDNodeWallet[]) => {
+      const id = proposalIdFromReceipt(await (await vault.withSigner(alice).propose([callBuilders.native(dest, 1n)])).wait());
+      const d = await vault.proposalDetails(id);
+      const identity = { chainId: 31337n, vault: vault.address, proposalId: id, configEpoch: d.proposal.configEpoch, digest: d.digest };
+      let bundle = emptyBundle(identity);
+      for (const s of signers) bundle = addSignature(bundle, await vault.withSigner(s).signApproval(id));
+      return { id, identity, bundle };
+    };
+
+    // Every signature is genuine, but the vault refuses a guardian and an inactive agent, and one
+    // refused approval reverts the whole submission.
+    let { id, identity, bundle } = await collect(bob, guardian, agent);
+    await expect(vault.withSigner(bob).approveWithSignatures(id, bundle.signatures)).rejects.toThrow();
+    const everyone = new Set((await vault.signers()).map((s) => s.address.toLowerCase()));
+    let check = await verifyBundle(provider, bundle, identity, (a) => everyone.has(a.toLowerCase()));
+    const reason = (a: string) => check.invalid.find((x) => x.signer === a)?.reason;
+    expect(check.valid.map((s) => s.signer)).toEqual([bob.address]);
+    expect(reason(guardian.address)).toMatch(/not allowed/);
+    expect(reason(agent.address)).toMatch(/Agent .* is not authorized/);
+    // With the signers' types, guardians are refused without asking the chain.
+    check = await verifyBundle(provider, bundle, identity, approvalSigners(await vault.signers()));
+    expect(reason(guardian.address)).toMatch(/guardians cannot approve/);
+    await (await vault.withSigner(bob).approveWithSignatures(id, check.valid)).wait();
+
+    // An active agent that may approve still needs every call inside its envelope.
+    const permission = { enabled: true, canPropose: false, canApprove: true, canExecute: false, requireAIAssessment: false, minHumanCosigners: 0, maxTxPerDay: 0, validAfter: 0n, validUntil: 0n };
+    await configure([admin.setAgentPermission(agent.address, permission)]);
+    ({ id, identity, bundle } = await collect(agent));
+    check = await verifyBundle(provider, bundle, identity, approvalSigners(await vault.signers()));
+    expect(check.valid).toEqual([]);
+    expect(reason(agent.address)).toMatch(/may not call/);
+
+    await configure([
+      admin.setAgentTarget(agent.address, dest, true),
+      admin.setAgentSelector(agent.address, "0x00000000", true),
+      admin.setAgentAssetLimit(agent.address, NATIVE_ASSET, 1n, 1n),
+    ]);
+    ({ id, identity, bundle } = await collect(agent));
+    check = await verifyBundle(provider, bundle, identity, approvalSigners(await vault.signers()));
+    expect(check.valid.map((s) => s.signer)).toEqual([agent.address]);
+    await (await vault.withSigner(bob).approveWithSignatures(id, check.valid)).wait();
+  });
+
+  it("merging never replaces a collected signature, whichever bundle arrives first", async () => {
+    const { vault } = await createVault(keys(1, 2, 3), 2, 1);
+    const id = proposalIdFromReceipt(await (await vault.withSigner(alice).propose([callBuilders.native(dave.address, 1n)])).wait());
+    const d = await vault.proposalDetails(id);
+    const identity = { chainId: 31337n, vault: vault.address, proposalId: id, configEpoch: d.proposal.configEpoch, digest: d.digest };
+    const good = await vault.withSigner(bob).signApproval(id);
+    const forged = { signer: bob.address, signature: (await vault.withSigner(carol).signApproval(id)).signature };
+    const collected = addSignature(emptyBundle(identity), good);
+    const crafted = addSignature(emptyBundle(identity), forged);
+    const isSigner = approvalSigners(await vault.signers());
+    for (const merged of [mergeBundles(collected, crafted), mergeBundles(crafted, collected)]) {
+      const check = await verifyBundle(provider, decodeBundle(encodeBundle(merged)), identity, isSigner);
+      expect(check.valid).toEqual([good]);
+      expect(check.invalid).toEqual([]);
+    }
+    // The signer's own fresh signature replaces whatever the bundle held for them.
+    expect(addSignature(crafted, good).signatures).toEqual([good]);
+  });
+
+  it("a signer's signature no longer counts once they revoked their approval", async () => {
+    const { vault } = await createVault(keys(1, 2, 3), 2, 1);
+    const id = proposalIdFromReceipt(await (await vault.withSigner(alice).propose([callBuilders.native(dave.address, 1n)])).wait());
+    const d = await vault.proposalDetails(id);
+    const identity = { chainId: 31337n, vault: vault.address, proposalId: id, configEpoch: d.proposal.configEpoch, digest: d.digest };
+    const bundle = addSignature(emptyBundle(identity), await vault.withSigner(bob).signApproval(id));
+    const isSigner = approvalSigners(await vault.signers());
+    expect((await verifyBundle(provider, bundle, identity, isSigner)).valid).toHaveLength(1);
+    await (await vault.withSigner(dave).approveWithSignatures(id, bundle.signatures)).wait();
+    await (await vault.withSigner(bob).revoke(id)).wait();
+    const check = await verifyBundle(provider, bundle, identity, isSigner);
+    expect(check.valid).toEqual([]);
+    expect(check.invalid).toEqual([{ signer: bob.address, reason: expect.stringContaining("Revoked") }]);
   });
 
   it("rejects bundles for another proposal, vault or chain", async () => {

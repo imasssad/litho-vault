@@ -1,12 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { flagAnnouncements } from "../src/browser";
+import { ZeroAddress, parseEther } from "ethers";
+import { describe, expect, it, vi } from "vitest";
+import { confirmPinnedWallet, flagAnnouncements } from "../src/browser";
 import {
   LITHOSPHERE_MAINNET,
+  accountInterface,
   chainFromEnv,
   chainGuardedProvider,
+  decodeError,
   ensureChain,
   formatAmount,
   formatDuration,
+  formatTimestamp,
   parseAmount,
   parseDuration,
   toHexChainId,
@@ -100,6 +104,21 @@ describe("wallet discovery spoofing checks", () => {
     expect(wallets[4]!.flags).toEqual([]);
     expect(wallets[5]!.flags).toEqual(expect.arrayContaining(["Invalid announcement id", "Invalid wallet identifier"]));
   });
+
+  it("treats a different-case rdns as a second claim on the pinned wallet", async () => {
+    const pinned = { uuid: "3b2d3c7e-6f1a-4a8e-9c1d-0e5f6a7b8c9d", name: "MetaMask", icon, rdns: "io.metamask" };
+    const impostor = { ...pinned, uuid: "4b2d3c7e-6f1a-4a8e-9c1d-0e5f6a7b8c9d", rdns: "IO.MetaMask" };
+    const page = new EventTarget();
+    page.addEventListener("eip6963:requestProvider", () => {
+      for (const info of [pinned, impostor]) page.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: { info, provider } }));
+    });
+    vi.stubGlobal("window", Object.assign(page, { setTimeout, clearTimeout }));
+    try {
+      await expect(confirmPinnedWallet({ uuid: pinned.uuid, rdns: pinned.rdns }, 10)).rejects.toThrow(/Another extension now claims to be io.metamask/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("formatting", () => {
@@ -113,5 +132,32 @@ describe("formatting", () => {
     expect(() => parseDuration("soon")).toThrow();
     expect(formatDuration(90_061)).toBe("1 day 1 hour");
     expect(formatDuration(0)).toBe("no delay");
+  });
+
+  it("accepts commas only as thousands separators", () => {
+    expect(parseAmount("1,234,567.25", 2)).toBe(123_456_725n);
+    expect(parseAmount("12,345")).toBe(parseEther("12345"));
+    for (const text of ["0,5", "1,5", "1,2,3", "1,23", ",123", "1234,567", "1,234,56"]) {
+      expect(() => parseAmount(text)).toThrow(/period for decimals/);
+    }
+  });
+
+  it("shows timestamps beyond what Date can hold as far future", () => {
+    expect(formatTimestamp(0)).toBe("never");
+    expect(formatTimestamp(86_400)).toBe("1970-01-02 00:00:00 UTC");
+    expect(formatTimestamp(2n ** 64n - 1n)).toBe("far future");
+    const timelock = decodeError(accountInterface.encodeErrorResult("TimelockActive", [2n ** 64n - 1n]));
+    expect(timelock?.name).toBe("TimelockActive");
+    expect(timelock?.message).toBe("The timelock is still running until far future");
+  });
+
+  it("shows limit errors for tokens in base units and for LITHO in LITHO", () => {
+    const token = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+    const tx = decodeError(accountInterface.encodeErrorResult("TxLimitExceeded", [token, 2_000_000_000n, 1_000_000_000n]));
+    expect(tx?.message).toBe(`Amount 2000000000 base units of token ${token} exceeds the per-transaction limit of 1000000000 base units`);
+    const budget = decodeError(accountInterface.encodeErrorResult("BudgetExceeded", [token, 900n, 1_000n]));
+    expect(budget?.message).toBe(`Daily budget for token ${token} exceeded (already spent 900 base units of 1000 base units today)`);
+    const native = decodeError(accountInterface.encodeErrorResult("TxLimitExceeded", [ZeroAddress, parseEther("1.5"), parseEther("1")]));
+    expect(native?.message).toBe("Amount 1.5 of LITHO exceeds the per-transaction limit of 1.0");
   });
 });

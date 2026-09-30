@@ -1,8 +1,8 @@
-import { Interface, MaxUint256, formatUnits, getAddress, type Result } from "ethers";
+import { Interface, MaxUint256, getAddress, type Result } from "ethers";
 import { accountInterface, erc1155Interface, erc20Interface, erc721Interface } from "./abi";
 import { adminFunctionForSelector, selectorOf, type AdminFunction } from "./calls";
 import { AI_MODE_LABEL, NATIVE_ASSET, SIGNER_TYPE_LABEL, type AIMode, type SignerType } from "./constants";
-import { formatDuration, shortAddress } from "./format";
+import { formatDuration, formatTokenUnits, shortAddress } from "./format";
 import { NATIVE_TOKEN, type AddressLabel, type Registry, type TokenInfo } from "./registry";
 import type { Address, Call, Hex } from "./types";
 
@@ -99,7 +99,7 @@ function argsOf(iface: Interface, data: Hex): { fn: string; signature: string; a
 function amountText(amount: bigint, token: TokenInfo | null) {
   if (!token) return amount.toString();
   if (amount >= UNLIMITED) return `unlimited ${token.symbol}`;
-  return `${formatUnits(amount, token.decimals)} ${token.symbol}`;
+  return formatTokenUnits(amount, token.decimals, token.symbol);
 }
 
 function label(ctx: DecodeContext, address: string) {
@@ -248,17 +248,21 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
     }
   }
 
-  // Nested multisig: approving a proposal on another Litho Vault.
-  if (selector === accountInterface.getFunction("approve")!.selector && (await ctx.registry.isLithoVault(target))) {
-    const parsed = argsOf(accountInterface, call.data)!;
+  // Nested multisig: approving a proposal on another Litho Vault. Malformed arguments fall
+  // through to the unknown-call handling below.
+  const nested =
+    selector === accountInterface.getFunction("approve")!.selector && (await ctx.registry.isLithoVault(target))
+      ? argsOf(accountInterface, call.data)
+      : null;
+  if (nested) {
     Object.assign(base, {
       kind: "nested-approval",
-      functionName: parsed.fn,
-      signature: parsed.signature,
-      args: parsed.args,
+      functionName: nested.fn,
+      signature: nested.signature,
+      args: nested.args,
       decoded: true,
     });
-    base.summary = `Approve proposal #${display(parsed.values[0])} on vault ${label(ctx, target)}`;
+    base.summary = `Approve proposal #${display(nested.values[0])} on vault ${label(ctx, target)}`;
     return base;
   }
 
@@ -469,9 +473,11 @@ function describeAdmin(fn: AdminFunction, v: Result, ctx: DecodeContext): string
       return `Set AI transaction guard to ${AI_MODE_LABEL[Number(cfg[0]) as AIMode]}`;
     }
     case "configureRecovery": {
+      // (enabled, threshold, delay, window): the threshold is a quorum of guardians, not their number.
       const cfg = v[0] as Result;
+      const quorum = Number(cfg[1]);
       return cfg[0]
-        ? `Turn on recovery: ${display(cfg[1])} guardians, ${formatDuration(Number(cfg[2]))} delay`
+        ? `Turn on recovery: ${quorum} guardian approval${quorum === 1 ? "" : "s"}, ${formatDuration(Number(cfg[2]))} delay, then ${formatDuration(Number(cfg[3]))} to execute`
         : "Turn off recovery";
     }
     case "cancelRecovery":

@@ -1,6 +1,7 @@
-import { Interface, MaxUint256, parseEther, parseUnits } from "ethers";
+import { AbiCoder, Interface, MaxUint256, parseEther, parseUnits, type Provider } from "ethers";
 import { describe, expect, it } from "vitest";
 import {
+  ProposalState,
   Registry,
   SignerType,
   UNKNOWN_CALL_WARNING,
@@ -69,6 +70,10 @@ describe("calldata decoding", () => {
 
     const hash = await decodeCall(adminCalls(vault.address).approveHash(`0x${"ab".repeat(32)}`, true), 0, ctx);
     expect(hash.warnings.map((w) => w.code)).toContain("vault-signs-hash");
+
+    // The recovery threshold is a quorum of guardians, not how many there are.
+    const recovery = await decodeCall(adminCalls(vault.address).configureRecovery({ enabled: true, threshold: 2, delay: 86_400n, window: 172_800n }), 0, ctx);
+    expect(recovery.summary).toBe("Turn on recovery: 2 guardian approvals, 1 day delay, then 2 days to execute");
   });
 
   it("flags unknown functions, unknown contracts and calldata to addresses without code", async () => {
@@ -113,6 +118,44 @@ describe("calldata decoding", () => {
     );
     expect(decoded.kind).toBe("nested-approval");
     expect(decoded.summary).toContain("#9");
+  });
+
+  it("degrades instead of throwing on malformed calls, odd token decimals and far-future times", async () => {
+    const { vault } = await createVault(keys(1, 2), 1, 1, parseEther("1"));
+    const { vault: other } = await createVault(keys(3, 4), 1);
+
+    // approve(uint256) on another vault with its argument cut off: an unknown call, not a crash.
+    const truncated = await decodeCall({ target: other.address, value: 0n, data: "0xb759f954" }, 0, { vault: vault.address, registry: registry() });
+    expect(truncated.kind).toBe("unknown-call");
+    expect(truncated.warnings.map((w) => w.code)).toContain("unknown-function");
+
+    // ERC-20 allows 255 decimals but ethers formats at most 80: amounts fall back to base units.
+    const odd = registry().addToken({ address: addresses.token, kind: "erc20", symbol: "ODD", name: "Odd", decimals: 200 });
+    const snapshot = await vault.snapshot();
+    const review = await buildReview({
+      snapshot: { ...snapshot, limitedAssets: [{ asset: addresses.token, limit: { maxPerTx: 1n, maxPerDay: 0n }, spentToday: 0n }] },
+      calls: [callBuilders.tokenTransfer(addresses.token, bob.address, 5n)],
+      registry: odd,
+      targets: new Map(),
+    });
+    expect(review.amounts).toEqual(["5 ODD base units"]);
+    expect(review.warnings.find((w) => w.code === "tx-limit")?.message).toContain("5 base units exceeds the per-transaction limit of 1 base units");
+
+    // Detected from the chain, a contract claiming more decimals than any amount can use is not a token.
+    const coder = AbiCoder.defaultAbiCoder();
+    const chainWith = (decimals: number) =>
+      new Registry({
+        getCode: async () => "0x00",
+        call: async ({ data }: { data: string }) =>
+          data.startsWith("0x313ce567") ? coder.encode(["uint8"], [decimals]) : data.startsWith("0x01ffc9a7") ? coder.encode(["bool"], [false]) : coder.encode(["string"], ["ODD"]),
+      } as unknown as Provider);
+    expect((await chainWith(18).tokenInfo(randomWallet().address))?.decimals).toBe(18);
+    expect(await chainWith(200).tokenInfo(randomWallet().address)).toBeNull();
+
+    // An expiry of type(uint64).max is valid on-chain but beyond what Date can show.
+    const id = proposalIdFromReceipt(await (await vault.withSigner(alice).propose([callBuilders.native(bob.address, 1n)], { validUntil: 2n ** 64n - 1n })).wait());
+    const { review: proposal } = await reviewProposal(vault, id, { registry: registry() });
+    expect(proposal.timing.summary).toContain("expires far future");
   });
 
   it("strips control and bidirectional characters from token metadata", () => {
@@ -245,6 +288,25 @@ describe("transaction review", () => {
     const review = await reviewDraft(vault, [call], { registry: registry() });
     expect(review.simulation.result?.balanceChanges.find((c) => c.asset === addresses.token1363)?.delta).toBe(-400n);
     expect(review.warnings.map((w) => w.code)).toContain("undeclared-outflow");
+  });
+
+  it("simulates execution from a caller the vault lets execute, not from a guardian or an inactive agent", async () => {
+    const guardian = account(10);
+    const agent = account(12);
+    const { vault } = await createVault(
+      [...keys(1, 2), { address: guardian.address, type: SignerType.RECOVERY }, { address: agent.address, type: SignerType.AGENT }],
+      1,
+      1,
+      parseEther("1"),
+    );
+    const id = proposalIdFromReceipt(await (await vault.withSigner(alice).propose([callBuilders.native(bob.address, 1n)])).wait());
+    for (const from of [guardian.address, agent.address, bob.address]) {
+      const { review, details } = await reviewProposal(vault, id, { registry: registry(), from });
+      expect(details.state).toBe(ProposalState.READY);
+      expect(review.simulation.result?.method).toBe("execute");
+      expect(review.simulation.status).toBe("success");
+      expect(review.blocked).toBe(false);
+    }
   });
 
   it("buildReview works from supplied data without a chain round-trip for policy", async () => {

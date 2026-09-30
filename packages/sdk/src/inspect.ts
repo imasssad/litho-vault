@@ -1,6 +1,6 @@
 import type { Interface } from "ethers";
 import { isSelfCall } from "./calls";
-import { ProposalState } from "./constants";
+import { ProposalState, SignerType, isHumanSigner } from "./constants";
 import { estimateProposalFees, estimateProposeFee } from "./fees";
 import type { TargetStatus } from "./policy";
 import type { Registry } from "./registry";
@@ -27,6 +27,19 @@ async function targetStatuses(vault: LithoVault, calls: readonly Call[]): Promis
     }),
   );
   return map;
+}
+
+/**
+ * Whether `execute` accepts `address` as the caller: human signers, and agents that are active
+ * and allowed to execute (anyone else is refused, which would read as a failed simulation).
+ */
+function mayExecute(snapshot: VaultSnapshot, address: Address): boolean {
+  const signer = snapshot.signers.find((s) => s.address.toLowerCase() === address.toLowerCase());
+  if (!signer) return false;
+  if (isHumanSigner(signer.type)) return true;
+  const p = snapshot.agents.find((a) => a.address.toLowerCase() === address.toLowerCase())?.permission;
+  const now = snapshot.blockTimestamp;
+  return signer.type === SignerType.AGENT && !!p && p.enabled && p.canExecute && now >= p.validAfter && (p.validUntil === 0n || now <= p.validUntil);
 }
 
 async function tokensToMeasure(snapshot: VaultSnapshot, calls: readonly Call[], registry: Registry): Promise<Address[]> {
@@ -83,9 +96,7 @@ export async function reviewProposal(
   const calls = details.calls;
   const [targets, tokens] = await Promise.all([targetStatuses(vault, calls), tokensToMeasure(snapshot, calls, options.registry)]);
   const executor =
-    options.from && snapshot.signers.some((s) => s.address.toLowerCase() === options.from!.toLowerCase())
-      ? options.from
-      : snapshot.signers.find((s) => s.type === 1 || s.type === 2)?.address;
+    options.from && mayExecute(snapshot, options.from) ? options.from : snapshot.signers.find((s) => isHumanSigner(s.type))?.address;
   let simulation: SimulationResult;
   if (details.state === ProposalState.READY && executor) {
     simulation = await simulateExecution(vault.provider, vault.address, id, executor);
