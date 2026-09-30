@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { AbiCoder, Contract, getAddress, type Provider } from "ethers";
-import { SYSTEM_CONTRACTS, codeHash, immutableRanges, loadArtifact, maskImmutables, standardJsonInput, type SystemContract } from "./artifacts";
+import { AbiCoder, Contract, TypedDataEncoder, getAddress, hexlify, keccak256, toBeHex, toUtf8Bytes, zeroPadValue, type Provider } from "ethers";
+import { SYSTEM_CONTRACTS, codeHash, immutableRanges, immutableSlots, loadArtifact, maskImmutables, standardJsonInput, type SystemContract } from "./artifacts";
 import type { DeploymentRecord } from "./deploy";
 
 export interface Check {
@@ -19,11 +19,51 @@ const ACCOUNT_ABI = [
 ];
 const FACTORY_ABI = ["function implementation() view returns (address)"];
 
+/** The EIP-712 domains the contracts sign or verify under (OpenZeppelin EIP712 immutables). */
+const EIP712_DOMAINS: Partial<Record<SystemContract, { name: string; version: string }>> = {
+  aiGuard: { name: "LithoVault AI Guard", version: "1" },
+  implementation: { name: "LithoVault", version: "1" },
+};
+
+/** OpenZeppelin ShortString: the UTF-8 bytes left-aligned, the length in the last byte. */
+function shortString(text: string): string {
+  const bytes = toUtf8Bytes(text);
+  if (bytes.length > 31) throw new Error(`"${text}" does not fit a ShortString`);
+  const word = new Uint8Array(32);
+  word.set(bytes);
+  word[31] = bytes.length;
+  return hexlify(word);
+}
+
+/** The value every immutable must hold, as a 32-byte word, derived from the record. */
+function expectedImmutables(key: SystemContract, record: DeploymentRecord): Record<string, string> {
+  const address = record.contracts[key].address;
+  const word = (a: string) => zeroPadValue(a, 32);
+  const expected: Record<string, string> = {};
+  const domain = EIP712_DOMAINS[key];
+  if (domain) {
+    expected._cachedThis = word(address);
+    expected._cachedChainId = toBeHex(record.chainId, 32);
+    expected._hashedName = keccak256(toUtf8Bytes(domain.name));
+    expected._hashedVersion = keccak256(toUtf8Bytes(domain.version));
+    expected._cachedDomainSeparator = TypedDataEncoder.hashDomain({ ...domain, chainId: record.chainId, verifyingContract: address });
+    expected._name = shortString(domain.name);
+    expected._version = shortString(domain.version);
+  }
+  if (key === "implementation") {
+    expected.aiGuard = word(record.contracts.aiGuard.address);
+    expected.recoveryGuard = word(record.contracts.recoveryGuard.address);
+  }
+  if (key === "factory") expected.implementation = word(record.contracts.implementation.address);
+  return expected;
+}
+
 /**
  * Verifies a deployment against the local build:
  * - every contract has code, and its hash equals the one recorded at deployment;
  * - the runtime code equals the compiled artifact byte for byte, apart from immutable slots;
- * - the immutables hold the expected addresses (implementation → guards, factory → implementation);
+ * - every immutable holds its expected value: guard and implementation addresses, and the EIP-712
+ *   domain (name, version, chain, address and cached separator) signatures are checked against;
  * - the implementation reports LEP100-15 and cannot be initialized (it is locked).
  */
 export async function verifyDeployment(provider: Provider, record: DeploymentRecord): Promise<Check[]> {
@@ -49,6 +89,14 @@ export async function verifyDeployment(provider: Provider, record: DeploymentRec
     const ranges = immutableRanges(source, name);
     const matches = code.length === artifact.deployedBytecode.length && maskImmutables(code, ranges) === maskImmutables(artifact.deployedBytecode, ranges);
     check(`${name}: bytecode matches build`, matches, matches ? `${(code.length - 2) / 2} bytes, ${ranges.length} immutable slot(s) masked` : "on-chain runtime code differs from the compiled artifact");
+    if (matches) {
+      // The masked bytes are checked too: an immutable without an expected value fails.
+      const expected = expectedImmutables(key, record);
+      const slots = immutableSlots(source, name);
+      const valueAt = (r: { start: number; length: number }) => `0x${code.slice(2 + r.start * 2, 2 + (r.start + r.length) * 2)}`.toLowerCase();
+      const wrong = slots.filter((slot) => slot.ranges.some((r) => valueAt(r) !== expected[slot.name]?.toLowerCase())).map((slot) => slot.name);
+      check(`${name}: immutables`, wrong.length === 0, wrong.length ? `unexpected value in ${wrong.join(", ")}` : `${slots.map((slot) => slot.name).join(", ") || "none"}`);
+    }
   }
 
   const c = record.contracts;

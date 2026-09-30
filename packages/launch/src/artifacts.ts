@@ -33,6 +33,7 @@ interface BuildInfo {
   input: { language: string; sources: Record<string, { content: string }>; settings: Record<string, unknown> };
   output: {
     contracts: Record<string, Record<string, { evm: { deployedBytecode: { immutableReferences?: Record<string, { start: number; length: number }[]> } } }>>;
+    sources?: Record<string, { ast?: unknown }>;
   };
 }
 
@@ -58,6 +59,21 @@ export function immutableRanges(source: string, name: string): { start: number; 
   const info = loadBuildInfo(source, name);
   const refs = info.output.contracts[source]?.[name]?.evm.deployedBytecode.immutableReferences ?? {};
   return Object.values(refs).flat();
+}
+
+/** Each immutable by variable name, with the byte ranges of the runtime code that hold its value. */
+export function immutableSlots(source: string, name: string): { name: string; ranges: { start: number; length: number }[] }[] {
+  const info = loadBuildInfo(source, name);
+  const refs = info.output.contracts[source]?.[name]?.evm.deployedBytecode.immutableReferences ?? {};
+  const names = new Map<number, string>();
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    const n = node as { nodeType?: string; id?: number; name?: string };
+    if (n.nodeType === "VariableDeclaration" && n.id !== undefined && String(n.id) in refs) names.set(n.id, n.name ?? "");
+    for (const child of Object.values(node)) walk(child);
+  };
+  for (const s of Object.values(info.output.sources ?? {})) walk(s.ast);
+  return Object.entries(refs).map(([id, ranges]) => ({ name: names.get(Number(id)) ?? `#${id}`, ranges }));
 }
 
 /**

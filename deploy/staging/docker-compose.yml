@@ -1,7 +1,8 @@
 # Testnet / staging stack: web app, indexer + read API, and the alert monitor.
 #   cp deploy/staging/.env.example deploy/staging/.env   # then fill it in
 #   docker compose -f deploy/staging/docker-compose.yml --env-file deploy/staging/.env up -d --build
-# Put a TLS-terminating proxy (the client's hosting) in front of ports 8080 and 8081.
+# Put a TLS-terminating proxy (the client's hosting) in front of ports 8080 and 8081 (then see
+# TRUST_PROXY_HOPS in .env.example).
 name: litho-vault-staging
 
 services:
@@ -62,7 +63,9 @@ services:
       CONFIRMATIONS: ${CONFIRMATIONS:-3}
       CORS_ORIGINS: ${PUBLIC_WEB_URL}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      # The API port is published on all interfaces, so clients can reach it without a proxy and
+      # set X-Forwarded-For themselves: trust it only when told to (see .env.example).
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
     volumes: [index-data:/data]
     depends_on:
       redis: { condition: service_healthy }

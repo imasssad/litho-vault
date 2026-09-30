@@ -278,6 +278,12 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
       if (existsSync(opts.recordFile)) {
         record = await readRecord();
         note(`reusing the deployment in ${path.relative(process.cwd(), opts.recordFile)}`);
+      } else if (!target.local) {
+        // Outside a local chain the system is deployed only by `npm run deploy` (with its checks
+        // and, on mainnet, the key ceremony); the rehearsal must never deploy a second system.
+        throw new Error(
+          `no deployment record at ${path.relative(process.cwd(), opts.recordFile)}: deploy with \`npm run deploy -w @litho-vault/launch\` first, or restore the committed record`,
+        );
       } else {
         record = await deploySystem(target, provider, actors.deployer, log);
         for (const c of Object.values(record.contracts)) s.txs.push({ label: `deploy ${c.name}`, hash: c.tx, gasUsed: "" });

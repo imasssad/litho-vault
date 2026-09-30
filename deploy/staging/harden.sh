@@ -43,7 +43,7 @@ EOF
 SUMMARY+=("automatic security updates on")
 
 step "Firewall"
-SSH_PORT="$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')"; SSH_PORT="${SSH_PORT:-22}"
+SSH_PORT="$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}' || true)"; SSH_PORT="${SSH_PORT:-22}"
 ALLOWED_PORTS="$SSH_PORT 80 443 $WEB_PORT $INDEXER_PORT ${EXTRA_PORTS:-}"
 # Anything else listening on a public address would be cut off by "deny incoming": list it and
 # only enable the firewall when there is nothing unexpected (or FIREWALL_FORCE=yes).

@@ -50,16 +50,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Stand-in for required reviewers (not available on this plan): mainnet needs the repository
-      # owner and a typed confirmation, in addition to the version tag.
+      # owner and a typed confirmation, in addition to the version tag. A re-run keeps the original
+      # `actor`, so whoever triggered this attempt must be the owner too.
       - name: Mainnet only by the repository owner, with confirmation
         if: inputs.network == 'mainnet'
         env:
           ACTOR: ${{ github.actor }}
+          TRIGGERED_BY: ${{ github.triggering_actor }}
           OWNER: ${{ github.repository_owner }}
           CONFIRM: ${{ inputs.confirm }}
         run: |
-          if [ "$ACTOR" != "$OWNER" ]; then
-            echo "::error::Only $OWNER can deploy to mainnet (started by $ACTOR)"
+          if [ "$ACTOR" != "$OWNER" ] || [ "$TRIGGERED_BY" != "$OWNER" ]; then
+            echo "::error::Only $OWNER can deploy to mainnet (started by $ACTOR, this attempt by $TRIGGERED_BY)"
             exit 1
           fi
           if [ "$CONFIRM" != "deploy mainnet" ]; then
@@ -81,15 +83,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: ${{ inputs.network }}
+    # Secrets are given only to the steps that use them, never to `npm ci` (package install
+    # scripts) or the compiler.
     env:
       NETWORK: ${{ inputs.network }}
       RPC_URL: ${{ vars.RPC_URL }}
       CHAIN_ID: ${{ vars.CHAIN_ID }}
       EXPLORER_URL: ${{ vars.EXPLORER_URL }}
       EXPLORER_API_URL: ${{ vars.EXPLORER_API_URL }}
-      EXPLORER_API_KEY: ${{ secrets.EXPLORER_API_KEY }}
-      DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
-      CONFIRM_MAINNET: ${{ inputs.network == 'mainnet' && 'YES' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -97,8 +98,13 @@ jobs:
       - run: npm ci
       - run: npm run compile -w @litho-vault/contracts
       - name: Deploy
+        env:
+          DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+          CONFIRM_MAINNET: ${{ inputs.network == 'mainnet' && 'YES' || '' }}
         run: npm run deploy -w @litho-vault/launch
       - name: Verify bytecode and wiring; submit sources to the explorer
+        env:
+          EXPLORER_API_KEY: ${{ secrets.EXPLORER_API_KEY }}
         run: npm run verify -w @litho-vault/launch
       - name: Publish addresses (SDK module and docs/ADDRESSES.md)
         run: npm run publish-addresses -w @litho-vault/launch
@@ -194,10 +200,6 @@ jobs:
       RPC_URL: ${{ vars.RPC_URL }}
       CHAIN_ID: ${{ vars.CHAIN_ID }}
       EXPLORER_URL: ${{ vars.EXPLORER_URL }}
-      DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
-      SIGNER_KEYS: ${{ secrets.REHEARSAL_SIGNER_KEYS }}
-      NEW_SIGNER_KEY: ${{ secrets.REHEARSAL_NEW_SIGNER_KEY }}
-      GUARDIAN_KEYS: ${{ secrets.REHEARSAL_GUARDIAN_KEYS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -209,6 +211,11 @@ jobs:
       # Steps 1–13 run now; step 14 waits the 1-day recovery delay (exit code 75). Resume with
       # the same command from a workstation using the uploaded state file.
       - name: Rehearse
+        env:
+          DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+          SIGNER_KEYS: ${{ secrets.REHEARSAL_SIGNER_KEYS }}
+          NEW_SIGNER_KEY: ${{ secrets.REHEARSAL_NEW_SIGNER_KEY }}
+          GUARDIAN_KEYS: ${{ secrets.REHEARSAL_GUARDIAN_KEYS }}
         run: npm run rehearse -w @litho-vault/launch || [ $? -eq 75 ]
       - uses: actions/upload-artifact@v4
         if: always()

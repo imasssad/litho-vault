@@ -79,7 +79,9 @@ record and the alert channels, then:
 docker compose -f deploy/staging/docker-compose.yml --env-file deploy/staging/.env up -d --build
 ```
 
-Put your TLS proxy in front of ports 8080 (web) and 8081 (API) and keep `TRUST_PROXY_HOPS=1`.
+Put your TLS proxy in front of ports 8080 (web) and 8081 (API). Set `TRUST_PROXY_HOPS=1` only once
+port 8081 is reachable through the proxy alone; while clients can reach it directly, keep the default 0
+so nobody can dodge the rate limit with their own `X-Forwarded-For`.
 Trigger a few alerts from the rehearsal vault (signer change, threshold change, recovery) and confirm
 they arrive on every channel.
 

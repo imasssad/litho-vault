@@ -4,6 +4,7 @@
 #
 #   update.sh                         pull and rebuild
 #   update.sh FACTORY=0x… LENS=0x…    also set these keys in .env first
+#   DEPLOY_SHA=<commit> update.sh     move to that commit of main (the one CI tested), not the tip
 #
 # CI runs it over SSH by piping this file: ssh host "APP_DIR=… bash -s -- KEY=VAL …" < update.sh
 set -euo pipefail
@@ -17,7 +18,13 @@ cd "$APP_DIR"
 
 echo "==> Pulling main"
 git fetch --quiet origin main
-if ! git merge --ff-only --quiet origin/main; then
+TARGET=origin/main
+if [ -n "${DEPLOY_SHA:-}" ]; then
+  [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "DEPLOY_SHA must be a full commit hash" >&2; exit 1; }
+  git merge-base --is-ancestor "$DEPLOY_SHA" origin/main || { echo "$DEPLOY_SHA is not on main" >&2; exit 1; }
+  TARGET="$DEPLOY_SHA"
+fi
+if ! git merge --ff-only --quiet "$TARGET"; then
   echo "The server checkout has local commits or changes that are not on main; resolve them by hand." >&2
   git status --short >&2
   exit 1
@@ -52,8 +59,9 @@ echo "==> Rebuilding"
 docker image prune -f >/dev/null
 
 echo "==> Health"
-WEB_PORT="$(grep -E '^WEB_PORT=' "$ENV_FILE" | cut -d= -f2)"
-INDEXER_PORT="$(grep -E '^INDEXER_PORT=' "$ENV_FILE" | cut -d= -f2)"
+# Keys may be missing from .env (compose defaults apply): a failed grep must not end the script.
+WEB_PORT="$(grep -E '^WEB_PORT=' "$ENV_FILE" | tail -1 | cut -d= -f2 || true)"
+INDEXER_PORT="$(grep -E '^INDEXER_PORT=' "$ENV_FILE" | tail -1 | cut -d= -f2 || true)"
 for i in $(seq 1 30); do
   if curl -fsS "http://127.0.0.1:${INDEXER_PORT:-8081}/health" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1:${WEB_PORT:-8080}/" -o /dev/null 2>&1; then
     echo "    web and indexer are up"

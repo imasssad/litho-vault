@@ -1,8 +1,8 @@
 name: deploy-staging
 
-# Keeps the staging server on the latest main: after CI passes on main (or on demand), it runs
-# deploy/staging/update.sh on the server over SSH, which fast-forwards the checkout, rebuilds the
-# Docker Compose stack and checks that the web app and indexer answer.
+# Keeps the staging server on main: after CI passes on a main commit (or on demand), it runs
+# deploy/staging/update.sh on the server over SSH, which fast-forwards the checkout to that commit,
+# rebuilds the Docker Compose stack and checks that the web app and indexer answer.
 #
 # One-time setup, Settings → Environments → "staging":
 #   secrets  STAGING_SSH_KEY          private key of a deploy key allowed on the server (ed25519)
@@ -55,15 +55,17 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/id_staging && chmod 600 ~/.ssh/id_staging
           if [ -z "$KNOWN_HOSTS" ]; then echo "::error::Set STAGING_SSH_KNOWN_HOSTS (ssh-keyscan output) so the host key is pinned"; exit 1; fi
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      # Deploys the commit CI passed on, not whatever main points to by now.
       - name: Update and rebuild
         if: steps.cfg.outputs.skip != 'true'
         env:
           HOST: ${{ vars.STAGING_HOST }}
           USER_NAME: ${{ vars.STAGING_USER || 'root' }}
           APP_DIR: ${{ vars.STAGING_APP_DIR || '/var/www/litho-vault' }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           ssh -i ~/.ssh/id_staging -o StrictHostKeyChecking=yes -o BatchMode=yes "$USER_NAME@$HOST" \
-            "APP_DIR='$APP_DIR' bash -s" < deploy/staging/update.sh
+            "APP_DIR='$APP_DIR' DEPLOY_SHA='$SHA' bash -s" < deploy/staging/update.sh
       - name: Summary
         if: steps.cfg.outputs.skip != 'true'
         run: echo "Staging updated to ${{ github.event.workflow_run.head_sha || github.sha }} → http://${{ vars.STAGING_HOST }}/" >> "$GITHUB_STEP_SUMMARY"

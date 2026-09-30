@@ -103,7 +103,7 @@ decimal strings. `limit` is at most 500 (default 100). Rate limit: `RATE_LIMIT_P
 |---|---|
 | `GET /health` | `ok`, last indexed block, chain ID, cache backend (`redis` or `memory`) and whether it is reachable |
 | `GET /v1/vaults/{address}` | Vault (creator, threshold, human minimum, epoch, code check), signers, policy settings |
-| `GET /v1/vaults/{address}/events?before={seq}&limit=` | Event history, newest first |
+| `GET /v1/vaults/{address}/events?before={seq}&limit=` | Event history, newest first; `before` is the `seq` of the last event of the previous page (410 if a reorg removed it: start again) |
 | `GET /v1/vaults/{address}/proposals?status=&limit=` | Proposals with calls and approvals |
 | `GET /v1/vaults/{address}/proposals/{id}` | One proposal with calls, approvals and AI assessment |
 | `GET /v1/vaults/{address}/proposals/{id}/signatures` | The relay's approval bundle for the proposal |
@@ -117,7 +117,7 @@ decimal strings. `limit` is at most 500 (default 100). Rate limit: `RATE_LIMIT_P
 
 Configuration (environment): `RPC_URL`, `CHAIN_ID`, `FACTORY`, `AI_GUARD`, `RECOVERY_GUARD`,
 `START_BLOCK` (factory deploy block), `CONFIRMATIONS` (default 3), `BATCH_SIZE`, `DB_PATH`, `PORT`,
-`HOST`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HOPS` (1 behind one TLS proxy),
+`HOST`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HOPS` (default 0; 1 behind one TLS proxy that is the only way to reach the API),
 `POLL_INTERVAL_MS`, `RECONCILE_EVERY`, `REDIS_URL`, `REDIS_PREFIX`, `API_CACHE_SECONDS` (default 15).
 
 **Redis (optional, used in staging and production).** With `REDIS_URL` set, the API keeps its
