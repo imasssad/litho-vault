@@ -181,9 +181,21 @@ CREATE TABLE IF NOT EXISTS alerts (
   tx TEXT,
   dedupe_key TEXT UNIQUE,
   created_at INTEGER NOT NULL,
-  delivered_at INTEGER
+  delivered_at INTEGER,
+  attempted_at INTEGER
+);
+
+-- Channels an alert has reached: a failed channel is retried alone.
+CREATE TABLE IF NOT EXISTS alert_deliveries (
+  alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  delivered_at INTEGER NOT NULL,
+  PRIMARY KEY (alert_id, channel)
 );
 `;
+
+/** Columns added after tables were first created (CREATE TABLE IF NOT EXISTS keeps old tables as they are). */
+const ADDED_COLUMNS: [table: string, column: string, type: string][] = [["alerts", "attempted_at", "INTEGER"]];
 
 export type Row = Record<string, SQLInputValue>;
 
@@ -194,6 +206,15 @@ export class Store {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
+    for (const [table, column, type] of ADDED_COLUMNS) {
+      if (this.all<{ name: string }>(`PRAGMA table_info(${table})`).some((c) => c.name === column)) continue;
+      try {
+        this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      } catch (error) {
+        // The indexer and the monitor open the same file: the other one may have just added it.
+        if (!/duplicate column/i.test((error as Error).message)) throw error;
+      }
+    }
   }
 
   close() {
@@ -213,6 +234,8 @@ export class Store {
   }
 
   transaction<T>(fn: () => T): T {
+    // Nested calls run inside the outer transaction.
+    if (this.db.isTransaction) return fn();
     this.db.exec("BEGIN");
     try {
       const result = fn();
@@ -232,11 +255,13 @@ export class Store {
     this.run("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value);
   }
 
-  /** Removes everything indexed from `block` on (chain reorganization). */
+  /**
+   * Removes everything indexed from `block` on (chain reorganization). Rows updated in place keep
+   * no history: the indexer then rebuilds the affected vaults' rows from their remaining events.
+   */
   rollbackFrom(block: number) {
     this.transaction(() => {
-      // Executions and cancellations recorded after the fork are undone first; derived vault
-      // fields are restored by the reconciler from contract state.
+      // Executions and cancellations recorded after the fork are undone first.
       this.run("UPDATE proposals SET status = 'pending', executed_tx = NULL, executed_by = NULL, executed_block = NULL WHERE executed_block >= ?", block);
       this.run("UPDATE proposals SET status = 'pending', cancelled_tx = NULL, cancelled_by = NULL, cancelled_block = NULL WHERE cancelled_block >= ?", block);
       for (const [table, column] of [

@@ -1,6 +1,10 @@
 import { createHmac } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { MemoryState, Store } from "@litho-vault/indexer";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Monitor } from "../src/monitor";
@@ -20,8 +24,9 @@ function tx(n: number) {
   return `0x${n.toString(16).padStart(64, "0")}`;
 }
 
-function event(name: string, args: Record<string, unknown>, opts: { proposalId?: number; timestamp?: number; vault?: string; source?: string } = {}) {
-  block++;
+/** Each event is its own transaction, unless `logIndex` adds it to the previous one's. */
+function event(name: string, args: Record<string, unknown>, opts: { proposalId?: number; timestamp?: number; vault?: string; source?: string; logIndex?: number } = {}) {
+  if (!opts.logIndex) block++;
   store.run(
     "INSERT INTO events(vault, source, name, args, proposal_id, block, log_index, tx, timestamp) VALUES(?,?,?,?,?,?,?,?,?)",
     opts.vault ?? VAULT,
@@ -30,7 +35,7 @@ function event(name: string, args: Record<string, unknown>, opts: { proposalId?:
     JSON.stringify(args),
     opts.proposalId ?? null,
     block,
-    0,
+    opts.logIndex ?? 0,
     tx(block),
     opts.timestamp ?? NOW,
   );
@@ -50,12 +55,16 @@ function transferData(to: string, amount: bigint) {
 }
 
 class Recorder implements Notifier {
-  name = "recorder";
   sent: Alert[] = [];
-  fail = false;
-  constructor(public minSeverity: Alert["severity"] = "info") {}
+  fail: boolean | ((alert: Alert) => boolean) = false;
+  delayMs = 0;
+  constructor(
+    public minSeverity: Alert["severity"] = "info",
+    public name = "recorder",
+  ) {}
   async send(alert: Alert) {
-    if (this.fail) throw new Error("channel down");
+    if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs));
+    if (typeof this.fail === "function" ? this.fail(alert) : this.fail) throw new Error("channel down");
     this.sent.push(alert);
   }
 }
@@ -90,6 +99,17 @@ describe("alert rules", () => {
     const alerts = await run();
     expect(rulesOf(alerts)).toEqual(["signer-change", "signer-change", "signer-change"]);
     expect(alerts.every((a) => a.severity === "high")).toBe(true);
+  });
+
+  it("1b. a new vault's initial signers are not signer changes", async () => {
+    // createAccount emits AccountCreated, then the new vault's SignerAdded for each signer, in one transaction.
+    event("AccountCreated", { creator: ALICE, threshold: "2", signers: [ALICE, BOB], codeOk: true }, { source: "factory" });
+    event("SignerAdded", { signer: ALICE, signerType: "0" }, { logIndex: 1 });
+    event("SignerAdded", { signer: BOB, signerType: "0" }, { logIndex: 2 });
+    event("SignerAdded", { signer: TOKEN, signerType: "0" });
+    const alerts = (await run()).filter((a) => a.rule === "signer-change");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.detail).toContain(TOKEN.slice(0, 8));
   });
 
   it("2. threshold changes, critical when lowered", async () => {
@@ -252,6 +272,32 @@ describe("monitor delivery", () => {
     expect(rec.sent).toHaveLength(1);
   });
 
+  it("retries only the channels that failed", async () => {
+    event("SignerAdded", { signer: BOB, signerType: 0 });
+    const slack = new Recorder("info", "slack");
+    const email = new Recorder("info", "email");
+    email.fail = true;
+    const monitor = new Monitor({ store, notifiers: [slack, email] });
+    expect(await monitor.tick()).toMatchObject({ delivered: 0, failed: 1 });
+    expect(await monitor.tick()).toMatchObject({ delivered: 0, failed: 1 });
+    email.fail = false;
+    expect(await monitor.tick()).toMatchObject({ delivered: 1, failed: 0 });
+    expect(slack.sent).toHaveLength(1);
+    expect(email.sent).toHaveLength(1);
+  });
+
+  it("alerts stuck on a failing channel do not hold back newer ones", async () => {
+    for (let i = 0; i < 200; i++) event("SignerAdded", { signer: BOB, signerType: 0 });
+    // The channel keeps rejecting these alerts (e.g. a message it will never accept).
+    const rec = new Recorder();
+    rec.fail = (a) => a.rule === "signer-change";
+    const monitor = new Monitor({ store, notifiers: [rec] });
+    expect(await monitor.tick()).toMatchObject({ alerts: 200, delivered: 0, failed: 200 });
+    event("RecoveryProposed", { guardian: BOB, oldSigner: ALICE, newSigner: BOB, executeAfter: String(NOW), requestId: "1" });
+    expect(await monitor.tick()).toMatchObject({ alerts: 1, delivered: 1 });
+    expect(rec.sent.map((a) => a.title)).toEqual(["Recovery started"]);
+  });
+
   it("filters channels by minimum severity", async () => {
     event("RecoveryCancelled", { requestId: "1" });
     event("RecoveryProposed", { guardian: BOB, oldSigner: ALICE, newSigner: BOB, executeAfter: String(NOW), requestId: "1" });
@@ -370,5 +416,46 @@ describe("several monitor instances", () => {
     expect((await mb.tick()).standby).toBeUndefined();
     expect(b.sent.map((x) => x.title)).toEqual(["Signer removed"]);
     expect((await ma.tick()).standby).toBe(true);
+  });
+
+  it("the leader keeps its lock through a pass slower than the lock lasts", async () => {
+    for (let i = 0; i < 3; i++) event("SignerAdded", { signer: BOB, signerType: 0 });
+    const shared = new MemoryState();
+    const a = new Recorder();
+    a.delayMs = 200;
+    const b = new Recorder();
+    const ma = new Monitor({ store, notifiers: [a], shared, leaderTtlMs: 300 });
+    const mb = new Monitor({ store, notifiers: [b], shared, leaderTtlMs: 300 });
+    // Three 200 ms sends: the pass outlasts the 300 ms lock unless the leader renews it.
+    const pass = ma.tick();
+    await new Promise((r) => setTimeout(r, 450));
+    expect((await mb.tick()).standby).toBe(true);
+    expect(await pass).toMatchObject({ delivered: 3 });
+    expect(a.sent).toHaveLength(3);
+    expect(b.sent).toHaveLength(0);
+  });
+});
+
+describe("database", () => {
+  it("upgrades an existing database file in place", () => {
+    const dir = mkdtempSync(join(tmpdir(), "litho-monitor-"));
+    const path = join(dir, "index.sqlite");
+    // The alerts table as first released, with an undelivered alert.
+    const old = new DatabaseSync(path);
+    old.exec(
+      "CREATE TABLE alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, rule TEXT NOT NULL, severity TEXT NOT NULL, vault TEXT, title TEXT NOT NULL, detail TEXT NOT NULL, block INTEGER, tx TEXT, dedupe_key TEXT UNIQUE, created_at INTEGER NOT NULL, delivered_at INTEGER)",
+    );
+    old.exec("INSERT INTO alerts(rule, severity, title, detail, created_at) VALUES('recovery', 'critical', 'Recovery started', 'd', 1)");
+    old.close();
+    try {
+      for (let i = 0; i < 2; i++) {
+        const s = new Store(path);
+        expect(s.get("SELECT id, delivered_at, attempted_at FROM alerts")).toEqual({ id: 1, delivered_at: null, attempted_at: null });
+        expect(s.all("SELECT * FROM alert_deliveries")).toEqual([]);
+        s.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

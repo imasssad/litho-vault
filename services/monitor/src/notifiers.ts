@@ -88,7 +88,13 @@ export function webhookNotifier(url: string, secret: string, minSeverity: Severi
 }
 
 export function emailNotifier(smtpUrl: string, from: string, to: string[], minSeverity: Severity = "high"): Notifier {
-  const transport = smtpUrl === "json" ? nodemailer.createTransport({ jsonTransport: true }) : nodemailer.createTransport(smtpUrl);
+  // Bounded like the HTTP channels (nodemailer waits up to 2 min to connect and 10 min on a stalled
+  // socket), so one slow server cannot hold a pass past the monitor's leader lock. The URL's query
+  // string can still override them.
+  const transport =
+    smtpUrl === "json"
+      ? nodemailer.createTransport({ jsonTransport: true })
+      : nodemailer.createTransport({ url: smtpUrl, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 });
   return {
     name: "email",
     minSeverity,

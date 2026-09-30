@@ -13,10 +13,11 @@ import {
   proposalIdFromReceipt,
   serializeBundle,
   signAssessment,
+  type Call,
   type ProvenanceReceipt,
 } from "@litho-vault/sdk";
 import { account, addresses, createVault, increaseTime, keys, provider } from "../../../packages/sdk/test/helpers";
-import { Indexer, Store, clientAddress, createApi } from "../src";
+import { Indexer, Store, clientAddress, createApi, redactUrls } from "../src";
 
 const alice = account(1);
 const bob = account(2);
@@ -53,6 +54,24 @@ async function sync() {
 
 describe("indexing", () => {
   let vault: string;
+
+  /** Everything the index derives for the vault, comparable between stores. */
+  const DERIVED = { vaults: "address", signers: "vault", proposals: "vault", calls: "vault", approvals: "vault", policy: "vault", recovery_requests: "vault", ai_assessments: "vault", agent_activity: "vault" };
+  const state = (s = store) => Object.fromEntries(Object.entries(DERIVED).map(([table, column]) => [table, s.all(`SELECT * FROM ${table} WHERE ${column} = ?`, vault).map((r) => JSON.stringify(r)).sort()]));
+  /** A second index built from the chain in one go, without reorganizations or retries. */
+  async function indexFromScratch() {
+    const fresh = new Store();
+    await new Indexer({ provider, store: fresh, factory: addresses.factory, aiGuard: addresses.aiGuard, recoveryGuard: addresses.recoveryGuard, startBlock: 0, confirmations: 0, batchSize: 500, failedTxWindow: 200 }).syncOnce();
+    return fresh;
+  }
+  /** Proposes, approves with every key signer and executes. */
+  async function executeWithAll(calls: readonly Call[]) {
+    const { LithoVault } = await import("@litho-vault/sdk");
+    const lv = new LithoVault(vault, { provider });
+    const id = proposalIdFromReceipt(await (await lv.withSigner(alice).propose(calls)).wait());
+    for (const s of [bob, carol]) await (await lv.withSigner(s).approve(id)).wait();
+    await (await lv.withSigner(alice).execute(id)).wait();
+  }
 
   it("discovers vaults from the factory and verifies their code", async () => {
     const created = await createVault([...keys(1, 2, 3), { address: g1.address, type: SignerType.RECOVERY }, { address: g2.address, type: SignerType.RECOVERY }], 2, 1, parseEther("5"));
@@ -175,11 +194,49 @@ describe("indexing", () => {
 
   it("rolls back and re-indexes after a reorganization", async () => {
     const before = store.get<{ n: number }>("SELECT COUNT(*) AS n FROM events")!.n;
-    const last = store.get<{ number: number }>("SELECT MAX(number) AS number FROM blocks")!.number;
-    store.run("UPDATE blocks SET hash = ? WHERE number = ?", toBeHex(1, 32), last);
+    const [last, previous] = store.all<{ number: number }>("SELECT number FROM blocks ORDER BY number DESC LIMIT 2").map((b) => b.number);
+    store.run("UPDATE blocks SET hash = ? WHERE number = ?", toBeHex(1, 32), last!);
     const r = await sync();
-    expect(r.reorgAt).toBe(last);
+    // Hashes are stored per indexed range: the fork can be anywhere after the previous one.
+    expect(r.reorgAt).toBe(previous! + 1);
     expect(store.get<{ n: number }>("SELECT COUNT(*) AS n FROM events")!.n).toBe(before);
+  });
+
+  it("rolls back from the newest matching stored block and rebuilds state updated in place", async () => {
+    const { LithoVault } = await import("@litho-vault/sdk");
+    const lv = new LithoVault(vault, { provider });
+    const id = proposalIdFromReceipt(await (await lv.withSigner(alice).propose([callBuilders.native(alice.address, 1n)])).wait());
+    await (await lv.withSigner(bob).approve(id)).wait();
+    await sync();
+    const matching = indexer.lastBlock;
+    await provider.send("evm_mine", []);
+    await provider.send("evm_mine", []);
+    await sync();
+    const tip = indexer.lastBlock;
+    expect(store.all("SELECT number FROM blocks WHERE number > ?", matching)).toEqual([{ number: tip }]);
+    // The blocks after `matching` are replaced. The index still holds what the orphaned fork did in
+    // a block before the next stored hash: bob revoked, a guardian approved the recovery request
+    // and the configuration changed, all applied to rows that existed before the fork.
+    const at = matching + 1;
+    const orphan = toBeHex(7, 32);
+    const orphanEvent = (name: string, args: Record<string, unknown>, logIndex: number) =>
+      store.run("INSERT INTO events(vault, source, name, args, proposal_id, block, log_index, tx, timestamp) VALUES(?,?,?,?,?,?,?,?,?)", vault, "vault", name, JSON.stringify(args), null, at, logIndex, orphan, 0);
+    orphanEvent("ApprovalRevoked", { proposalId: String(id), signer: bob.address }, 0);
+    store.run("UPDATE approvals SET approved = 0, block = ?, tx = ? WHERE vault = ? AND proposal_id = ? AND signer = ?", at, orphan, vault, Number(id), bob.address);
+    orphanEvent("RecoveryApproved", { account: vault, requestId: "1", guardian: g1.address }, 1);
+    store.run("UPDATE recovery_requests SET approvals = approvals + 1 WHERE vault = ?", vault);
+    orphanEvent("ConfigurationChanged", { previousEpoch: "6", newEpoch: "7" }, 2);
+    store.run("UPDATE vaults SET config_epoch = config_epoch + 1, updated_block = ? WHERE address = ?", at, vault);
+    store.run("UPDATE proposals SET status = 'stale' WHERE vault = ? AND status = 'pending'", vault);
+    store.run("UPDATE blocks SET hash = ? WHERE number = ?", orphan, tip);
+
+    const r = await sync();
+    expect(r.reorgAt).toBe(at);
+    expect(store.get("SELECT 1 FROM events WHERE tx = ?", orphan)).toBeUndefined();
+    expect(store.get<{ approved: number }>("SELECT approved FROM approvals WHERE vault = ? AND proposal_id = ? AND signer = ?", vault, Number(id), bob.address)?.approved).toBe(1);
+    const fresh = await indexFromScratch();
+    expect(state()).toEqual(state(fresh));
+    fresh.close();
   });
 
   it("reconciles drift against contract state", async () => {
@@ -277,6 +334,83 @@ describe("indexing", () => {
     await increaseTime(10);
     const r = await sync();
     expect(r.from).toBeGreaterThan(0);
+  });
+
+  it("reading a range again (a retry after an RPC error) does not apply its events twice", async () => {
+    // An agent signer and its target, so the range also has agent activity (rows with no unique key),
+    // and an initial signer replaced (reading the creation again must not bring it back).
+    const agent = Wallet.createRandom().address;
+    const admin = adminCalls(vault);
+    await executeWithAll([admin.addSigner(agent, SignerType.AGENT, 3), admin.setAgentTarget(agent, addresses.recorder, true), admin.replaceSigner(g2.address, Wallet.createRandom().address)]);
+    await sync();
+    const before = state();
+    expect(before.agent_activity).toHaveLength(1);
+    expect(store.get<{ approvals: number }>("SELECT approvals FROM recovery_requests WHERE vault = ?", vault)?.approvals).toBeGreaterThan(0);
+    // A pass that failed part-way stored some of its events but not the cursor: the next pass reads
+    // the same blocks again.
+    await indexer.indexRange(startBlock, indexer.lastBlock, await provider.getBlockNumber());
+    expect(state()).toEqual(before);
+  });
+
+  it("reconciles against the indexed block, not the chain head", async () => {
+    await sync();
+    // Executed on-chain but not indexed yet (the index lags the head by `confirmations` blocks).
+    await executeWithAll([adminCalls(vault).changeThreshold(2)]);
+    expect(await indexer.reconcile(vault)).toEqual([]);
+    await sync();
+    expect(await indexer.reconcile(vault)).toEqual([]);
+    expect(store.get<{ threshold: number }>("SELECT threshold FROM vaults WHERE address = ?", vault)?.threshold).toBe(2);
+  });
+});
+
+describe("events pagination", () => {
+  it("pages in the order it lists, without gaps or repeats", async () => {
+    const s = new Store();
+    const v = Wallet.createRandom().address;
+    s.run("INSERT INTO vaults(address, creator, salt, created_block, created_tx, threshold, min_human, updated_block) VALUES(?,?,?,?,?,?,?,?)", v, v, "0x00", 10, toBeHex(10, 32), 1, 1, 10);
+    const add = (block: number, logIndex: number, name: string) =>
+      s.run("INSERT INTO events(vault, source, name, args, proposal_id, block, log_index, tx, timestamp) VALUES(?,?,?,?,?,?,?,?,?)", v, "vault", name, "{}", null, block, logIndex, toBeHex(block, 32), 0);
+    // A range's logs are stored first; reverted transactions found in it follow (higher seq),
+    // with negative log indexes.
+    add(10, 0, "A");
+    add(11, 0, "B");
+    add(11, 1, "C");
+    add(12, 0, "D");
+    add(10, -1, "Failed10");
+    add(11, -2, "Failed11");
+    const server = createApi({ store: s, provider, chainId: 31337n, rateLimit: 1000 });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/vaults/${v}/events`;
+    type Page = { events: { name: string; cursor: number }[] };
+    try {
+      const all = ((await (await fetch(`${base}?limit=500`)).json()) as Page).events.map((e) => e.name);
+      expect(all).toEqual(["D", "C", "B", "Failed11", "A", "Failed10"]);
+      const paged: string[] = [];
+      let cursor: number | undefined;
+      for (;;) {
+        const page = ((await (await fetch(`${base}?limit=2${cursor === undefined ? "" : `&before=${cursor}`}`)).json()) as Page).events;
+        if (!page.length) break;
+        paged.push(...page.map((e) => e.name));
+        cursor = page.at(-1)!.cursor;
+      }
+      expect(paged).toEqual(all);
+      // A cursor whose event was removed (reorganization) is refused rather than silently skipping.
+      expect((await fetch(`${base}?before=999`)).status).toBe(410);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+      s.close();
+    }
+  });
+});
+
+describe("log redaction", () => {
+  it("keeps only scheme and host of URLs in error text (RPC URLs carry API keys)", () => {
+    const message = 'server response 401 (info={ "requestUrl": "https://mainnet.example.io/v3/0123abcd?key=s3cret", "other": "wss://user:pw@node.example.io:8546/ws" })';
+    const out = redactUrls(message);
+    expect(out).not.toMatch(/0123abcd|s3cret|user|pw@/);
+    expect(out).toContain('"requestUrl": "https://mainnet.example.io/[redacted]"');
+    expect(out).toContain("wss://node.example.io:8546/[redacted]");
+    expect(redactUrls("connect ECONNREFUSED http://127.0.0.1:8545")).toBe("connect ECONNREFUSED http://127.0.0.1:8545");
   });
 });
 

@@ -1,7 +1,7 @@
 import { JsonRpcProvider } from "ethers";
 import { createApi } from "./api";
 import { Store } from "./db";
-import { Indexer } from "./indexer";
+import { Indexer, redactUrls } from "./indexer";
 import { connectShared } from "./shared";
 
 function env(name: string, fallback?: string): string {
@@ -83,7 +83,7 @@ async function main() {
         }
       }
     } catch (error) {
-      console.error(new Date().toISOString(), "sync failed:", (error as Error).message);
+      console.error(new Date().toISOString(), "sync failed:", redactUrls((error as Error).message));
     }
     await new Promise((r) => setTimeout(r, interval));
   }
@@ -91,6 +91,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error);
+  console.error(redactUrls(String((error as Error)?.stack ?? error)));
   process.exit(1);
 });

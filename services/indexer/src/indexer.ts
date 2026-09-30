@@ -34,6 +34,13 @@ export interface SyncResult {
 const MAX_ADDRESSES_PER_QUERY = 500;
 const REORG_CHECK_DEPTH = 32;
 
+/** Error text from ethers can include the RPC URL, and with it an API key: keep only scheme and host. */
+export function redactUrls(text: string): string {
+  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)(?:[^\s/?#@"'<>]*@)?([^\s/?#"'<>]+)[^\s"'<>]*/gi, (url, scheme: string, host: string) =>
+    url === `${scheme}${host}` ? url : `${scheme}${host}/[redacted]`,
+  );
+}
+
 /** EIP-1167 runtime code of a clone of `implementation`. */
 export function cloneRuntime(implementation: string): string {
   return `0x363d3d373d3d3d363d73${implementation.slice(2).toLowerCase()}5af43d82803e903d91602b57fd5bf3`;
@@ -104,7 +111,11 @@ export class Indexer {
     return { from, to: Math.max(safe, this.lastBlock), events, reorgAt };
   }
 
-  /** Compares stored hashes of recent blocks with the chain; rolls back from the first mismatch. */
+  /**
+   * Compares stored hashes of recent blocks with the chain; rolls back from just after the newest
+   * one that still matches (hashes are stored only for range ends, so the fork can be anywhere
+   * after it), then rebuilds the affected vaults' state from the events that remain.
+   */
   async checkReorg(): Promise<number | null> {
     const store = this.opts.store;
     const recent = store.all<{ number: number; hash: string }>("SELECT number, hash FROM blocks ORDER BY number DESC LIMIT ?", REORG_CHECK_DEPTH);
@@ -112,14 +123,49 @@ export class Indexer {
     for (const b of recent) {
       const block = await this.opts.provider.getBlock(b.number);
       if (!block || block.hash !== b.hash) forkAt = b.number;
-      else break;
+      else {
+        if (forkAt !== null) forkAt = b.number + 1;
+        break;
+      }
     }
     if (forkAt !== null) {
       this.log(`Reorg detected at block ${forkAt}; rolling back`);
-      store.rollbackFrom(forkAt);
+      const from = forkAt;
+      const affected = store.all<{ vault: string }>("SELECT vault FROM events WHERE block >= ? UNION SELECT vault FROM signers WHERE since_block >= ?", from, from);
+      store.transaction(() => {
+        store.rollbackFrom(from);
+        for (const { vault } of affected) this.rebuild(vault);
+      });
       this.timestamps.clear();
     }
     return forkAt;
+  }
+
+  /**
+   * Recomputes a vault's derived rows by replaying its stored events. Rows that events update in
+   * place (approvals, policy, AI assessments, recovery counts, proposal status, configuration,
+   * signers) cannot be rolled back by block number: that would drop their state from before the
+   * fork and keep changes made in orphaned blocks.
+   */
+  private rebuild(vault: string) {
+    const { store } = this.opts;
+    const created = store.get<{ args: string; block: number }>("SELECT args, block FROM events WHERE vault = ? AND name = 'AccountCreated'", vault);
+    if (!created) return;
+    const init = JSON.parse(created.args) as { signers: string[]; signerTypes: string[]; threshold: string; minHumanApprovals: string };
+    store.transaction(() => {
+      store.run("UPDATE vaults SET threshold = ?, min_human = ?, config_epoch = 1, proposal_count = 0, updated_block = ? WHERE address = ?", Number(init.threshold), Number(init.minHumanApprovals), created.block, vault);
+      store.run(
+        "UPDATE proposals SET status = 'pending', executed_tx = NULL, executed_by = NULL, executed_block = NULL, cancelled_tx = NULL, cancelled_by = NULL, cancelled_block = NULL WHERE vault = ?",
+        vault,
+      );
+      for (const table of ["signers", "approvals", "policy", "recovery_requests", "ai_assessments", "agent_activity"]) store.run(`DELETE FROM ${table} WHERE vault = ?`, vault);
+      init.signers.forEach((s, i) => {
+        store.run("INSERT OR IGNORE INTO signers(vault, signer, type, since_block) VALUES(?,?,?,?)", vault, getAddress(s), Number(init.signerTypes[i]), created.block);
+      });
+      for (const e of store.all<{ name: string; args: string; block: number; tx: string }>("SELECT name, args, block, tx FROM events WHERE vault = ? ORDER BY block, log_index", vault)) {
+        this.apply(vault, e.name, JSON.parse(e.args), e.block, e.tx);
+      }
+    });
   }
 
   private async timestamp(block: number): Promise<number> {
@@ -172,7 +218,7 @@ export class Indexer {
   }
 
   private insertEvent(vault: string, source: string, name: string, args: Record<string, unknown>, proposalId: bigint | null, log: Log, ts: number) {
-    this.opts.store.run(
+    return this.opts.store.run(
       "INSERT OR IGNORE INTO events(vault, source, name, args, proposal_id, block, log_index, tx, timestamp) VALUES(?,?,?,?,?,?,?,?,?)",
       vault,
       source,
@@ -202,6 +248,8 @@ export class Indexer {
     const ts = await this.timestamp(log.blockNumber);
     const args = jsonArgs(parsed);
     store.transaction(() => {
+      // Already stored when a range is read again: re-adding the initial signers would undo later removals.
+      if (Number(this.insertEvent(account, "factory", "AccountCreated", { ...args, codeOk: codeOk === 1 }, null, log, ts).changes) === 0) return;
       store.run(
         "INSERT OR IGNORE INTO vaults(address, creator, salt, created_block, created_tx, code_ok, threshold, min_human, config_epoch, proposal_count, updated_block) VALUES(?,?,?,?,?,?,?,?,1,0,?)",
         account,
@@ -217,7 +265,6 @@ export class Indexer {
       (parsed.args.signers as string[]).forEach((s, i) => {
         store.run("INSERT OR IGNORE INTO signers(vault, signer, type, since_block) VALUES(?,?,?,?)", account, getAddress(s), Number(parsed.args.signerTypes[i]), log.blockNumber);
       });
-      this.insertEvent(account, "factory", "AccountCreated", { ...args, codeOk: codeOk === 1 }, null, log, ts);
     });
   }
 
@@ -243,17 +290,28 @@ export class Indexer {
       const c = new Contract(vault, LithoVaultAccountAbi as never, this.opts.provider);
       calls = await c.getFunction("proposalCalls").staticCall(parsed.args.proposalId, { blockTag: log.blockNumber });
     }
+    const source = isGuard ? (address === this.opts.aiGuard.toLowerCase() ? "ai-guard" : "recovery-guard") : "vault";
+    this.opts.store.transaction(() => {
+      // Already stored when a range is read again (a retry after an error): its effects are in place.
+      if (Number(this.insertEvent(vault, source, parsed.name, args, id !== undefined ? BigInt(id) : null, log, ts).changes) === 0) return;
+      this.apply(vault, parsed.name, args, log.blockNumber, log.transactionHash, calls);
+    });
+    return true;
+  }
+
+  /**
+   * Updates the derived rows for one event, from its JSON args as stored in `events` (also used to
+   * rebuild a vault after a reorganization; calls are then already stored).
+   */
+  private apply(vault: string, name: string, args: Record<string, any>, block: number, tx: string, calls: { target: string; value: bigint; data: string }[] = []) {
     const { store } = this.opts;
-    const block = log.blockNumber;
-    const tx = log.transactionHash;
     store.transaction(() => {
-      this.insertEvent(vault, isGuard ? (address === this.opts.aiGuard.toLowerCase() ? "ai-guard" : "recovery-guard") : "vault", parsed.name, args, id !== undefined ? BigInt(id) : null, log, ts);
-      const a = parsed.args;
+      const a = args;
       const setPolicy = (key: string, value: unknown) =>
         store.run("INSERT INTO policy(vault, key, value, block, tx) VALUES(?,?,?,?,?) ON CONFLICT(vault, key) DO UPDATE SET value = excluded.value, block = excluded.block, tx = excluded.tx", vault, key, JSON.stringify(value), block, tx);
-      const agentActivity = (agent: string, kind: string, proposal: bigint | null, detail: unknown) =>
+      const agentActivity = (agent: string, kind: string, proposal: bigint | string | null, detail: unknown) =>
         store.run("INSERT INTO agent_activity(vault, agent, kind, proposal_id, detail, block, tx) VALUES(?,?,?,?,?,?,?)", vault, getAddress(agent), kind, proposal === null ? null : Number(proposal), JSON.stringify(detail), block, tx);
-      switch (parsed.name) {
+      switch (name) {
         case "ProposalCreated":
           store.run(
             "INSERT OR IGNORE INTO proposals(vault, id, proposer, status, config_epoch, executable_at, valid_until, calls_hash, metadata_hash, created_block, created_tx) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -281,7 +339,7 @@ export class Indexer {
             vault,
             Number(a.proposalId),
             getAddress(a.signer),
-            parsed.name === "ApprovalAdded" ? 1 : 0,
+            name === "ApprovalAdded" ? 1 : 0,
             block,
             tx,
           );
@@ -399,7 +457,6 @@ export class Indexer {
           break;
       }
     });
-    return true;
   }
 
   /** Finds reverted transactions sent to vaults (failed executions, approvals, proposals). */
@@ -459,12 +516,14 @@ export class Indexer {
   async reconcile(vault: string): Promise<string[]> {
     const { store, provider } = this.opts;
     const c = new Contract(vault, LithoVaultAccountAbi as never, provider);
+    // At the last indexed block: the index lags the head by `confirmations`, which is not drift.
+    const at = { blockTag: this.lastBlock };
     const [threshold, minHuman, epoch, count, [signers, types]] = await Promise.all([
-      c.getFunction("threshold").staticCall(),
-      c.getFunction("minHumanApprovals").staticCall(),
-      c.getFunction("configEpoch").staticCall(),
-      c.getFunction("proposalCount").staticCall(),
-      c.getFunction("getSigners").staticCall(),
+      c.getFunction("threshold").staticCall(at),
+      c.getFunction("minHumanApprovals").staticCall(at),
+      c.getFunction("configEpoch").staticCall(at),
+      c.getFunction("proposalCount").staticCall(at),
+      c.getFunction("getSigners").staticCall(at),
     ]);
     const row = store.get<{ threshold: number; min_human: number; config_epoch: number; proposal_count: number }>("SELECT threshold, min_human, config_epoch, proposal_count FROM vaults WHERE address = ?", vault);
     if (!row) return [];

@@ -26,16 +26,19 @@ const CURSOR = "monitor:cursor";
 /**
  * Evaluates new indexed events against the alert rules, records alerts once (deduplicated) and
  * delivers them to every channel whose minimum severity they reach. Failed deliveries are retried
- * on the next pass.
+ * on the next pass, on the failed channels only.
  */
 export class Monitor {
   private readonly rules: RuleConfig;
+  /** Deliveries are recorded per channel name (with its position when two channels share one). */
+  private readonly channels: { notifier: Notifier; key: string }[];
 
   private readonly instanceId = `${hostname()}:${process.pid}:${randomUUID()}`;
   private leading: boolean | null = null;
 
   constructor(private readonly opts: MonitorOptions) {
     this.rules = { ...DEFAULT_RULES, ...opts.rules };
+    this.channels = opts.notifiers.map((notifier, i, all) => ({ notifier, key: all.filter((n) => n.name === notifier.name).length > 1 ? `${notifier.name}#${i}` : notifier.name }));
   }
 
   /** Whether this instance should work now (always, without a shared store). */
@@ -104,9 +107,11 @@ export class Monitor {
   }
 
   async deliver(): Promise<{ delivered: number; failed: number }> {
-    const { store, notifiers } = this.opts;
+    const { store } = this.opts;
+    // Alerts not tried yet come first, then the least recently tried: alerts stuck on a failing
+    // channel cannot hold back newer ones.
     const pending = store.all<{ id: number; rule: string; severity: Severity; vault: string | null; title: string; detail: string; block: number | null; tx: string | null; created_at: number }>(
-      "SELECT * FROM alerts WHERE delivered_at IS NULL ORDER BY id LIMIT 200",
+      "SELECT * FROM alerts WHERE delivered_at IS NULL ORDER BY attempted_at IS NOT NULL, attempted_at, id LIMIT 200",
     );
     const now = Math.floor(Date.now() / 1000);
     let delivered = 0;
@@ -116,11 +121,15 @@ export class Monitor {
       const stale = this.opts.maxDeliveryAgeSeconds !== undefined && now - row.created_at > this.opts.maxDeliveryAgeSeconds;
       const explorer = this.opts.explorerUrl?.replace(/\/$/, "");
       const links = { vault: explorer && row.vault ? `${explorer}/address/${row.vault}` : undefined, tx: explorer && row.tx ? `${explorer}/tx/${row.tx}` : undefined };
+      const done = new Set(store.all<{ channel: string }>("SELECT channel FROM alert_deliveries WHERE alert_id = ?", row.id).map((d) => d.channel));
       let ok = true;
       if (!stale) {
-        for (const n of notifiers.filter((x) => shouldSend(x, alert.severity))) {
+        for (const { notifier: n, key } of this.channels.filter((c) => shouldSend(c.notifier, alert.severity) && !done.has(c.key))) {
+          // A slow pass must not outlive the leader lock: renew it before each send, stop if it is lost.
+          if (!(await this.isLeader())) return { delivered, failed };
           try {
             await n.send(alert, links);
+            store.run("INSERT OR IGNORE INTO alert_deliveries(alert_id, channel, delivered_at) VALUES(?,?,?)", row.id, key, Math.floor(Date.now() / 1000));
           } catch (error) {
             ok = false;
             this.opts.log?.(`Delivery to ${n.name} failed for alert ${alert.id}: ${(error as Error).message}`);
@@ -131,6 +140,7 @@ export class Monitor {
         store.run("UPDATE alerts SET delivered_at = ? WHERE id = ?", now, row.id);
         delivered++;
       } else {
+        store.run("UPDATE alerts SET attempted_at = ? WHERE id = ?", now, row.id);
         failed++;
       }
     }

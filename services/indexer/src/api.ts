@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { Contract, getAddress, isAddress, type JsonRpcProvider } from "ethers";
 import {
   LithoVaultAccountAbi,
+  approvalSigners,
   emptyBundle,
   parseBundle,
   receiptHash,
@@ -9,6 +10,7 @@ import {
   sortSignatures,
   verifyBundle,
   type ProvenanceReceipt,
+  type SignerType,
 } from "@litho-vault/sdk";
 import type { Store } from "./db";
 import { MemoryState, type SharedState } from "./shared";
@@ -179,9 +181,13 @@ export function createApi(opts: ApiOptions): Server {
         const address = getAddress(param(m[1], ADDRESS, "address"));
         const before = url.searchParams.get("before");
         if (before !== null && !ID.test(before)) throw new HttpError(400, "Invalid cursor");
+        // The cursor is the last event's seq, but seq follows insertion, not chain order (reverted
+        // transactions are stored after their range's logs): continue after that event's position.
+        const at = before === null ? undefined : store.get<{ block: number; log_index: number }>("SELECT block, log_index FROM events WHERE vault = ? AND seq = ?", address, Number(before));
+        if (before !== null && !at) throw new HttpError(410, "Cursor no longer exists (chain reorganization); reload the history");
         const rows = store.all<{ seq: number; source: string; name: string; args: string; proposal_id: number | null; block: number; log_index: number; tx: string; timestamp: number }>(
-          `SELECT * FROM events WHERE vault = ? ${before !== null ? "AND seq < ?" : ""} ORDER BY block DESC, log_index DESC LIMIT ?`,
-          ...(before !== null ? [address, Number(before), limitParam(url)] : [address, limitParam(url)]),
+          `SELECT * FROM events WHERE vault = ? ${at ? "AND (block, log_index) < (?, ?)" : ""} ORDER BY block DESC, log_index DESC LIMIT ?`,
+          ...(at ? [address, at.block, at.log_index, limitParam(url)] : [address, limitParam(url)]),
         );
         return {
           events: rows.map((r) => ({
@@ -288,15 +294,15 @@ export function createApi(opts: ApiOptions): Server {
         vaultRow(bundle.vault);
         const vault = new Contract(bundle.vault, LithoVaultAccountAbi as never, provider);
         const id = BigInt(bundle.proposalId);
-        const [digest, p, [signers]] = await Promise.all([
+        const [digest, p, [signers, types]] = await Promise.all([
           vault.getFunction("approvalDigest").staticCall(id),
           vault.getFunction("proposal").staticCall(id),
           vault.getFunction("getSigners").staticCall(),
         ]);
         if (Number(p.status) !== 1) throw new HttpError(409, "Proposal is not pending");
-        const current = new Set((signers as string[]).map((s) => s.toLowerCase()));
+        const current = approvalSigners((signers as string[]).map((address, i) => ({ address, type: Number(types[i]) as SignerType })));
         const identity = { chainId: opts.chainId, vault: bundle.vault, proposalId: id, configEpoch: BigInt(p.configEpoch), digest };
-        const check = await verifyBundle(provider, bundle, identity, (a) => current.has(a.toLowerCase()));
+        const check = await verifyBundle(provider, bundle, identity, current);
         const now = Math.floor(Date.now() / 1000);
         store.transaction(() => {
           for (const s of check.valid) {

@@ -116,9 +116,14 @@ export function evaluate(event: StoredEvent, store: Store, cfg: RuleConfig): Ale
 
   switch (event.name) {
     // 1. Signer changes
-    case "SignerAdded":
+    case "SignerAdded": {
+      // The factory initializes a new vault in its creation transaction: its initial signers are not a change.
+      const created = store.get<{ args: string }>("SELECT args FROM events WHERE vault = ? AND name = 'AccountCreated' AND tx = ?", event.vault, event.tx);
+      const initial = ((created ? (JSON.parse(created.args) as { signers?: string[] }).signers : undefined) ?? []).map((s) => s.toLowerCase());
+      if (initial.includes(String(a.signer).toLowerCase())) break;
       add("signer-change", "high", "Signer added", `${short(a.signer)} was added as a signer (type ${a.signerType}).`);
       break;
+    }
     case "SignerRemoved":
       add("signer-change", "high", "Signer removed", `${short(a.signer)} is no longer a signer.`);
       break;
