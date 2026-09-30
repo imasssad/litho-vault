@@ -78,7 +78,8 @@ Open the proposal. Check every field of the review, then either:
 Your wallet shows the full typed data. The app refuses to sign if the proposal's calls do not match
 what is recorded on-chain.
 
-You can **revoke** your approval while the proposal is pending. The proposer can **cancel** it; any
+You can **revoke** your approval while the proposal is pending. After revoking, your earlier off-chain
+signature for that proposal no longer counts; approve on-chain if you change your mind again. The proposer can **cancel** it; any
 other signer can propose a cancellation, which takes effect immediately once approved.
 
 ## 5. Execute
@@ -93,7 +94,8 @@ change and **Expired** after its expiry date; neither can execute.
 - **Policies:** timelocks (a default delay, and longer delays for specific settings changes), a target
   allow list and deny list, and per-transaction and daily limits for LITHO and tokens.
 - **Recovery:** name guardians who can replace a lost signer after a quorum and a delay (at least one
-  day). You are alerted and can cancel any request you did not expect.
+  day, counted from when the request is made). You are alerted and can cancel any request you did not
+  expect; act on the first alert, since a request can run as soon as the delay ends and a quorum approves.
 - **Agents and AI:** give an automated agent a narrow permission (which contracts, which functions,
   how much per transaction and per day, until when). Optionally require an AI risk assessment signed
   by your chosen assessor; it can ask for more approvals or block, but never approves anything.

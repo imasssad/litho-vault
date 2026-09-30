@@ -37,9 +37,10 @@ abstract contract TimelockGuard is LithoVaultBase {
     }
 
     /// @dev The delay a proposal with these calls gets: the longest of the default delay and the
-    /// per-function delays of its self-calls. A proposal made only of protective self-calls
-    /// (cancelling a proposal or a recovery request, revoking an agent) runs without delay, so an
-    /// emergency response is never slowed down by the timelock.
+    /// per-function delays of its self-calls. Changing a function's delay also waits for that
+    /// function's current delay, so a long delay cannot be skipped by lowering it first. A proposal
+    /// made only of protective self-calls (cancelling a proposal or a recovery request, revoking an
+    /// agent) runs without delay, so an emergency response is never slowed down by the timelock.
     function delayFor(Call[] calldata calls) internal view returns (uint64 delay) {
         bool protective = true;
         for (uint256 i; i < calls.length; ++i) {
@@ -48,6 +49,11 @@ abstract contract TimelockGuard is LithoVaultBase {
                 if (!_isProtective(selector)) protective = false;
                 uint64 d = selfCallDelay[selector];
                 if (d > delay) delay = d;
+                if (selector == this.setSelfCallDelay.selector && calls[i].data.length >= 8) {
+                    // The first argument (bytes4) is left-aligned in its ABI word.
+                    d = selfCallDelay[bytes4(calls[i].data[4:8])];
+                    if (d > delay) delay = d;
+                }
             } else {
                 protective = false;
             }

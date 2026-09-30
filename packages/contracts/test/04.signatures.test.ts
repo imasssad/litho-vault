@@ -53,6 +53,23 @@ describe("04 · Off-chain signatures, replay protection and contract signers", f
     expect((await approvalStatus(account, id)).humanApprovals).to.equal(2n);
   });
 
+  it("a revoked approval cannot be restored by replaying the signer's signature", async function () {
+    const { account, alice, bob, frank, eve } = await loadFixture(baseFixture);
+    const id = await proposeAndApprove(account, alice, [call(frank.address, "0x", 1n)]);
+    const bobSig = await signatureBundle([bob], account, id);
+    await account.connect(eve).approveWithSignatures(id, bobSig);
+    await account.connect(bob).revoke(id);
+    expect(await account.approvalRevoked(id, bob.address)).to.equal(true);
+    // The old signature is skipped, so the proposal stays below the threshold.
+    await account.connect(eve).approveWithSignatures(id, bobSig);
+    expect(await account.isApproved(id, bob.address)).to.equal(false);
+    await expect(account.connect(eve).executeWithSignatures(id, bobSig)).to.be.revertedWithCustomError(account, "NotReady");
+    // Only Bob himself can approve again, on-chain.
+    await account.connect(bob).approve(id);
+    expect(await account.approvalRevoked(id, bob.address)).to.equal(false);
+    await expect(account.connect(alice).execute(id)).to.changeEtherBalance(frank, 1n);
+  });
+
   it("an executed proposal cannot be executed again with the same signatures (replay)", async function () {
     const { account, alice, bob, carol, frank, eve } = await loadFixture(baseFixture);
     const id = await proposeAndApprove(account, alice, [call(frank.address, "0x", 1n)]);

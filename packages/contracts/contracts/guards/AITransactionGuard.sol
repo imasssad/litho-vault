@@ -4,7 +4,7 @@ pragma solidity 0.8.36;
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {ILithoVaultAccount} from "../interfaces/ILithoVaultAccount.sol";
-import {AIAssessment, AIConfig, AIFailMode, AIMode, Proposal, ProposalStatus} from "../core/LithoVaultTypes.sol";
+import {AIAssessment, AIConfig, AIFailMode, AIMode, Call, Proposal, ProposalStatus} from "../core/LithoVaultTypes.sol";
 
 /// @title AITransactionGuard
 /// @notice Optional AI risk assessment guard shared by all Litho Vault accounts (LEP100-15 §38-48, §57).
@@ -18,6 +18,9 @@ import {AIAssessment, AIConfig, AIFailMode, AIMode, Proposal, ProposalStatus} fr
 ///   swap in an earlier, lower-risk result.
 /// - AI never adds approvals. In POLICY_GUARD mode it can only raise the required approvals or
 ///   block; HUMAN_OVERRIDE lets unanimous human approval override a missing or too-risky result.
+/// - Whatever the fail mode, unanimous human approval overrides a missing or too-risky result for
+///   a proposal made only of calls to the account itself, so a lost or failing attester can never
+///   lock an account's configuration (the owners can always turn the AI guard off or change it).
 contract AITransactionGuard is EIP712 {
     uint16 public constant MAX_RISK_SCORE = 10_000;
     uint8 public constant AI_OK = 0;
@@ -139,16 +142,31 @@ contract AITransactionGuard is EIP712 {
         AIConfig memory config = _configs[account];
         assessed = hasValidAssessment(account, proposalId);
         if (config.mode == AIMode.OFF || config.mode == AIMode.ADVISORY) return (AI_OK, 0, assessed);
-        bool canOverride = config.failMode == AIFailMode.HUMAN_OVERRIDE && unanimousHumans;
-        if (!assessed) return (canOverride ? AI_OK : AI_MISSING, 0, false);
+        if (!assessed) return (_canOverride(config, account, proposalId, unanimousHumans) ? AI_OK : AI_MISSING, 0, false);
         if (config.mode == AIMode.REQUIRED_REVIEW) return (AI_OK, 0, true);
 
         uint16 risk = _assessments[account][proposalId].riskScore;
-        if (risk > config.maxRiskScore) return (canOverride ? AI_OK : AI_TOO_RISKY, 0, true);
+        if (risk > config.maxRiskScore) {
+            return (_canOverride(config, account, proposalId, unanimousHumans) ? AI_OK : AI_TOO_RISKY, 0, true);
+        }
         if (config.highThreshold != 0 && risk >= config.highRisk) return (AI_OK, config.highThreshold, true);
         if (config.moderateThreshold != 0 && risk >= config.moderateRisk) {
             return (AI_OK, config.moderateThreshold, true);
         }
         return (AI_OK, 0, true);
+    }
+
+    function _canOverride(AIConfig memory config, address account, uint256 proposalId, bool unanimousHumans)
+        private
+        view
+        returns (bool)
+    {
+        if (!unanimousHumans) return false;
+        if (config.failMode == AIFailMode.HUMAN_OVERRIDE) return true;
+        Call[] memory calls = ILithoVaultAccount(account).proposalCalls(proposalId);
+        for (uint256 i; i < calls.length; ++i) {
+            if (calls[i].target != account) return false;
+        }
+        return true;
     }
 }

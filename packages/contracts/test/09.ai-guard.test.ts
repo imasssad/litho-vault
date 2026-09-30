@@ -136,6 +136,47 @@ describe("09 · AI transaction guard", function () {
     await f.account.connect(f.alice).execute(risky);
   });
 
+  it("FAIL_CLOSED: unanimous humans can still change the vault's own settings, but not move funds", async function () {
+    const f = await loadFixture(aiFixture);
+    await govern(f.account, [f.alice, f.bob], "setAIConfig", [aiConfig(f.attester.address, { mode: AIMode.REQUIRED_REVIEW })]);
+    // The attester is gone: no assessment will ever arrive.
+    const pay = await proposeAndApprove(f.account, f.alice, [call(f.frank.address, "0x", 1n)], [f.bob, f.carol]);
+    await expect(f.account.connect(f.alice).execute(pay)).to.be.revertedWithCustomError(f.account, "AIAssessmentRequired");
+    const off = aiConfig(ethers.ZeroAddress, { mode: AIMode.OFF, maxRiskScore: 0, moderateRisk: 0, highRisk: 0, moderateThreshold: 0, highThreshold: 0 });
+    const turnOff = await proposeAndApprove(f.account, f.alice, [await selfCall(f.account, "setAIConfig", [off])], [f.bob]);
+    await expect(f.account.connect(f.alice).execute(turnOff)).to.be.revertedWithCustomError(f.account, "AIAssessmentRequired");
+    await f.account.connect(f.carol).approve(turnOff);
+    await f.account.connect(f.alice).execute(turnOff);
+    expect((await f.aiGuard.configOf(await f.account.getAddress())).mode).to.equal(BigInt(AIMode.OFF));
+  });
+
+  it("an AI-raised requirement must be met by humans; agent approvals do not count toward it", async function () {
+    const f = await loadFixture(aiFixture);
+    const [agent] = [f.dave];
+    const account = await createAccount(
+      f.factory,
+      [f.alice.address, f.bob.address, f.carol.address, agent.address],
+      [SignerType.KEY, SignerType.KEY, SignerType.KEY, SignerType.AGENT],
+      2,
+    );
+    await f.alice.sendTransaction({ to: await account.getAddress(), value: 10n });
+    await governBatch(account, [f.alice, f.bob], [
+      await selfCall(account, "setAgentPermission", [agent.address, { enabled: true, canPropose: false, canApprove: true, canExecute: false, requireAIAssessment: false, minHumanCosigners: 1, maxTxPerDay: 0, validAfter: 0, validUntil: 0 }]),
+      await selfCall(account, "setAgentTarget", [agent.address, f.frank.address, true]),
+      await selfCall(account, "setAgentSelector", [agent.address, "0x00000000", true]),
+      await selfCall(account, "setAgentAssetLimit", [agent.address, NATIVE, 10n, 10n]),
+      await selfCall(account, "setAIConfig", [aiConfig(f.attester.address, { failMode: AIFailMode.HUMAN_OVERRIDE })]),
+    ]);
+    const id = await proposeAndApprove(account, f.alice, [call(f.frank.address, "0x", 1n)], [f.bob, agent]);
+    const a = await makeAssessment(8000); // high risk: all 3 humans required
+    await f.aiGuard.recordAssessment(await account.getAddress(), id, a, await signAssessment(f.attester, f.aiGuard, account, id, a));
+    const status = await approvalStatus(account, id);
+    expect([status.requiredApprovals, status.humanApprovals, status.agentApprovals]).to.deep.equal([3n, 2n, 0n]);
+    await expect(account.connect(f.alice).execute(id)).to.be.revertedWithCustomError(account, "NotReady");
+    await account.connect(f.carol).approve(id);
+    await expect(account.connect(f.alice).execute(id)).to.changeEtherBalance(f.frank, 1n);
+  });
+
   it("AI never adds approvals", async function () {
     const f = await loadFixture(aiFixture);
     await govern(f.account, [f.alice, f.bob], "setAIConfig", [aiConfig(f.attester.address)]);

@@ -35,6 +35,10 @@ abstract contract LithoVaultBase {
     mapping(uint256 id => Call[]) internal _proposalCalls;
     mapping(uint256 id => Spend[]) internal _proposalSpends;
     mapping(uint256 id => mapping(address signer => bool)) public isApproved;
+    /// @notice Set when a signer revokes. Their off-chain signature for the proposal is then no
+    /// longer accepted, so a revocation cannot be undone by replaying it; only the signer's own
+    /// on-chain `approve` restores the approval.
+    mapping(uint256 id => mapping(address signer => bool)) public approvalRevoked;
 
     // ---------------------------------------------------------------------------------------------
     // Events (trace recorder: every state change emits a typed event)

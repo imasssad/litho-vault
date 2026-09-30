@@ -158,11 +158,12 @@ contract LithoVaultAccount is
     function approve(uint256 id) external nonReentrant {
         _requireOpen(id);
         _approveAs(id, msg.sender);
+        approvalRevoked[id][msg.sender] = false;
     }
 
     /// @notice Record approvals signed off-chain (EIP-712). Anyone may submit them.
     /// @dev Signatures must be sorted by strictly increasing signer address. Signers who already
-    /// approved on-chain are skipped.
+    /// approved, or who revoked their approval of this proposal, are skipped.
     function approveWithSignatures(uint256 id, SignerSignature[] calldata signatures) external nonReentrant {
         _approveWithSignatures(id, signatures);
     }
@@ -173,6 +174,7 @@ contract LithoVaultAccount is
         if (p.status != ProposalStatus.PENDING) revert NotPending();
         if (!isApproved[id][msg.sender]) revert NotApproved();
         isApproved[id][msg.sender] = false;
+        approvalRevoked[id][msg.sender] = true;
         emit ApprovalRevoked(id, msg.sender);
     }
 
@@ -389,7 +391,7 @@ contract LithoVaultAccount is
             if (signer <= previous) revert UnsortedSignatures();
             previous = signer;
             if (!_isValidSignatureOf(signer, digest, signatures[i].signature)) revert InvalidSignature(signer);
-            if (isApproved[id][signer]) continue;
+            if (isApproved[id][signer] || approvalRevoked[id][signer]) continue;
             _approveAs(id, signer);
         }
     }
@@ -414,7 +416,8 @@ contract LithoVaultAccount is
 
     /// @dev Counts approvals live from the current signer set, so removed signers, revoked or
     /// expired agents, and agents without human cosigners or budget never count. Then applies the
-    /// AI gate: the requirement is the threshold, raised (never lowered) by AI escalation.
+    /// AI gate: the requirement is the threshold, raised (never lowered) by AI escalation. A raised
+    /// requirement must be met by humans: agent approvals never make up for an AI risk escalation.
     /// `aiBlock`: 0 = not blocked, 1 = assessment missing or expired, 2 = risk too high.
     function _evaluate(uint256 id)
         internal
@@ -430,8 +433,11 @@ contract LithoVaultAccount is
         bool assessed;
         (aiBlock, escalated, assessed) = aiGuard.gate(address(this), id, humans == _humanCount);
         required = threshold;
-        if (escalated > required) required = escalated > _humanCount ? _humanCount : escalated;
         counted = new address[](n);
+        if (escalated > required) {
+            required = escalated > _humanCount ? _humanCount : escalated;
+            return (humans, 0, counted, aiBlock, required);
+        }
         for (uint256 i; i < n; ++i) {
             address s = _signers[i];
             if (signerType[s] == SignerType.AGENT && isApproved[id][s] && _agentApprovalCounts(s, id, humans, assessed)) {

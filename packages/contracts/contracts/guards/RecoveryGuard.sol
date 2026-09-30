@@ -15,7 +15,9 @@ import {RecoveryConfig, RecoveryRequest, SignerType} from "../core/LithoVaultTyp
 /// - Recovery is disabled until the account enables it through a self-call.
 /// - Guardians are the account's RECOVERY signers. They can only replace a KEY or CONTRACT signer;
 ///   they cannot move funds, touch policies, or replace guardians or agents.
-/// - A request needs a guardian quorum, then waits `delay`, then must execute within `window`.
+/// - A request can execute once a guardian quorum has approved and `delay` has passed since it was
+///   proposed, and must execute within `window` after that. Owners are alerted when a request is
+///   proposed, so the delay is their time to cancel.
 /// - Requests are bound to the account's configuration epoch: any configuration change (including
 ///   the owners removing a guardian) voids every pending request, and executing one voids the rest.
 /// - Approvals are counted live from the account's current guardians.

@@ -66,6 +66,17 @@ describe("05 · Timelock guard", function () {
     await expect(account.connect(alice).execute(lower)).to.be.revertedWithCustomError(account, "TimelockActive");
   });
 
+  it("lowering a function's delay waits for that function's current delay, even if changing delays has none", async function () {
+    const { account, alice, bob } = await loadFixture(baseFixture);
+    const thresholdSel = account.interface.getFunction("changeThreshold")!.selector;
+    await govern(account, [alice, bob], "setSelfCallDelay", [thresholdSel, 14 * DAY]);
+    expect(await account.selfCallDelay(account.interface.getFunction("setSelfCallDelay")!.selector)).to.equal(0n);
+    const t = await now();
+    const lower = await proposeAndApprove(account, alice, [await selfCall(account, "setSelfCallDelay", [thresholdSel, 0])], [bob]);
+    expect((await account.proposal(lower)).executableAt - t).to.be.greaterThanOrEqual(BigInt(14 * DAY));
+    await expect(account.connect(alice).execute(lower)).to.be.revertedWithCustomError(account, "TimelockActive");
+  });
+
   it("cannot be bypassed through the signature path", async function () {
     const { account, alice, bob, carol, frank, eve } = await loadFixture(baseFixture);
     await govern(account, [alice, bob], "setDefaultDelay", [DAY]);
