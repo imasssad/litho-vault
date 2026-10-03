@@ -230,8 +230,8 @@ jobs:
           if grep -P '"resolved": "(?!https://registry\.npmjs\.org/|(packages|apps|services)/)' package-lock.json; then
             echo "Unexpected dependency source in package-lock.json"; exit 1
           fi
-      - name: Known vulnerabilities in shipped dependencies (high or critical fails)
-        run: npm audit --omit=dev --audit-level=high
+      - name: Known vulnerabilities in shipped dependencies (high or critical fails; time-limited exceptions in .github/audit-exceptions.json)
+        run: node scripts/audit-gate.mjs
       - name: Registry signatures
         run: |
           npm ci --ignore-scripts

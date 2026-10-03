@@ -62,7 +62,7 @@ test("the extension signs through Thanos Wallet in the app tab: create a vault, 
   const page = await openExtension(context, extensionId);
 
   await page.getByTestId("connect").click();
-  await page.getByRole("button", { name: "Thanos Wallet" }).click();
+  await page.getByTestId("connector-thanos-tab").click();
   await expect(page.getByTestId("wallet-address")).toContainText(alice.address.slice(0, 6));
 
   await page.goto(`chrome-extension://${extensionId}/app.html#/create`);
@@ -94,7 +94,7 @@ test("the bridge refuses tabs on other origins and impostor wallets", async () =
   await otherTab.goto("http://127.0.0.1:4175/");
   const page = await openExtension(other.context, other.extensionId);
   await page.getByTestId("connect").click();
-  await page.getByRole("button", { name: "Thanos Wallet" }).click();
+  await page.getByTestId("connector-thanos-tab").click();
   await expect(page.getByRole("alert")).toContainText(`Open ${APP_ORIGIN} in a browser tab`);
   await other.context.close();
 
@@ -103,7 +103,7 @@ test("the bridge refuses tabs on other origins and impostor wallets", async () =
   await appTab.goto(`${APP_ORIGIN}/`);
   const page2 = await openExtension(spoof.context, spoof.extensionId);
   await page2.getByTestId("connect").click();
-  await page2.getByRole("button", { name: "Thanos Wallet" }).click();
+  await page2.getByTestId("connector-thanos-tab").click();
   await expect(page2.getByRole("alert")).toContainText("More than one extension claims to be Thanos Wallet");
   await spoof.context.close();
 });

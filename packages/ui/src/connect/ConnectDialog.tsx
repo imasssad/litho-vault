@@ -175,7 +175,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
           )}
           {platform.connectors?.map((c) => (
             <div key={c.id} className="connect-option">
-              <Button onClick={() => void connectPlatform(c.id)} disabled={busy !== null}>
+              <Button onClick={() => void connectPlatform(c.id)} disabled={busy !== null} testId={`connector-${c.id}`}>
                 {c.name}
               </Button>
               <span className="field-hint">{c.description}</span>

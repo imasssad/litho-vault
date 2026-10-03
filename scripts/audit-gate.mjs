@@ -1,0 +1,50 @@
+// Fails on high or critical advisories in shipped (non-dev) dependencies, except advisories listed
+// in .github/audit-exceptions.json with a reason and an unexpired date. Used by CI instead of a bare
+// `npm audit --audit-level=high`, so an advisory without any fixed release cannot block every build
+// while still being tracked and re-checked when its exception expires.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const GATED = new Set(["high", "critical"]);
+const { exceptions } = JSON.parse(readFileSync(new URL("../.github/audit-exceptions.json", import.meta.url), "utf8"));
+const today = new Date().toISOString().slice(0, 10);
+
+let raw;
+try {
+  raw = execFileSync("npm", ["audit", "--omit=dev", "--json"], { encoding: "utf8", shell: process.platform === "win32", maxBuffer: 64 * 1024 * 1024 });
+} catch (error) {
+  // npm audit exits non-zero when it finds anything; the JSON report is still on stdout.
+  raw = error.stdout;
+}
+const report = JSON.parse(raw);
+if (report.error) throw new Error(`npm audit failed: ${report.error.summary ?? JSON.stringify(report.error)}`);
+
+const advisories = new Map();
+for (const vuln of Object.values(report.vulnerabilities ?? {})) {
+  for (const via of vuln.via) {
+    if (typeof via !== "object" || !GATED.has(via.severity)) continue;
+    const id = via.url.split("/").pop();
+    advisories.set(id, { id, package: via.name, severity: via.severity, title: via.title, range: via.range });
+  }
+}
+
+const failures = [];
+const used = new Set();
+for (const a of advisories.values()) {
+  const ex = exceptions.find((e) => e.advisory === a.id);
+  if (!ex) {
+    failures.push(`${a.severity.toUpperCase()} ${a.id} ${a.package} ${a.range}: ${a.title}`);
+  } else if (ex.expires < today) {
+    failures.push(`${a.severity.toUpperCase()} ${a.id} ${a.package}: exception expired on ${ex.expires}; re-check for a fixed release`);
+  } else {
+    used.add(ex.advisory);
+    console.log(`accepted until ${ex.expires}: ${a.severity} ${a.id} ${a.package} (${a.title})`);
+  }
+}
+for (const ex of exceptions) if (!used.has(ex.advisory)) console.log(`exception no longer needed, remove it: ${ex.advisory} ${ex.package}`);
+
+if (failures.length) {
+  console.error(`\n${failures.length} high/critical advisory(ies) without an exception:\n${failures.map((f) => `  ${f}`).join("\n")}`);
+  process.exit(1);
+}
+console.log(`\nNo unaccepted high/critical advisories in shipped dependencies (${advisories.size} accepted).`);
