@@ -1,0 +1,49 @@
+name: token-list
+
+# Fetches a chain's token list from its explorer and verifies every entry on-chain (code at the
+# address, symbol() and decimals() match), then prints the list in the format shared with Thanos
+# Wallet. Read-only: no secrets, no writes to the repository. Copy the printed list into
+# packages/sdk/src/token-lists/<chainId>.json after review.
+on:
+  workflow_dispatch:
+    inputs:
+      network:
+        description: "mainnet, or a label for a testnet (then set chain_id and rpc_url)"
+        default: mainnet
+      chain_id:
+        description: "Chain ID (testnets only)"
+        default: ""
+      rpc_url:
+        description: "RPC URL (testnets only; mainnet uses https://rpc-mainnet.litho.ai)"
+        default: ""
+      explorer_url:
+        description: "Explorer to fetch from (mainnet: https://lithoscan.ai)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NETWORK: ${{ inputs.network }}
+      CHAIN_ID: ${{ inputs.chain_id }}
+      RPC_URL: ${{ inputs.rpc_url }}
+      EXPLORER_URL: ${{ inputs.explorer_url }}
+      PRINT_LIST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - name: Fetch from the explorer
+        run: npm run token-list -w @litho-vault/launch -- fetch
+      - name: Verify on-chain
+        run: npm run token-list -w @litho-vault/launch -- verify
+      - name: Summary
+        if: always()
+        run: |
+          f="packages/sdk/src/token-lists/$(node -e 'const n=process.env.NETWORK;console.log(n==="mainnet"?9005:process.env.CHAIN_ID)').json"
+          { echo '```json'; cat "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

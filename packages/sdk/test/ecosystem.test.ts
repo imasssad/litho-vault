@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { ECOSYSTEM, KNOWN_CHAINS, chainFromEnv, ecosystemFor, ecosystemProblems } from "../src";
+import { KNOWN_CHAINS, TOKEN_LISTS, chainFromEnv, ecosystemFor, ecosystemProblems, tokenListProblems } from "../src";
 
 describe("ecosystem registry", () => {
-  it("every list is consistent: checksummed, no address or symbol twice", () => {
-    for (const e of Object.values(ECOSYSTEM)) expect(ecosystemProblems(e), `chain ${e.chainId}`).toEqual([]);
+  it("every list is consistent: shared shape, checksummed, no address or symbol twice", () => {
+    for (const [chainId, file] of Object.entries(TOKEN_LISTS)) expect(tokenListProblems(file, Number(chainId)), `chain ${chainId}`).toEqual([]);
+    expect(Object.keys(TOKEN_LISTS[9005]!).sort()).toEqual(["chainId", "fetchedAt", "source", "tokens"]);
+    expect(TOKEN_LISTS[700777]!.tokens).toHaveLength(10);
+    expect(TOKEN_LISTS[900523]!.tokens).toHaveLength(12);
+  });
+
+  it("loads only verified entries, and refuses lists with hidden characters or the wrong chain", () => {
+    const file = { chainId: 9005, source: "test", fetchedAt: "2026-10-03", tokens: [
+      { symbol: "AAA", name: "A token", decimals: 18, address: "0x599a7E135f1790ae117b4EdDc0422D24Bc766161", verified: false },
+    ] };
+    expect(tokenListProblems(file, 9005)).toEqual([]);
+    expect(tokenListProblems(file, 700777)).toEqual(["The list is for chain 9005, not 700777"]);
+    expect(tokenListProblems({ ...file, fetchedAt: "" })).toEqual(["fetchedAt is required once the list has tokens"]);
+    expect(tokenListProblems({ ...file, tokens: [{ ...file.tokens[0]!, name: "A\u202etoken" }] })[0]).toMatch(/hidden characters/);
+    expect(ecosystemFor(9005).unverified).toBe(0);
   });
 
   it("is keyed by chain, so no network's tokens appear on another", () => {
@@ -15,12 +29,17 @@ describe("ecosystem registry", () => {
     expect(kamet.tokens.some((t) => makaluAddresses.has(t.address))).toBe(false);
     expect(ecosystemFor(9005).tokens).toEqual([]); // until the official mainnet list is published
     expect(ecosystemFor(31337)).toMatchObject({ tokens: [], contracts: [] });
+    // The same symbol is a different contract, with a different name, on each testnet.
+    const lax = (e: typeof makalu) => e.tokens.find((t) => t.symbol === "LAX")!;
+    expect(lax(makalu)).toMatchObject({ address: "0x1Cde2Ca6c2ab8622003ebe06e382bC07850d4B8d", name: "LAX Token" });
+    expect(lax(kamet)).toMatchObject({ address: "0xe8f504f9cE5391Fb5968b317f0b24b8A0306ACeb", name: "Lithosphere Algo" });
   });
 
   it("finds problems in a bad list", () => {
     const bad = {
       chainId: 1,
       source: "test",
+      unverified: 0,
       tokens: [
         { address: "0x599a7e135f1790ae117b4eddc0422d24bc766161", kind: "erc20" as const, symbol: "A", name: "A", decimals: 18 },
         { address: "0x599a7E135f1790ae117b4EdDc0422D24Bc766161", kind: "erc20" as const, symbol: "a", name: "A", decimals: 99 },

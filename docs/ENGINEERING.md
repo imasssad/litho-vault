@@ -64,13 +64,25 @@ somewhere else. Prefix `VITE_` (web, extension, desktop) or `EXPO_PUBLIC_` (mobi
 | `KNOWN_TOKENS` | `address:SYMBOL:decimals,…` tokens the deployment vouches for, added to the built-in list |
 | `KNOWN_CONTRACTS` | `address:Label,…` contracts the deployment vouches for, added to the built-in list |
 
-**Built-in token and contract list.** `packages/sdk/src/ecosystem.ts` holds the Lithosphere tokens
-and contracts for each chain (Makalu 700777 and Kamet 900523 today, checked on-chain; mainnet 9005
-is empty until the official list is published). An app loads only the entries for its own chain.
+**Built-in token and contract list.** Token lists live in `packages/sdk/src/token-lists/<chainId>.json`,
+in the format shared with Thanos Wallet: `{ chainId, source, fetchedAt, tokens: [{ symbol, name,
+decimals, address, verified }] }`. Tokens are keyed by (chainId, address): the same symbol is a
+different contract, sometimes with a different name, on each chain. Makalu (700777, 10 tokens) and
+Kamet (900523, 12 tokens) come from Thanos Wallet's on-chain-verified lists; mainnet (9005) stays
+empty until the official list arrives, and a testnet address is never copied into it. Only entries
+with `verified: true` are loaded. Names and symbols come from the contracts, not off-chain lists.
+Bridges and DNNS contracts are in `ECOSYSTEM_CONTRACTS` (`packages/sdk/src/ecosystem.ts`).
 Configured entries replace built-in ones at the same address; neither can rename a Litho Vault
-system contract. `ecosystemProblems()` (run in the SDK tests) rejects unchecksummed or duplicate
-addresses and duplicate symbols. Known chains (`KNOWN_CHAINS`) supply default RPC and explorer URLs;
-Kamet's RPC sends no CORS headers, so browser builds point `RPC_URL` at a same-origin proxy.
+system contract. `tokenListProblems()` (run in the SDK tests) rejects a wrong shape, hidden
+characters, unchecksummed or duplicate addresses and duplicate symbols.
+
+To build or refresh a list: `NETWORK=mainnet npm run token-list -w @litho-vault/launch -- fetch`
+(reads the explorer: `/api/tokens`, else Blockscout `/api/v2/tokens`), then `-- verify`, which
+marks an entry verified only when the address has code and `symbol()` and `decimals()` match, and
+takes the name and symbol from the contract. `LIST=<file>` verifies a list from elsewhere (for
+example the client's). The `token-list` workflow (Actions → run manually) does both from GitHub's
+runners and prints the result. Known chains (`KNOWN_CHAINS`) supply default RPC and explorer URLs;
+the testnet RPCs fail CORS preflight, so browser builds point `RPC_URL` at a same-origin proxy.
 
 ## SDK
 

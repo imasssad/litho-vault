@@ -31,7 +31,11 @@ export const LITHOSPHERE_MAINNET: ChainConfig = {
   contracts: PUBLISHED_DEPLOYMENTS[9005],
 };
 
-/** Lithosphere public testnets. Apps still need a published deployment or configured factory there. */
+/**
+ * Lithosphere public testnets (native LITHO, 18 decimals). Apps still need a published deployment
+ * or configured factory there. Their RPCs fail CORS preflight: browser builds set RPC_URL to a
+ * same-origin proxy (desktop and mobile can use them directly). Fallback for Makalu: rpc-2.litho.ai.
+ */
 export const LITHOSPHERE_MAKALU: ChainConfig = {
   id: 700777,
   name: "Lithosphere Makalu (testnet)",
@@ -41,7 +45,6 @@ export const LITHOSPHERE_MAKALU: ChainConfig = {
   testnet: true,
 };
 
-/** Kamet's RPC sends no CORS headers: browser builds set RPC_URL to a same-origin proxy. */
 export const LITHOSPHERE_KAMET: ChainConfig = {
   id: 900523,
   name: "Lithosphere Kamet (testnet)",

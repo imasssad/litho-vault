@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "fingerprint": "tsx bin/fingerprint.ts",
-    "migrate": "tsx bin/migrate.ts"
+    "migrate": "tsx bin/migrate.ts",
+    "token-list": "tsx bin/token-list.ts"
   },
   "dependencies": {
     "@litho-vault/sdk": "1.0.0",

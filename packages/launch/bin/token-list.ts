@@ -1,0 +1,113 @@
+// Builds and verifies a chain's token list (packages/sdk/src/token-lists/<chainId>.json), in the
+// format shared with Thanos Wallet. Read-only on the chain; it only writes the list file.
+//
+//   NETWORK=mainnet npm run token-list -w @litho-vault/launch -- fetch    explorer tokens → list (unverified)
+//   NETWORK=mainnet npm run token-list -w @litho-vault/launch -- verify   check every entry on-chain
+//   LIST=path/to/list.json …                                             another file (e.g. the client's)
+//
+// fetch reads EXPLORER_URL (mainnet: https://lithoscan.ai) and tries /api/tokens, then Blockscout's
+// /api/v2/tokens. verify reads each entry from the chain: code must exist at the address and
+// symbol() and decimals() must match the list; name and symbol are then taken from the contract.
+// Entries that fail stay in the file with verified: false, and the apps never load them.
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Contract, getAddress, isAddress, type Provider } from "ethers";
+import { sanitize, tokenListProblems, type TokenListFile } from "@litho-vault/sdk";
+import { connect, targetFromEnv } from "../src";
+
+type Entry = TokenListFile["tokens"][number];
+const here = path.dirname(fileURLToPath(import.meta.url));
+const target = targetFromEnv();
+const file = process.env.LIST?.trim() || path.resolve(here, "../../sdk/src/token-lists", `${target.chainId}.json`);
+const today = new Date().toISOString().slice(0, 10);
+
+async function getJson(url: string): Promise<unknown> {
+  const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  return res.json();
+}
+
+/** Token rows from an explorer response, whatever the explorer software calls the fields. */
+function rows(body: unknown): Record<string, unknown>[] {
+  if (Array.isArray(body)) return body as Record<string, unknown>[];
+  const o = body as Record<string, unknown>;
+  for (const key of ["items", "tokens", "result", "data"]) if (Array.isArray(o?.[key])) return o[key] as Record<string, unknown>[];
+  return [];
+}
+
+function toEntry(row: Record<string, unknown>): Entry | null {
+  const type = String(row.type ?? row.token_type ?? "ERC-20").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!["ERC20", "LEP100", "TOKEN"].includes(type)) return null;
+  const address = String(row.address ?? row.address_hash ?? row.contractAddress ?? row.contract_address ?? row.hash ?? "");
+  if (!isAddress(address)) return null;
+  return { symbol: String(row.symbol ?? ""), name: String(row.name ?? ""), decimals: Number(row.decimals ?? 18), address: getAddress(address), verified: false };
+}
+
+async function fetchFromExplorer(explorer: string): Promise<{ source: string; tokens: Entry[] }> {
+  const base = explorer.replace(/\/$/, "");
+  try {
+    const tokens = rows(await getJson(`${base}/api/tokens`)).map(toEntry).filter((t): t is Entry => t !== null);
+    if (tokens.length) return { source: `${base}/api/tokens`, tokens };
+  } catch (error) {
+    console.warn(`  ${base}/api/tokens: ${(error as Error).message}`);
+  }
+  // Blockscout v2, page by page.
+  const tokens: Entry[] = [];
+  let query = "type=ERC-20";
+  for (let page = 0; page < 50 && query; page++) {
+    const body = (await getJson(`${base}/api/v2/tokens?${query}`)) as { next_page_params?: Record<string, unknown> | null };
+    tokens.push(...rows(body).map(toEntry).filter((t): t is Entry => t !== null));
+    query = body.next_page_params ? new URLSearchParams(Object.entries(body.next_page_params).map(([k, v]) => [k, String(v)])).toString() : "";
+  }
+  return { source: `${base}/api/v2/tokens`, tokens };
+}
+
+async function verifyEntry(provider: Provider, t: Entry): Promise<{ entry: Entry; problem: string | null }> {
+  const code = await provider.getCode(t.address);
+  if (code === "0x") return { entry: { ...t, verified: false }, problem: "no contract at this address" };
+  const c = new Contract(t.address, ["function symbol() view returns (string)", "function name() view returns (string)", "function decimals() view returns (uint8)"], provider);
+  const read = async <T>(fn: string): Promise<T | null> => c.getFunction(fn).staticCall().then((v) => v as T).catch(() => null);
+  const [symbol, name, decimals] = await Promise.all([read<string>("symbol"), read<string>("name"), read<bigint>("decimals")]);
+  if (symbol === null || decimals === null) return { entry: { ...t, verified: false }, problem: "symbol() or decimals() cannot be read" };
+  const onChain: Entry = { symbol: sanitize(symbol, 16), name: name === null ? t.name : sanitize(name, 48), decimals: Number(decimals), address: t.address, verified: false };
+  if (onChain.symbol !== symbol || (name !== null && onChain.name !== name)) return { entry: onChain, problem: "the contract's symbol or name has hidden characters or is too long" };
+  if (t.symbol && onChain.symbol !== t.symbol) return { entry: onChain, problem: `the list says ${t.symbol}, the contract says ${onChain.symbol}` };
+  if (onChain.decimals !== t.decimals) return { entry: onChain, problem: `the list says ${t.decimals} decimals, the contract says ${onChain.decimals}` };
+  return { entry: { ...onChain, verified: true }, problem: null };
+}
+
+const command = process.argv[2];
+const provider = await connect(target);
+try {
+  let list: TokenListFile;
+  if (command === "fetch") {
+    const explorer = process.env.EXPLORER_URL?.trim() || target.explorerUrl;
+    if (!explorer) throw new Error("Set EXPLORER_URL");
+    const fetched = await fetchFromExplorer(explorer);
+    if (!fetched.tokens.length) throw new Error(`${explorer} returned no tokens`);
+    // Fetched entries are never verified: run verify next.
+    list = { chainId: target.chainId, source: fetched.source, fetchedAt: today, tokens: fetched.tokens };
+    console.log(`Fetched ${fetched.tokens.length} tokens from ${fetched.source}`);
+  } else if (command === "verify") {
+    list = JSON.parse(await readFile(file, "utf8")) as TokenListFile;
+    if (list.chainId !== target.chainId) throw new Error(`${file} is for chain ${list.chainId}, but the RPC is chain ${target.chainId}`);
+    const checked = [];
+    for (const t of list.tokens) checked.push(await verifyEntry(provider, t));
+    list = { ...list, tokens: checked.map((c) => c.entry) };
+    for (const c of checked) console.log(`  ${c.problem ? "FAIL" : "ok  "} ${c.entry.symbol.padEnd(10)} ${c.entry.address}${c.problem ? `: ${c.problem}` : ""}`);
+    console.log(`${checked.filter((c) => !c.problem).length} of ${checked.length} verified on chain ${target.chainId}`);
+  } else {
+    throw new Error("Usage: token-list fetch | verify");
+  }
+  const problems = tokenListProblems(list, target.chainId);
+  if (problems.length) console.warn(`List problems (fix before release):\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+  await writeFile(file, `${JSON.stringify(list, null, 2)}\n`);
+  console.log(`Written ${file}`);
+  if (process.env.PRINT_LIST === "1") console.log(`----- ${path.basename(file)} -----\n${JSON.stringify(list, null, 2)}\n-----`);
+} catch (error) {
+  console.error(`Error: ${(error as Error).message}`);
+  process.exitCode = 1;
+} finally {
+  provider.destroy();
+}
