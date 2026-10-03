@@ -12,22 +12,56 @@
       "bundleIdentifier": "fi.thanos.multisig",
       "supportsTablet": true,
       "infoPlist": {
-        "LSApplicationQueriesSchemes": ["thanoswallet", "wc"],
+        "LSApplicationQueriesSchemes": [
+          "thanoswallet",
+          "wc"
+        ],
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "fi.thanos.multisig",
-      "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#080809" },
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#080809"
+      },
       "allowBackup": false,
-      "blockedPermissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.SYSTEM_ALERT_WINDOW"]
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "plugins": [
       "expo-router",
-      ["expo-splash-screen", { "backgroundColor": "#080809", "image": "./assets/adaptive-icon.png", "imageWidth": 200, "resizeMode": "contain" }],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Satoshi-Regular.ttf",
+            "./assets/fonts/Satoshi-Medium.ttf",
+            "./assets/fonts/Satoshi-Bold.ttf"
+          ]
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#080809",
+          "image": "./assets/adaptive-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
+      ],
       "./plugins/with-wallet-queries.js"
     ],
-    "extra": { "router": { "origin": false } },
-    "experiments": { "typedRoutes": false }
+    "extra": {
+      "router": {
+        "origin": false
+      }
+    },
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }

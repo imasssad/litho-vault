@@ -59,6 +59,18 @@ export function flagAnnouncements(wallets: { info: Eip6963ProviderInfo; provider
   });
 }
 
+/** EIP-6963 identifier of Thanos Wallet, the only wallet Litho Vault signs in with. */
+export const THANOS_WALLET_RDNS = "fi.thanos.wallet";
+
+/**
+ * True for Thanos Wallet: its EIP-6963 announcement, or (where it cannot announce, e.g. plain
+ * http) its window.thanos provider. Any other wallet is not offered for sign-in.
+ */
+export function isThanosWallet(w: Pick<DiscoveredWallet, "info" | "source" | "provider">): boolean {
+  if (w.info.rdns.toLowerCase() === THANOS_WALLET_RDNS) return true;
+  return w.source === "window.thanos" || (w.source === "window.ethereum" && (w.provider as { isThanos?: boolean }).isThanos === true);
+}
+
 /** Identifier used for a wallet found only as `window.ethereum` (it has no EIP-6963 identity). */
 export const LEGACY_RDNS = "injected.window-ethereum";
 const LEGACY_UUID = "00000000-0000-4000-8000-000000000000";

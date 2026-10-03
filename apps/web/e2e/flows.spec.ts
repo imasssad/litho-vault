@@ -217,7 +217,7 @@ test.describe("wallet safety", () => {
     await injectWallet(page, { account: addressOf(ALICE), chainId: 1, refuseSwitch: true });
     await page.goto("/");
     await page.getByTestId("connect").click();
-    await page.getByTestId("wallet-dev.test.wallet").click();
+    await page.getByTestId("wallet-fi.thanos.wallet").click();
     await expect(page.getByRole("alert")).toContainText("rejected");
     await expect(page.getByTestId("wallet-address")).toHaveCount(0);
   });
@@ -235,12 +235,21 @@ test.describe("wallet safety", () => {
     await expect(page.getByTestId("wallet-address")).toBeVisible();
   });
 
+  test("sign-in is Thanos Wallet only: other wallets are not offered", async ({ page }) => {
+    await injectWallet(page, { account: addressOf(ALICE), name: "MetaMask", rdns: "io.metamask" });
+    await page.goto("/");
+    await page.getByTestId("connect").click();
+    await expect(page.getByTestId("no-wallet")).toContainText("Thanos Wallet only");
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId("wallet-io.metamask")).toHaveCount(0);
+  });
+
   test("a wallet that announces itself late still appears in the open dialog", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), mode: "late" });
     await page.goto("/");
     await page.getByTestId("connect").click();
     await expect(page.getByTestId("no-wallet")).toBeVisible();
-    await expect(page.getByTestId("wallet-dev.test.wallet")).toBeVisible({ timeout: 6_000 });
+    await expect(page.getByTestId("wallet-fi.thanos.wallet")).toBeVisible({ timeout: 6_000 });
   });
 
   test("explains when the page blocked an extension's injected script", async ({ page }) => {

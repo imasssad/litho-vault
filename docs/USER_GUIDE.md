@@ -17,9 +17,11 @@ extension, on Windows and macOS, and on iOS and Android.
 
 ## 1. Connect a wallet
 
-Choose **Connect**. The app lists the wallets it finds (browser wallets, the Thanos extension,
-WalletConnect on mobile and desktop). If two wallets claim to be the same wallet, the app warns you
-and does not pick one: check your extensions. The app refuses to work on the wrong network; accept
+Litho Vault signs in with **Thanos Wallet** only. Choose **Connect**: in a browser the app offers
+the Thanos Wallet extension; on mobile and desktop it pairs with the Thanos Wallet app
+(WalletConnect). Other wallets are not offered, and a WalletConnect pairing with any other wallet is
+dropped. If two extensions claim to be Thanos Wallet, the app warns you and does not pick one: check
+your extensions. The app refuses to work on the wrong network; accept
 the switch to Lithosphere (chain 9005) in your wallet.
 
 You can also open any vault **watch-only**, without a wallet, to see its state.
@@ -121,23 +123,12 @@ never delayed by the timelock.
 
 ## 8. Hardware wallets (Ledger, Trezor)
 
-The app never talks to a hardware wallet directly: it asks the connected wallet, and that wallet
-asks the device. What works depends on the wallet in between.
+The app never talks to a hardware wallet directly: it asks Thanos Wallet, and Thanos Wallet asks
+the device. Today Thanos Wallet uses Ledger and Trezor only for its own Send screen, not for
+websites, so a hardware account cannot sign for a vault yet. Sign with a Thanos Wallet software
+account until Thanos Wallet adds hardware accounts for websites.
 
-| Connected through | Approve on-chain (`eth_sendTransaction`) | Gas-free approval (EIP-712 `eth_signTypedData_v4`) |
-|---|---|---|
-| Thanos Wallet extension | Not yet: its Ledger/Trezor support is only for its own Send screen, not for websites | Not yet |
-| MetaMask or Rabby with a Ledger account | Yes | Yes (Ledger Ethereum app; turn on *blind signing* if the device cannot show the fields) |
-| MetaMask or Rabby with a Trezor account | Yes | Trezor Model T, Safe 3/5: yes. Trezor One: shows only hashes |
-| WalletConnect to a phone wallet paired with a hardware device | Depends on the phone wallet | Depends on the phone wallet |
-
-Chain: add Lithosphere (chain ID 9005, RPC `https://rpc-mainnet.litho.ai`) to that wallet; the
-device signs for any chain ID.
-
-**Check on the device before confirming.** For an on-chain approval the device shows the vault
-address as the recipient and data to `approve(proposalId)`. For a gas-free approval compare the
-*domain hash* and *message hash* on the device with the ones on the proposal page (Proposal →
-*Sign off-chain* shows both).
-
-Until Thanos Wallet exposes hardware accounts to websites, a Ledger or Trezor holder can also be a
-signer by approving from another wallet on the same device account (same address).
+When it does, check on the device before confirming. For an on-chain approval the device shows the
+vault address as the recipient and data to `approve(proposalId)`. For a gas-free approval compare
+the *domain hash* and *message hash* on the device with the ones on the proposal page (Proposal →
+*Off-chain approvals* shows both).

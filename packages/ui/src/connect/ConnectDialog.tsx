@@ -1,8 +1,8 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
-import { connectInjected, reconnectInjected, loadLastWallet, saveLastWallet, useApp, watchOnlySession, type WalletSession } from "@litho-vault/app-core";
+import { connectInjected, isThanosWalletName, reconnectInjected, loadLastWallet, requireThanosPeer, saveLastWallet, useApp, watchOnlySession, type WalletSession } from "@litho-vault/app-core";
 import { describeError } from "@litho-vault/sdk";
-import { discoverWallets, walletScriptBlocked, watchWallets, type DiscoveredWallet } from "@litho-vault/sdk/browser";
+import { discoverWallets, isThanosWallet, walletScriptBlocked, watchWallets, type DiscoveredWallet } from "@litho-vault/sdk/browser";
 import { createSignClient, restoreSession, startPairing, type SignClientLike, type WalletConnectProvider } from "@litho-vault/walletconnect";
 import { Button, CopyButton, ErrorText, Modal } from "../components/common";
 import type { PlatformOptions } from "../platform";
@@ -31,7 +31,8 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
 
   useEffect(() => {
     cancelled.current = false;
-    const stop = platform.injected ? watchWallets((w) => !cancelled.current && setWallets(w)) : undefined;
+    // Sign-in is Thanos Wallet only: other extensions are not offered.
+    const stop = platform.injected ? watchWallets((w) => !cancelled.current && setWallets(w.filter(isThanosWallet))) : undefined;
     return () => {
       cancelled.current = true;
       stop?.();
@@ -67,10 +68,10 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
       });
       const client = await signClient;
       const restored = restoreSession(client, config.chain);
-      if (restored) return finish(wcSession(restored));
+      if (restored) return finish(wcSession(await requireThanosPeer(restored)));
       const pairing = await startPairing(client, config.chain);
       setWcUri(pairing.uri);
-      const provider = await pairing.approved();
+      const provider = await requireThanosPeer(await pairing.approved());
       if (!cancelled.current) finish(wcSession(provider));
     } catch (e) {
       signClient = null;
@@ -99,7 +100,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
     <Modal title="Connect a wallet" onClose={onClose}>
       {wcUri ? (
         <div className="wc-pairing" data-testid="wc-pairing">
-          <p>Scan with your wallet (Thanos Wallet or any WalletConnect wallet), then approve {config.chain.name}.</p>
+          <p>Scan with Thanos Wallet, then approve {config.chain.name}.</p>
           <div className="qr">
             <QRCodeSVG value={wcUri} size={220} includeMargin />
           </div>
@@ -109,11 +110,11 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
         <div className="connect-options">
           {platform.injected && (
             <>
-              <h3>Browser wallets</h3>
-              {wallets === null && <p className="muted">Looking for wallets…</p>}
+              <h3>Thanos Wallet</h3>
+              {wallets === null && <p className="muted">Looking for Thanos Wallet…</p>}
               {wallets?.length === 0 && (
                 <div className="wallet-missing" data-testid="no-wallet">
-                  <p className="muted">No browser wallet found yet.</p>
+                  <p className="muted">Thanos Wallet was not found in this browser. Litho Vault signs in with Thanos Wallet only.</p>
                   {walletScriptBlocked() ? (
                     <p className="warning warning-danger">
                       This page's security policy blocked a script from a browser extension. Your wallet may inject itself in a way this page does not allow; update the
@@ -123,14 +124,20 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
                     <ul className="plain field-hint">
                       <li>Unlock the wallet, then reload this page (extensions installed after the page opened are not picked up).</li>
                       <li>Check the extension may read this site: extension menu → site access → on this site.</li>
-                      <li>No extension? Install Thanos Wallet, or use WalletConnect.</li>
+                      <li>
+                        Not installed? Get Thanos Wallet at{" "}
+                        <a href="https://thanos.fi" target="_blank" rel="noreferrer noopener">
+                          thanos.fi
+                        </a>
+                        {platform.walletConnect ? ", or connect the Thanos Wallet app below." : "."}
+                      </li>
                     </ul>
                   )}
                 </div>
               )}
-              <p className="field-hint">
-                Pick your wallet yourself. Any extension can claim any name, so check the warnings below before connecting.
-              </p>
+              {(wallets?.length ?? 0) > 0 && (
+                <p className="field-hint">Any extension can claim to be Thanos Wallet, so check the warnings below before connecting.</p>
+              )}
               <ul className="wallet-list">
                 {wallets?.map((w) => (
                   <li key={w.info.uuid}>
@@ -171,10 +178,10 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
           {platform.walletConnect && (
             <div className="connect-option">
               <Button onClick={() => void connectWalletConnect()} disabled={busy !== null || !config.walletConnectProjectId} testId="connect-walletconnect">
-                WalletConnect
+                Thanos Wallet app
               </Button>
               <span className="field-hint">
-                {config.walletConnectProjectId ? "Phone wallets, and hardware wallets through wallets that support them." : "Not configured for this deployment."}
+                {config.walletConnectProjectId ? "Scan with Thanos Wallet on your phone or desktop (WalletConnect)." : "Not configured for this deployment."}
               </span>
             </div>
           )}
@@ -191,8 +198,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
             <span className="field-hint">View vaults without a wallet. Nothing can be signed.</span>
           </div>
           <p className="field-hint">
-            Ledger or Trezor: connect through a browser wallet that uses hardware accounts for websites (for example MetaMask or Rabby) and check every
-            approval on the device. Thanos Wallet does not offer its hardware accounts to websites yet.
+            Ledger or Trezor: available once Thanos Wallet offers its hardware accounts to websites. Until then, sign with a Thanos Wallet software account.
           </p>
         </div>
       )}
@@ -213,13 +219,13 @@ export function useAutoReconnect(platform: PlatformOptions) {
       const last = await loadLastWallet(store);
       if (!last) return;
       if (last.kind === "injected" && platform.injected) {
-        const restored = await reconnectInjected(await discoverWallets(), last.rdns, config.chain);
+        const restored = await reconnectInjected((await discoverWallets()).filter(isThanosWallet), last.rdns, config.chain);
         if (restored) setSession(restored);
       } else if (last.kind === "walletconnect" && platform.walletConnect && config.walletConnectProjectId) {
         try {
           signClient ??= createSignClient({ projectId: config.walletConnectProjectId, metadata: { name: config.appName, description: "Multi-signature vaults on Lithosphere", url: "https://thanos.fi", icons: [] } });
           const restored = restoreSession(await signClient, config.chain);
-          if (restored) setSession(wcSession(restored));
+          if (restored && isThanosWalletName(restored.wallet.name)) setSession(wcSession(restored));
         } catch {
           signClient = null;
         }

@@ -85,8 +85,8 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
       account: opts.account,
       chainId: opts.chainId ?? 31337,
       refuseSwitch: opts.refuseSwitch ?? false,
-      name: opts.name ?? "Test Wallet",
-      rdns: opts.rdns ?? "dev.test.wallet",
+      name: opts.name ?? "Thanos Wallet",
+      rdns: opts.rdns ?? "fi.thanos.wallet",
       impostor: opts.impostor ?? false,
       mode: opts.mode ?? "eip6963",
     },
@@ -103,7 +103,7 @@ export async function signerPage(browser: Browser, index: number, path = "/") {
   return page;
 }
 
-export async function connect(page: Page, rdns = "dev.test.wallet") {
+export async function connect(page: Page, rdns = "fi.thanos.wallet") {
   await page.getByTestId("connect").click();
   await page.getByTestId(`wallet-${rdns}`).first().click();
   await expect(page.getByTestId("wallet-address")).toBeVisible();

@@ -1,4 +1,10 @@
-/* Litho Vault — shared styles for the web app, the extension and the desktop app. */
+/* Litho Vault — shared styles for the web app, the extension and the desktop app.
+   Typography and sizes follow Thanos Wallet (apps/web/app/globals.css in the Thanos repo). */
+
+@font-face { font-family: "Satoshi"; src: url("./fonts/satoshi-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("./fonts/satoshi-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("./fonts/satoshi-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("./fonts/satoshi-900.woff2") format("woff2"); font-weight: 900; font-style: normal; font-display: swap; }
 
 :root {
   /* Thanos palette. Dark is the default theme; the light values follow below. */
@@ -34,12 +40,12 @@
   --sidebar-muted: #6e6e7c;
   --sidebar-active: rgba(59, 122, 247, 0.16);
   --hero: linear-gradient(135deg, #2563eb 0%, #3b7af7 45%, #8b7df7 100%);
-  --radius: 14px;
-  --radius-sm: 10px;
+  --radius: 16px;
+  --radius-sm: 12px;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.55);
-  --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
-  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: "Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --sans: "Satoshi", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color-scheme: dark light;
 }
 
@@ -108,13 +114,21 @@
   box-sizing: border-box;
 }
 
-html,
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.55 var(--sans);
-  -webkit-font-smoothing: antialiased;
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
 }
 
 a {
@@ -122,20 +136,21 @@ a {
 }
 
 h1 {
-  font-size: 1.5rem;
+  font-size: 22px;
   line-height: 1.2;
   letter-spacing: -0.01em;
   margin: 0 0 4px;
 }
 
 h2 {
-  font-size: 1.05rem;
-  letter-spacing: -0.005em;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   margin: 0;
 }
 
 h3 {
-  font-size: 0.8rem;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
@@ -160,7 +175,7 @@ h3 {
 }
 
 .big {
-  font-size: 1.9rem;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.02em;
   margin: 4px 0;
@@ -176,7 +191,7 @@ h3 {
 .app {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 248px 1fr;
+  grid-template-columns: 220px 1fr;
 }
 
 .sidebar {
@@ -220,12 +235,13 @@ h3 {
 }
 
 .brand-name {
-  font-weight: 700;
-  font-size: 1rem;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: -0.01em;
 }
 
 .brand-sub {
-  font-size: 0.72rem;
+  font-size: 11px;
   color: var(--sidebar-muted);
 }
 
@@ -243,6 +259,7 @@ h3 {
   border-radius: 10px;
   color: var(--sidebar-text);
   text-decoration: none;
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -307,7 +324,8 @@ h3 {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 28px;
+  min-height: 58px;
+  padding: 8px 24px;
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
@@ -316,7 +334,7 @@ h3 {
 
 .topbar-title {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 13px;
 }
 
 .wallet {
@@ -329,7 +347,7 @@ h3 {
 
 .wallet-address {
   font-family: var(--mono);
-  font-size: 0.85em;
+  font-size: 12px;
   padding: 6px 12px;
   border-radius: 999px;
   background: var(--panel);
@@ -348,9 +366,9 @@ h3 {
 
 .content {
   width: 100%;
-  max-width: 1140px;
+  max-width: 980px;
   margin: 0 auto;
-  padding: 28px;
+  padding: 22px 28px;
 }
 
 /* Narrow screens and the extension popup: the sidebar becomes a top bar. */
@@ -411,7 +429,7 @@ h3 {
 
 .app-extension .sidenav-link {
   padding: 5px 8px;
-  font-size: 0.85rem;
+  font-size: 13px;
 }
 
 .app-extension .sidenav-icon,
@@ -460,7 +478,7 @@ h3 {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 20px;
+  padding: 18px;
   box-shadow: var(--shadow);
   min-width: 0;
 }
@@ -502,10 +520,13 @@ h3 {
   background: var(--panel);
   color: var(--text);
   border-radius: var(--radius-sm);
-  padding: 8px 16px;
+  min-height: 40px;
+  padding: 0 18px;
   font: inherit;
   font-weight: 600;
-  font-size: 0.92rem;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s, transform 0.05s;
 }
@@ -563,9 +584,10 @@ h3 {
 }
 
 .btn-small {
-  padding: 3px 8px;
-  font-size: 0.8em;
-  border-radius: 7px;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-radius: 10px;
 }
 
 .field {
@@ -577,12 +599,12 @@ h3 {
 
 .field-label {
   font-weight: 600;
-  font-size: 0.86em;
+  font-size: 13px;
 }
 
 .field-hint {
   color: var(--muted);
-  font-size: 0.82em;
+  font-size: 12px;
 }
 
 .field-error,
@@ -597,12 +619,14 @@ h3 {
 
 .input {
   width: 100%;
-  padding: 10px 12px;
+  min-height: 42px;
+  padding: 9px 12px;
+  font-size: 14px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--panel-2);
   color: var(--text);
-  font: inherit;
+  font-family: inherit;
   transition: border-color 0.12s, box-shadow 0.12s;
 }
 
@@ -657,7 +681,7 @@ select.input {
   cursor: pointer;
   font: inherit;
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 13px;
 }
 
 .segmented button.active {
@@ -804,7 +828,7 @@ select.input {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  font-size: 0.95rem;
+  font-size: 14px;
   font-weight: 700;
   flex: none;
   background: var(--bg-2);
@@ -851,7 +875,7 @@ select.input {
 }
 
 .event-meta {
-  font-size: 0.8rem;
+  font-size: 12px;
   color: var(--faint);
 }
 
@@ -869,7 +893,7 @@ select.input {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 0.93rem;
+  font-size: 14px;
 }
 
 .table th,
@@ -881,7 +905,7 @@ select.input {
 }
 
 .table th {
-  font-size: 0.74rem;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--faint);
@@ -1104,7 +1128,7 @@ tr.me td {
 
 .vault-header h1 {
   color: #fff;
-  font-size: 1.6rem;
+  font-size: 20px;
 }
 
 .vault-header .address,
@@ -1157,14 +1181,14 @@ tr.me td {
 }
 
 .vault-stat-label {
-  font-size: 0.72rem;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: rgba(255, 255, 255, 0.7);
 }
 
 .vault-stat-value {
-  font-size: 1.25rem;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -1194,13 +1218,13 @@ tr.me td {
 }
 
 .tab {
-  padding: 8px 14px;
+  padding: 7px 14px;
   text-decoration: none;
   color: var(--muted);
   border-radius: 9px;
   white-space: nowrap;
   font-weight: 500;
-  font-size: 0.92rem;
+  font-size: 13px;
 }
 
 .tab:hover {
@@ -1412,7 +1436,7 @@ tr.me td {
   border: 1px solid var(--border);
   border-left: 4px solid var(--info);
   box-shadow: var(--shadow-lg);
-  font-size: 0.92rem;
+  font-size: 14px;
 }
 
 .notice-success {
@@ -1426,7 +1450,7 @@ tr.me td {
 /* Wide screens: paint the sidebar column the full page height, even past the viewport. */
 @media (min-width: 901px) {
   .app:not(.app-extension) {
-    background: linear-gradient(to right, var(--sidebar-bg) 248px, var(--bg) 248px);
+    background: linear-gradient(to right, var(--sidebar-bg) 220px, var(--bg) 220px);
   }
 }
 
@@ -1475,7 +1499,7 @@ a.btn {
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  font-size: 0.82rem;
+  font-size: 12px;
 }
 
 .wallet {

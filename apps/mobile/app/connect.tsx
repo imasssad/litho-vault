@@ -13,9 +13,9 @@ export default function Connect() {
   const [error, setError] = useState<string | null>(null);
   return (
     <Screen>
-      <Card title="Thanos Wallet or any WalletConnect wallet">
+      <Card title="Thanos Wallet">
         <T muted>
-          Opens your wallet app to approve the connection for {config.chain.name}. Hardware wallets work through wallet apps that support them.
+          Litho Vault signs in with Thanos Wallet only. This opens Thanos Wallet to approve the connection for {config.chain.name}.
         </T>
         <Button
           title="Connect"
@@ -39,7 +39,7 @@ export default function Connect() {
         />
         {!config.walletConnectProjectId && <T muted>WalletConnect is not configured for this build.</T>}
         {busy && <Loading what="Waiting for the wallet" />}
-        {uri && <Button title="Copy pairing link (for a wallet on another device)" onPress={() => void Clipboard.setStringAsync(uri)} />}
+        {uri && <Button title="Copy pairing link (for Thanos Wallet on another device)" onPress={() => void Clipboard.setStringAsync(uri)} />}
         <ErrorText error={error} />
       </Card>
       <Card title="Watch only">

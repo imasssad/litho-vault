@@ -15,6 +15,22 @@ export interface WalletSession {
   disconnect(): Promise<void>;
 }
 
+/**
+ * Sign-in is limited to Thanos Wallet. Over WalletConnect the wallet's name is self-reported
+ * (Thanos Wallet sends "Thanos Wallet" or "Thanos Wallet (Desktop)"), so this keeps other wallets
+ * out of the flow; it is not a cryptographic proof of the wallet's identity.
+ */
+export function isThanosWalletName(name: string): boolean {
+  return /^Thanos Wallet(\b|$)/.test(name.trim());
+}
+
+/** Drops a WalletConnect pairing with any wallet other than Thanos Wallet. */
+export async function requireThanosPeer<P extends { wallet: { name: string }; disconnect(): Promise<void> }>(provider: P): Promise<P> {
+  if (isThanosWalletName(provider.wallet.name)) return provider;
+  await provider.disconnect().catch(() => undefined);
+  throw new Error(`Only Thanos Wallet can sign in to Litho Vault (this wallet is "${provider.wallet.name.slice(0, 40)}")`);
+}
+
 export function watchOnlySession(): WalletSession {
   return { kind: "watch", name: "Watch only", icon: null, address: null, provider: null, flags: [], disconnect: async () => undefined };
 }

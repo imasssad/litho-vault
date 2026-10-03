@@ -2,6 +2,8 @@ import { Interface, parseEther } from "ethers";
 import { describe, expect, it } from "vitest";
 import { AIBlock, ProposalState, ProposalStatus, Registry, SignerType, type ProposalDetails } from "@litho-vault/sdk";
 import {
+  isThanosWalletName,
+  requireThanosPeer,
   buildCall,
   buildCalls,
   configFromEnv,
@@ -145,5 +147,24 @@ describe("readiness explanations", () => {
   it("is ready only in the READY state and explains terminal states", () => {
     expect(explainReadiness(base({ humanApprovals: 2n, thresholdMet: true }, ProposalState.READY), 100n)).toMatchObject({ ready: true, reasons: [] });
     expect(explainReadiness(base({}, ProposalState.STALE), 100n).reasons[0]).toMatch(/configuration changed/);
+  });
+});
+
+describe("Thanos Wallet only sign-in", () => {
+  it("accepts the names Thanos Wallet reports over WalletConnect and nothing else", () => {
+    expect(isThanosWalletName("Thanos Wallet")).toBe(true);
+    expect(isThanosWalletName("Thanos Wallet (Desktop)")).toBe(true);
+    expect(isThanosWalletName("MetaMask Wallet")).toBe(false);
+    expect(isThanosWalletName("Thanos WalletX")).toBe(false);
+    expect(isThanosWalletName("Not Thanos Wallet")).toBe(false);
+  });
+
+  it("disconnects any other WalletConnect wallet", async () => {
+    let disconnected = false;
+    const other = { wallet: { name: "Trust Wallet" }, disconnect: async () => void (disconnected = true) };
+    await expect(requireThanosPeer(other)).rejects.toThrow(/Only Thanos Wallet/);
+    expect(disconnected).toBe(true);
+    const thanos = { wallet: { name: "Thanos Wallet" }, disconnect: async () => undefined };
+    await expect(requireThanosPeer(thanos)).resolves.toBe(thanos);
   });
 });

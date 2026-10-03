@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import { getAddress, isAddress } from "ethers";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useColorScheme, type TextStyle, type ViewStyle } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useColorScheme, type TextStyle, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useApp } from "@litho-vault/app-core";
 import { PROPOSAL_STATE_LABEL, SIGNER_TYPE_LABEL, identiconPattern, shortAddress, type ProposalState, type SignerType, type Warning } from "@litho-vault/sdk";
@@ -50,6 +50,10 @@ const DARK: typeof LIGHT = {
   infoBg: "rgba(59, 122, 247, 0.12)",
 };
 
+/** Thanos Wallet's brand face, embedded by the expo-font plugin. Like Thanos Wallet, iOS keeps the
+ *  system font (SF Pro) and Android uses Satoshi. */
+const BRAND = Platform.OS === "ios" ? undefined : "Satoshi";
+
 export function useTheme() {
   return useColorScheme() === "dark" ? DARK : LIGHT;
 }
@@ -83,7 +87,7 @@ export function Card({ title, children, right }: { title?: string; children: Rea
 export function T({ children, muted, mono, bold, style, selectable }: { children: ReactNode; muted?: boolean; mono?: boolean; bold?: boolean; style?: TextStyle; selectable?: boolean }) {
   const t = useTheme();
   return (
-    <Text selectable={selectable} style={[{ color: muted ? t.muted : t.text, fontSize: 15 }, mono && styles.mono, bold && { fontWeight: "600" }, style]}>
+    <Text selectable={selectable} style={[{ color: muted ? t.muted : t.text, fontSize: 15, fontFamily: BRAND }, mono && styles.mono, bold && { fontWeight: "600" }, style]}>
       {children}
     </Text>
   );
@@ -113,7 +117,7 @@ export function Button({
       onPress={disabled ? undefined : onPress}
       style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}
     >
-      <Text style={{ color, fontWeight: "600" }}>{title}</Text>
+      <Text style={{ color, fontWeight: "600", fontSize: 14, fontFamily: BRAND }}>{title}</Text>
     </Pressable>
   );
 }
@@ -224,7 +228,7 @@ export function Badge({ children, tone = "muted", testID }: { children: ReactNod
   }[tone];
   return (
     <View style={[styles.badge, { backgroundColor: colors[0] }]} testID={testID}>
-      <Text style={{ color: colors[1], fontSize: 12, fontWeight: "600" }}>{children}</Text>
+      <Text style={{ color: colors[1], fontSize: 12, fontWeight: "600", fontFamily: BRAND }}>{children}</Text>
     </View>
   );
 }
@@ -316,12 +320,12 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
-  h2: { fontSize: 17, fontWeight: "700" },
+  h2: { fontSize: 16, fontWeight: "700", fontFamily: BRAND },
   mono: { fontFamily: "monospace", fontSize: 13 },
-  button: { borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, alignItems: "center" },
+  button: { borderWidth: 1, borderRadius: 12, minHeight: 40, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
   field: { gap: 4, marginBottom: 8 },
-  label: { fontWeight: "600", fontSize: 13 },
-  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 15 },
+  label: { fontWeight: "600", fontSize: 13, fontFamily: BRAND },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, fontFamily: BRAND },
   badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, alignSelf: "flex-start" },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   address: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
