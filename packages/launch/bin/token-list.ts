@@ -139,8 +139,8 @@ try {
     list = JSON.parse(await readFile(file, "utf8")) as TokenListFile;
     if (list.chainId !== target.chainId) throw new Error(`${file} is for chain ${list.chainId}, but the RPC is chain ${target.chainId}`);
     const checked = [];
-    provider = await connectWithRetry();
-    for (const t of list.tokens) checked.push(await verifyEntry(provider, t));
+    if (list.tokens.length) provider = await connectWithRetry();
+    for (const t of list.tokens) checked.push(await verifyEntry(provider!, t));
     list = { ...list, tokens: checked.map((c) => c.entry) };
     for (const c of checked) console.log(`  ${c.problem ? "FAIL" : "ok  "} ${c.entry.symbol.padEnd(10)} ${c.entry.address}${c.problem ? `: ${c.problem}` : ""}`);
     console.log(`${checked.filter((c) => !c.problem).length} of ${checked.length} verified on chain ${target.chainId}`);
