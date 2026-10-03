@@ -34,6 +34,8 @@ export interface ApiOptions {
   /** Lifetime of cached read responses (they are also keyed by the last indexed block). */
   cacheSeconds?: number;
   log?: (message: string) => void;
+  /** Extra fields for /health, such as whether the RPC is reachable. */
+  health?: () => Record<string, unknown>;
 }
 
 /** The client address for rate limiting: the socket, or the Nth-from-right X-Forwarded-For hop. */
@@ -159,6 +161,7 @@ export function createApi(opts: ApiOptions): Server {
         chainId: opts.chainId.toString(),
         cache: shared.kind,
         cacheReachable: await shared.ping(),
+        ...opts.health?.(),
       }),
     },
     {

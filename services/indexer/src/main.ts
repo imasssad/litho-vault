@@ -16,12 +16,63 @@ function address(name: string): string {
   return v;
 }
 
+const log = (m: string) => console.log(new Date().toISOString(), m);
+
+/**
+ * Waits until the RPC answers, retrying with backoff: a node outage must not take the API down (it
+ * still serves what is already indexed). An RPC on the wrong chain is a configuration error and stops.
+ */
+async function waitForChain(provider: JsonRpcProvider, expected: bigint, isStopping: () => boolean) {
+  for (let attempt = 1, delay = 2_000; !isStopping(); attempt++, delay = Math.min(delay * 2, 60_000)) {
+    let chainId: bigint;
+    try {
+      chainId = BigInt(await provider.send("eth_chainId", []));
+    } catch (error) {
+      log(`RPC unreachable (attempt ${attempt}), retrying in ${delay / 1000}s: ${redactUrls((error as Error).message).slice(0, 300)}`);
+      await new Promise((r) => setTimeout(r, delay));
+      continue;
+    }
+    if (chainId !== expected) throw new Error(`RPC is on chain ${chainId}, expected ${expected}`);
+    if (attempt > 1) log("RPC reachable again");
+    return;
+  }
+}
+
 async function main() {
-  const provider = new JsonRpcProvider(env("RPC_URL", "https://rpc-mainnet.litho.ai"), undefined, { staticNetwork: true, cacheTimeout: -1 });
-  const { chainId } = await provider.getNetwork();
-  const expected = BigInt(env("CHAIN_ID", "9005"));
-  if (chainId !== expected) throw new Error(`RPC is on chain ${chainId}, expected ${expected}`);
+  const chainId = BigInt(env("CHAIN_ID", "9005"));
+  // The chain is given, not detected: detection fails (and would stop startup) while the RPC is down.
+  const provider = new JsonRpcProvider(env("RPC_URL", "https://rpc-mainnet.litho.ai"), Number(chainId), { staticNetwork: true, cacheTimeout: -1 });
   const store = new Store(env("DB_PATH", "./data/index.sqlite"));
+  const status: { rpc: "connecting" | "ok" | "unreachable"; lastSyncError: string | null } = { rpc: "connecting", lastSyncError: null };
+  const port = Number(env("PORT", "8080"));
+  const shared = await connectShared(process.env.REDIS_URL?.trim() || undefined, env("REDIS_PREFIX", "litho-vault:"), log);
+  log(`Shared state: ${shared.kind}`);
+  const api = createApi({
+    shared,
+    cacheSeconds: Number(env("API_CACHE_SECONDS", "15")),
+    log,
+    store,
+    provider,
+    chainId,
+    corsOrigins: env("CORS_ORIGINS", "").split(",").map((s) => s.trim()).filter(Boolean),
+    rateLimit: Number(env("RATE_LIMIT_PER_MINUTE", "300")),
+    trustProxyHops: Number(env("TRUST_PROXY_HOPS", "0")),
+    health: () => ({ rpc: status.rpc, lastSyncError: status.lastSyncError }),
+  });
+  api.listen(port, env("HOST", "0.0.0.0"), () => console.log(`Indexer API on :${port} (chain ${chainId})`));
+
+  let stopping = false;
+  const stop = () => {
+    stopping = true;
+    api.close();
+    void shared.close();
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+
+  await waitForChain(provider, chainId, () => stopping);
+  if (stopping) return store.close();
+  status.rpc = "ok";
   const aiGuard = address("AI_GUARD");
   // The emergency freeze guard is wired into the AI guard; older deployments have none.
   const freezeGuard = await new Contract(aiGuard, ["function freezeGuard() view returns (address)"], provider)
@@ -39,39 +90,17 @@ async function main() {
     startBlock: Number(env("START_BLOCK", "0")),
     confirmations: Number(env("CONFIRMATIONS", "3")),
     batchSize: Number(env("BATCH_SIZE", "2000")),
-    log: (m) => console.log(new Date().toISOString(), m),
-  });
-  const port = Number(env("PORT", "8080"));
-  const log = (m: string) => console.log(new Date().toISOString(), m);
-  const shared = await connectShared(process.env.REDIS_URL?.trim() || undefined, env("REDIS_PREFIX", "litho-vault:"), log);
-  log(`Shared state: ${shared.kind}`);
-  const api = createApi({
-    shared,
-    cacheSeconds: Number(env("API_CACHE_SECONDS", "15")),
     log,
-    store,
-    provider,
-    chainId,
-    corsOrigins: env("CORS_ORIGINS", "").split(",").map((s) => s.trim()).filter(Boolean),
-    rateLimit: Number(env("RATE_LIMIT_PER_MINUTE", "300")),
-    trustProxyHops: Number(env("TRUST_PROXY_HOPS", "0")),
   });
-  api.listen(port, env("HOST", "0.0.0.0"), () => console.log(`Indexer API on :${port} (chain ${chainId})`));
 
   const interval = Number(env("POLL_INTERVAL_MS", "4000"));
   const reconcileEvery = Number(env("RECONCILE_EVERY", "150"));
   let passes = 0;
-  let stopping = false;
-  const stop = () => {
-    stopping = true;
-    api.close();
-    void shared.close();
-  };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
   while (!stopping) {
     try {
       const r = await indexer.syncOnce();
+      status.rpc = "ok";
+      status.lastSyncError = null;
       if (r.events) console.log(`Indexed blocks ${r.from}–${r.to}: ${r.events} events`);
       if (++passes % reconcileEvery === 0) {
         for (const { address: vault } of store.all<{ address: string }>("SELECT address FROM vaults")) {
@@ -91,7 +120,10 @@ async function main() {
         }
       }
     } catch (error) {
-      console.error(new Date().toISOString(), "sync failed:", redactUrls((error as Error).message));
+      const message = redactUrls((error as Error).message);
+      status.rpc = "unreachable";
+      status.lastSyncError = message.slice(0, 300);
+      console.error(new Date().toISOString(), "sync failed:", message);
     }
     await new Promise((r) => setTimeout(r, interval));
   }

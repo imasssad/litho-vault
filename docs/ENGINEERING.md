@@ -122,7 +122,7 @@ decimal strings. `limit` is at most 500 (default 100). Rate limit: `RATE_LIMIT_P
 
 | Method and path | Returns |
 |---|---|
-| `GET /health` | `ok`, last indexed block, chain ID, cache backend (`redis` or `memory`) and whether it is reachable |
+| `GET /health` | `ok`, last indexed block, chain ID, cache backend (`redis` or `memory`) and whether it is reachable, `rpc` (`connecting`, `ok` or `unreachable`) and the last sync error |
 | `GET /v1/vaults/{address}` | Vault (creator, threshold, human minimum, epoch, code check), signers, policy settings |
 | `GET /v1/vaults/{address}/events?before={seq}&limit=` | Event history, newest first; `before` is the `seq` of the last event of the previous page (410 if a reorg removed it: start again) |
 | `GET /v1/vaults/{address}/proposals?status=&limit=` | Proposals with calls and approvals |
@@ -145,7 +145,9 @@ Configuration (environment): `RPC_URL`, `CHAIN_ID`, `FACTORY`, `AI_GUARD`, `RECO
 rate-limit buckets in Redis (atomic token bucket; limits hold across restarts and across several API
 instances) and caches read responses keyed by the last indexed block, so a new block makes older
 entries unreachable; `x-cache: hit|miss` shows which. Signature and receipt endpoints, alerts and
-`/health` are never cached. If Redis becomes unreachable the API keeps serving (limits and cache
+`/health` are never cached. If the RPC is down at startup, the API still starts and serves what is
+already indexed; the indexer retries with backoff (2 s up to 60 s) and `/health` shows `rpc`. An RPC
+on the wrong chain stops it. If Redis becomes unreachable the API keeps serving (limits and cache
 fail open), logs it once, and `/health` reports `cacheReachable: false`. Without `REDIS_URL`
 everything runs in process memory. The monitor uses the same `REDIS_URL` for a leader lock, so when
 several monitor instances run only one evaluates and delivers alerts; the others take over within
