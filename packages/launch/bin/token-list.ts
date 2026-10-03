@@ -60,11 +60,13 @@ async function probe(explorer: string) {
   }
 }
 
-async function fetchFromExplorer(explorer: string): Promise<{ source: string; tokens: Entry[] }> {
+async function fetchFromExplorer(explorer: string): Promise<{ source: string; tokens: Entry[]; nativeOnly?: boolean }> {
   const base = explorer.replace(/\/$/, "");
   try {
-    const tokens = rows(await getJson(`${base}/api/tokens`)).map(toEntry).filter((t): t is Entry => t !== null);
+    const all = rows(await getJson(`${base}/api/tokens`));
+    const tokens = all.map(toEntry).filter((t): t is Entry => t !== null);
     if (tokens.length) return { source: `${base}/api/tokens`, tokens };
+    if (all.length && all.every((r) => String(r.type ?? "").toLowerCase() === "native")) return { source: `${base}/api/tokens`, tokens, nativeOnly: true };
   } catch (error) {
     console.warn(`  ${base}/api/tokens: ${(error as Error).message}`);
   }
@@ -123,7 +125,10 @@ try {
     const explorer = process.env.EXPLORER_URL?.trim() || target.explorerUrl;
     if (!explorer) throw new Error("Set EXPLORER_URL");
     const fetched = await fetchFromExplorer(explorer);
-    if (!fetched.tokens.length) {
+    if (!fetched.tokens.length && fetched.nativeOnly) {
+      // The explorer answered, and lists only the native coin: a valid, empty list.
+      console.log(`${fetched.source} lists no token contracts yet (native coin only)`);
+    } else if (!fetched.tokens.length) {
       await probe(explorer);
       throw new Error(`${explorer} returned no tokens in a known format (see the responses above)`);
     }

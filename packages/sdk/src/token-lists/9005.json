@@ -1,6 +1,6 @@
 {
   "chainId": 9005,
-  "source": "Awaiting the official Lithosphere mainnet token list (lithoscan.ai tokens page)",
-  "fetchedAt": "",
+  "source": "https://lithoscan.ai/api/tokens: no LEP100 token contracts listed yet (only native LITHO); add the official list when tokens launch",
+  "fetchedAt": "2026-10-03",
   "tokens": []
 }
