@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AIBlock, ProposalState, ProposalStatus, Registry, SignerType, type ProposalDetails } from "@litho-vault/sdk";
 import {
   isThanosWalletName,
+  mapLimited,
   requireThanosPeer,
   buildCall,
   buildCalls,
@@ -166,5 +167,32 @@ describe("Thanos Wallet only sign-in", () => {
     expect(disconnected).toBe(true);
     const thanos = { wallet: { name: "Thanos Wallet" }, disconnect: async () => undefined };
     await expect(requireThanosPeer(thanos)).resolves.toBe(thanos);
+  });
+});
+
+describe("address book and dashboard helpers", () => {
+  it("keeps a contact's kind and note, and drops invalid kinds", () => {
+    const data = sanitizeUserData({
+      contacts: [
+        { address: "0x1111111111111111111111111111111111111111", label: "Alice", kind: "person", note: "Treasurer" },
+        { address: "0x2222222222222222222222222222222222222222", label: "Pool", kind: "robot" },
+      ],
+    });
+    expect(data.contacts[0]).toMatchObject({ kind: "person", note: "Treasurer" });
+    expect(data.contacts[1]!.kind).toBeUndefined();
+  });
+
+  it("mapLimited keeps order and never runs more than the limit at once", async () => {
+    let running = 0;
+    let peak = 0;
+    const out = await mapLimited([1, 2, 3, 4, 5, 6, 7], 3, async (n) => {
+      running++;
+      peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, 5 * (8 - n)));
+      running--;
+      return n * 2;
+    });
+    expect(out).toEqual([2, 4, 6, 8, 10, 12, 14]);
+    expect(peak).toBe(3);
   });
 });

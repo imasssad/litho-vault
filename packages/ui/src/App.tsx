@@ -18,6 +18,7 @@ import { ProposalDetail } from "./screens/ProposalDetail";
 import { Proposals } from "./screens/Proposals";
 import { Recovery } from "./screens/Recovery";
 import { Settings } from "./screens/Settings";
+import { AddressBook } from "./screens/AddressBook";
 import { Signers } from "./screens/Signers";
 import { VaultList } from "./screens/VaultList";
 import { VaultLayout } from "./screens/VaultLayout";
@@ -162,6 +163,7 @@ function Routes() {
   if (route === "/create") return <CreateVault />;
   if (route === "/import") return <ImportVault />;
   if (route === "/settings") return <Settings />;
+  if (route === "/contacts") return <AddressBook />;
   return <VaultList />;
 }
 
@@ -169,6 +171,7 @@ const NAV = [
   ["/", "Vaults", "▦"],
   ["/create", "Create vault", "+"],
   ["/import", "Import vault", "↧"],
+  ["/contacts", "Address book", "☰"],
   ["/settings", "Settings", "⚙"],
 ] as const;
 

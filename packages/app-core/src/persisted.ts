@@ -11,6 +11,9 @@ export interface SavedVault {
 export interface Contact {
   address: string;
   label: string;
+  /** A person (wallet) or a contract. Older entries have no kind and are treated as contracts. */
+  kind?: "person" | "contract";
+  note?: string;
 }
 
 export interface SavedAbi {
@@ -48,7 +51,11 @@ export function sanitizeUserData(raw: unknown): UserData {
     .map((v) => ({ address: getAddress(v.address), name: cleanLabel(v.name) || "Vault", chainId: v.chainId, addedAt: Number(v.addedAt) || 0 }));
   const contacts = list<Contact>(data.contacts, USER_DATA_LIMITS.contacts)
     .filter((c) => c && isAddress(c.address) && cleanLabel(c.label))
-    .map((c) => ({ address: getAddress(c.address), label: cleanLabel(c.label) }));
+    .map((c) => {
+      const kind = c.kind === "person" || c.kind === "contract" ? c.kind : undefined;
+      const note = cleanLabel(c.note, 200);
+      return { address: getAddress(c.address), label: cleanLabel(c.label), ...(kind ? { kind } : {}), ...(note ? { note } : {}) };
+    });
   const abis = list<SavedAbi>(data.abis, USER_DATA_LIMITS.abis)
     .filter((a) => {
       if (!a || !isAddress(a.address) || typeof a.abi !== "string" || a.abi.length > 200_000) return false;

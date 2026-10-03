@@ -41,6 +41,7 @@ export default function Layout() {
           <Stack.Screen name="create" options={{ title: "Create vault" }} />
           <Stack.Screen name="import" options={{ title: "Import or watch" }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
+          <Stack.Screen name="contacts" options={{ title: "Address book" }} />
         </Stack>
       </VaultAppProvider>
     </SafeAreaProvider>

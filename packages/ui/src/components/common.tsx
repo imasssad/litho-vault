@@ -91,13 +91,34 @@ export function TextInput(props: {
 
 /** Address input that shows the checksum form and the address-book label as you type. */
 export function AddressInput({ value, onChange, placeholder = "0x…", testId }: { value: string; onChange: (v: string) => void; placeholder?: string; testId?: string }) {
-  const { registry } = useApp();
+  const { registry, userData, config } = useApp();
   const v = value.trim();
   const valid = isAddress(v);
   const label = valid ? registry.lookup(v)?.label : null;
+  // Address book and saved vaults, so a recipient is picked rather than pasted.
+  const book = [
+    ...userData.contacts.map((c) => ({ address: c.address, label: c.label })),
+    ...userData.vaults.filter((x) => x.chainId === config.chain.id).map((x) => ({ address: x.address, label: `${x.name} (vault)` })),
+  ];
   return (
     <div className="address-input">
       <TextInput value={value} onChange={onChange} placeholder={placeholder} testId={testId} mono />
+      {book.length > 0 && (
+        <select
+          className="input book-pick"
+          value=""
+          aria-label="Pick from the address book"
+          data-testid={testId ? `${testId}-book` : undefined}
+          onChange={(e) => e.target.value && onChange(e.target.value)}
+        >
+          <option value="">Pick from the address book…</option>
+          {book.map((b) => (
+            <option key={b.address} value={b.address}>
+              {b.label} · {shortAddress(b.address, 4)}
+            </option>
+          ))}
+        </select>
+      )}
       {v && !valid && <span className="field-error">Not a valid address</span>}
       {valid && <span className="field-hint mono">{getAddress(v)}{label ? ` · ${label}` : ""}</span>}
     </div>

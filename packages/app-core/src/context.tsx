@@ -83,7 +83,7 @@ export function VaultAppProvider({ config, store, children }: { config: AppConfi
     for (const c of config.knownContracts) r.label(c.address, c.label, c.kind === "token" ? "token" : c.kind === "vault" ? "vault" : "system", true);
     for (const t of config.knownTokens) r.addToken(t, true);
     for (const v of userData.vaults.filter((v) => v.chainId === config.chain.id)) r.label(v.address, v.name, "vault", true);
-    for (const c of userData.contacts) r.label(c.address, c.label, "contract", true);
+    for (const c of userData.contacts) r.label(c.address, c.label, c.kind === "person" ? "eoa" : "contract", true);
     return r;
   }, [readProvider, config, userData]);
 

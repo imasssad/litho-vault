@@ -1562,3 +1562,90 @@ a.btn {
 .frozen-banner strong {
   color: var(--danger);
 }
+
+.address-input .book-pick {
+  margin-top: 6px;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- dashboard and address book */
+
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.waiting-list,
+.contact-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.waiting-list li,
+.contact-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.waiting-list li:last-child,
+.contact-row:last-child {
+  border-bottom: 0;
+}
+
+.waiting-list li > span:nth-child(2),
+.contact-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.contact-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vault-row-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.vault-row-balance {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

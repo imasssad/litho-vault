@@ -224,6 +224,42 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
   });
 
+  test("address book and dashboard: name a contact, pick it as a recipient, see what waits for you", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 2, "Ops vault");
+    await fund(vault, "2");
+    const payee = Wallet.createRandom().address;
+
+    await alice.goto("/#/contacts");
+    await alice.getByTestId("book-address").fill(payee);
+    await alice.getByTestId("book-label").fill("Payroll wallet");
+    await alice.getByTestId("book-save").click();
+    await expect(alice.getByTestId("book-list")).toContainText("Payroll wallet");
+    await alice.getByTestId("book-search").fill("payroll");
+    await expect(alice.getByTestId("book-list")).toContainText("Payroll wallet");
+
+    // Pick the recipient from the address book instead of pasting it.
+    await alice.goto(`/#/v/${vault}/new`);
+    await alice.getByTestId("draft-to-book").selectOption(payee);
+    await expect(alice.getByTestId("draft-to")).toHaveValue(payee);
+    await alice.getByTestId("draft-amount").fill("0.5");
+    await expect(alice.getByTestId("review")).toContainText("Payroll wallet");
+    await alice.getByTestId("propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+
+    // Bob's dashboard: total, and the proposal waiting for his approval.
+    const bob = await signerPage(browser, BOB);
+    await bob.goto("/#/import");
+    await bob.getByTestId("import-address").fill(vault);
+    await bob.getByTestId("import-name").fill("Ops vault");
+    await bob.getByTestId("import-submit").click();
+    await bob.waitForURL(new RegExp(`#/v/${vault}`));
+    await bob.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
+    await expect(bob.getByTestId("dashboard-total")).toHaveText("2 LITHO");
+    await expect(bob.getByTestId("dashboard-waiting-count")).toHaveText("1");
+    await expect(bob.getByTestId("dashboard-waiting")).toContainText("Ops vault · proposal #1");
+  });
+
   test("watch-only: anyone can view a vault but cannot act", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);

@@ -1,13 +1,17 @@
 import { useState } from "react";
-import { useApp, useAsync } from "@litho-vault/app-core";
-import { shortAddress, type VaultCreatedEvent } from "@litho-vault/sdk";
-import { AddressText, Button, Card, Empty, ErrorText, Identicon } from "../components/common";
+import { loadDashboard, useApp, useAsync, type VaultSummary } from "@litho-vault/app-core";
+import { formatAmount, shortAddress, type VaultCreatedEvent } from "@litho-vault/sdk";
+import { AddressText, Badge, Button, Card, Empty, ErrorText, Identicon, Loading } from "../components/common";
 import { Link, navigate } from "../router";
 
 export function VaultList() {
   const { userData, config, updateUserData, session, factory, readProvider } = useApp();
   const vaults = userData.vaults.filter((v) => v.chainId === config.chain.id);
   const [scan, setScan] = useState(false);
+  const me = session?.address ?? null;
+  // One view across all vaults (additional scope #14): balances, open proposals, what waits for you.
+  const dashboard = useAsync(() => loadDashboard(readProvider, vaults, me), [vaults.map((v) => v.address).join(), me], 30_000);
+  const summary = new Map<string, VaultSummary>((dashboard.data?.vaults ?? []).map((v) => [v.address.toLowerCase(), v]));
 
   const found = useAsync<VaultCreatedEvent[] | null>(async () => {
     if (!scan || !session?.address) return null;
@@ -27,6 +31,50 @@ export function VaultList() {
 
   return (
     <div className="stack">
+      {vaults.length > 0 && (
+        <div className="stat-row" data-testid="dashboard">
+          <div className="stat-tile">
+            <span className="stat-label">Total in your vaults</span>
+            <span className="stat-value" data-testid="dashboard-total">
+              {dashboard.data ? `${formatAmount(dashboard.data.totalBalance, 18, 4)} LITHO` : "…"}
+            </span>
+          </div>
+          <div className="stat-tile">
+            <span className="stat-label">Vaults</span>
+            <span className="stat-value">{vaults.length}</span>
+          </div>
+          <div className="stat-tile">
+            <span className="stat-label">Open proposals</span>
+            <span className="stat-value">{dashboard.data ? dashboard.data.vaults.reduce((n, v) => n + v.open, 0) : "…"}</span>
+          </div>
+          <div className="stat-tile">
+            <span className="stat-label">Waiting for you</span>
+            <span className="stat-value" data-testid="dashboard-waiting-count">
+              {me ? (dashboard.data ? dashboard.data.waiting.length : "…") : "—"}
+            </span>
+          </div>
+        </div>
+      )}
+      {me && (dashboard.data?.waiting.length ?? 0) > 0 && (
+        <Card title="Waiting for your approval">
+          <ul className="waiting-list" data-testid="dashboard-waiting">
+            {dashboard.data!.waiting.map((w) => (
+              <li key={`${w.vault}-${w.id}`}>
+                <Identicon address={w.vault} size={22} />
+                <span>
+                  <strong>{w.name}</strong> · proposal #{w.id.toString()}
+                </span>
+                <span className="muted small">
+                  {w.approvals.toString()} of {w.required.toString()} approvals
+                </span>
+                <Link to={`/v/${w.vault}/proposals/${w.id}`} className="btn btn-primary btn-small">
+                  Review
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <Card
         title="Your vaults"
         actions={
@@ -55,6 +103,7 @@ export function VaultList() {
                   </Link>
                   <span className="mono muted small" title={v.address}>{shortAddress(v.address, 8)}</span>
                 </div>
+                <VaultRowStats summary={summary.get(v.address.toLowerCase())} loading={dashboard.loading && !dashboard.data} />
                 <Link to={`/v/${v.address}`} className="btn btn-secondary btn-small">
                   Open
                 </Link>
@@ -92,5 +141,22 @@ export function VaultList() {
         </Card>
       )}
     </div>
+  );
+}
+
+function VaultRowStats({ summary, loading }: { summary: VaultSummary | undefined; loading: boolean }) {
+  if (!summary) return loading ? <Loading what="" /> : null;
+  if (summary.error) return <span className="field-error small">Could not read</span>;
+  return (
+    <span className="vault-row-stats">
+      <span className="vault-row-balance">{formatAmount(summary.balance, 18, 4)} LITHO</span>
+      <span className="muted small">
+        {summary.threshold.toString()} of {summary.humans.toString()}
+        {summary.open > 0 ? ` · ${summary.open} open` : ""}
+      </span>
+      {summary.frozen && <Badge tone="danger">Frozen</Badge>}
+      {summary.waiting.length > 0 && <Badge tone="warning">{summary.waiting.length} for you</Badge>}
+      {summary.ready > 0 && <Badge tone="success">{summary.ready} ready</Badge>}
+    </span>
   );
 }
