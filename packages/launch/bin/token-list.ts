@@ -44,6 +44,22 @@ function toEntry(row: Record<string, unknown>): Entry | null {
   return { symbol: String(row.symbol ?? ""), name: String(row.name ?? ""), decimals: Number(row.decimals ?? 18), address: getAddress(address), verified: false };
 }
 
+/** Shows what an explorer answers on the usual token endpoints, so a new format can be supported. */
+async function probe(explorer: string) {
+  const base = explorer.replace(/\/$/, "");
+  const paths = ["/api/tokens", "/api/tokens?limit=5", "/api/v1/tokens", "/api/v2/tokens", "/api/token/list", "/api/v2/tokens?type=ERC-20", "/api?module=token&action=tokenlist", "/tokens"];
+  console.log(`Probing ${base}:`);
+  for (const p of paths) {
+    try {
+      const res = await fetch(`${base}${p}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+      const body = (await res.text()).replace(/\s+/g, " ").slice(0, 700);
+      console.log(`  ${p} → HTTP ${res.status} ${res.headers.get("content-type") ?? ""}\n    ${body}`);
+    } catch (error) {
+      console.log(`  ${p} → ${(error as Error).message}`);
+    }
+  }
+}
+
 async function fetchFromExplorer(explorer: string): Promise<{ source: string; tokens: Entry[] }> {
   const base = explorer.replace(/\/$/, "");
   try {
@@ -52,11 +68,19 @@ async function fetchFromExplorer(explorer: string): Promise<{ source: string; to
   } catch (error) {
     console.warn(`  ${base}/api/tokens: ${(error as Error).message}`);
   }
+  if (process.env.PROBE === "1") await probe(base);
   // Blockscout v2, page by page.
   const tokens: Entry[] = [];
   let query = "type=ERC-20";
   for (let page = 0; page < 50 && query; page++) {
-    const body = (await getJson(`${base}/api/v2/tokens?${query}`)) as { next_page_params?: Record<string, unknown> | null };
+    let body: { next_page_params?: Record<string, unknown> | null };
+    try {
+      body = (await getJson(`${base}/api/v2/tokens?${query}`)) as typeof body;
+    } catch (error) {
+      if (page > 0) throw error;
+      console.warn(`  ${(error as Error).message}`);
+      return { source: `${base}/api/v2/tokens`, tokens };
+    }
     tokens.push(...rows(body).map(toEntry).filter((t): t is Entry => t !== null));
     query = body.next_page_params ? new URLSearchParams(Object.entries(body.next_page_params).map(([k, v]) => [k, String(v)])).toString() : "";
   }
@@ -99,7 +123,10 @@ try {
     const explorer = process.env.EXPLORER_URL?.trim() || target.explorerUrl;
     if (!explorer) throw new Error("Set EXPLORER_URL");
     const fetched = await fetchFromExplorer(explorer);
-    if (!fetched.tokens.length) throw new Error(`${explorer} returned no tokens`);
+    if (!fetched.tokens.length) {
+      await probe(explorer);
+      throw new Error(`${explorer} returned no tokens in a known format (see the responses above)`);
+    }
     // Fetched entries are never verified: run verify next.
     list = { chainId: target.chainId, source: fetched.source, fetchedAt: today, tokens: fetched.tokens };
     console.log(`Fetched ${fetched.tokens.length} tokens from ${fetched.source}`);
