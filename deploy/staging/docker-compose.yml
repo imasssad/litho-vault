@@ -74,6 +74,8 @@ services:
       redis: { condition: service_healthy }
     ports: ["${INDEXER_PORT:-8081}:8080"]
     read_only: true
+    # SQLite may spill large sorts to a temp file: give it somewhere writable.
+    tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
@@ -104,6 +106,7 @@ services:
       LARGE_TOKEN_THRESHOLDS: ${LARGE_TOKEN_THRESHOLDS:-}
     volumes: [index-data:/data]
     read_only: true
+    tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 

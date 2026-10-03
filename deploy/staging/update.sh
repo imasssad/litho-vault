@@ -54,8 +54,16 @@ if ! grep -qE '^REDIS_PASSWORD=[0-9a-f]{32,}$' "$ENV_FILE"; then
   echo "    generated REDIS_PASSWORD"
 fi
 
+# Logs can reach CI output: credentials in URLs (user:password@) are masked.
+redacted_logs() { "${COMPOSE[@]}" logs --no-color --tail=60 "$@" 2>&1 | sed -E 's#([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@[:space:]]*@#\1[redacted]@#g'; }
+
 echo "==> Rebuilding"
-"${COMPOSE[@]}" up -d --build --remove-orphans
+if ! "${COMPOSE[@]}" up -d --build --remove-orphans; then
+  echo "The stack did not start; container states and indexer logs:" >&2
+  "${COMPOSE[@]}" ps -a >&2 || true
+  redacted_logs indexer >&2 || true
+  exit 1
+fi
 docker image prune -f >/dev/null
 
 echo "==> Health"
@@ -72,5 +80,5 @@ for i in $(seq 1 30); do
 done
 echo "Services did not become healthy; recent logs:" >&2
 "${COMPOSE[@]}" ps >&2
-"${COMPOSE[@]}" logs --tail=40 >&2
+redacted_logs web indexer >&2
 exit 1
