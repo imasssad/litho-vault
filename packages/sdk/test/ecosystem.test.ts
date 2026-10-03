@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KNOWN_CHAINS, TOKEN_LISTS, chainFromEnv, ecosystemFor, ecosystemProblems, tokenListProblems } from "../src";
+import { KNOWN_CHAINS, TOKEN_LISTS, chainFromEnv, toHexChainId, ecosystemFor, ecosystemProblems, tokenListProblems } from "../src";
 
 describe("ecosystem registry", () => {
   it("every list is consistent: shared shape, checksummed, no address or symbol twice", () => {
@@ -57,6 +57,10 @@ describe("ecosystem registry", () => {
 
   it("knows the Lithosphere testnets' RPC and explorer", () => {
     expect(KNOWN_CHAINS.map((c) => c.id)).toEqual([9005, 700777, 900523, 31337]);
+    expect(KNOWN_CHAINS.slice(0, 3).map((c) => toHexChainId(c.id))).toEqual(["0x232d", "0xab169", "0xdbdab"]);
+    for (const c of KNOWN_CHAINS.slice(0, 3)) expect(c.nativeCurrency).toEqual({ name: "Lithosphere", symbol: "LITHO", decimals: 18 });
+    expect(chainFromEnv({ CHAIN_ID: "700777" }).fallbackRpcUrls).toEqual(["https://rpc-2.litho.ai"]);
+    expect(chainFromEnv({ CHAIN_ID: "700777", RPC_URL: "https://vault.example/rpc/makalu" }).fallbackRpcUrls).toBeUndefined();
     const makalu = chainFromEnv({ CHAIN_ID: "700777" });
     expect(makalu).toMatchObject({ name: "Lithosphere Makalu (testnet)", rpcUrl: "https://rpc.litho.ai", explorerUrl: "https://makalu.litho.ai", testnet: true });
     expect(chainFromEnv({ CHAIN_ID: "900523", RPC_URL: "https://vault.example/rpc/kamet" }).rpcUrl).toBe("https://vault.example/rpc/kamet");

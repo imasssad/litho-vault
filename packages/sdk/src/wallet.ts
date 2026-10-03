@@ -37,7 +37,7 @@ export async function ensureChain(provider: Eip1193Provider, chain: ChainConfig)
           chainId: toHexChainId(chain.id),
           chainName: chain.name,
           nativeCurrency: chain.nativeCurrency,
-          rpcUrls: [chain.rpcUrl],
+          rpcUrls: [chain.rpcUrl, ...(chain.fallbackRpcUrls ?? [])],
           blockExplorerUrls: chain.explorerUrl ? [chain.explorerUrl] : undefined,
         },
       ],

@@ -7,6 +7,8 @@ export interface ChainConfig {
   rpcUrl: string;
   explorerUrl?: string;
   nativeCurrency: { name: string; symbol: string; decimals: number };
+  /** Extra RPC endpoints offered to a wallet that adds the chain (EIP-3085). */
+  fallbackRpcUrls?: string[];
   /** Litho Vault system contracts on this chain, when deployed. */
   contracts?: {
     factory?: Address;
@@ -27,7 +29,8 @@ export const LITHOSPHERE_MAINNET: ChainConfig = {
   name: "Lithosphere Mainnet",
   rpcUrl: "https://rpc-mainnet.litho.ai",
   explorerUrl: "https://lithoscan.ai",
-  nativeCurrency: { name: "LITHO", symbol: "LITHO", decimals: 18 },
+  // The same metadata Thanos Wallet and thanos-connect use when a wallet adds the chain.
+  nativeCurrency: { name: "Lithosphere", symbol: "LITHO", decimals: 18 },
   contracts: PUBLISHED_DEPLOYMENTS[9005],
 };
 
@@ -40,8 +43,9 @@ export const LITHOSPHERE_MAKALU: ChainConfig = {
   id: 700777,
   name: "Lithosphere Makalu (testnet)",
   rpcUrl: "https://rpc.litho.ai",
+  fallbackRpcUrls: ["https://rpc-2.litho.ai"],
   explorerUrl: "https://makalu.litho.ai",
-  nativeCurrency: { name: "LITHO", symbol: "LITHO", decimals: 18 },
+  nativeCurrency: { name: "Lithosphere", symbol: "LITHO", decimals: 18 },
   testnet: true,
 };
 
@@ -50,7 +54,7 @@ export const LITHOSPHERE_KAMET: ChainConfig = {
   name: "Lithosphere Kamet (testnet)",
   rpcUrl: "https://rpc-3.litho.ai",
   explorerUrl: "https://explorer-3.litho.ai",
-  nativeCurrency: { name: "LITHO", symbol: "LITHO", decimals: 18 },
+  nativeCurrency: { name: "Lithosphere", symbol: "LITHO", decimals: 18 },
   testnet: true,
 };
 
@@ -105,7 +109,9 @@ export function chainFromEnv(env: Record<string, string | undefined>, prefix = "
     name: get("CHAIN_NAME") ?? base?.name ?? `Chain ${id}`,
     rpcUrl,
     explorerUrl,
-    nativeCurrency: base?.nativeCurrency ?? { name: "LITHO", symbol: "LITHO", decimals: 18 },
+    nativeCurrency: base?.nativeCurrency ?? { name: "Lithosphere", symbol: "LITHO", decimals: 18 },
+    // A configured RPC replaces the default; the fallbacks belong to the default.
+    fallbackRpcUrls: get("RPC_URL") ? undefined : base?.fallbackRpcUrls,
     testnet: id !== LITHOSPHERE_MAINNET.id,
     contracts: published ? { ...published } : {
       factory: address("FACTORY"),

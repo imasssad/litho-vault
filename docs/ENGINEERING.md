@@ -84,6 +84,17 @@ example the client's). The `token-list` workflow (Actions → run manually) does
 runners and prints the result. Known chains (`KNOWN_CHAINS`) supply default RPC and explorer URLs;
 the testnet RPCs fail CORS preflight, so browser builds point `RPC_URL` at a same-origin proxy.
 
+**Sign-in (Thanos Wallet only).** Apps find the wallet by EIP-6963 (rdns `fi.thanos.wallet`), fall
+back to `window.thanos` / `window.ethereum` with a notice, and accept a WalletConnect session only
+from a peer named "Thanos Wallet" (`packages/sdk/src/browser.ts`, `packages/app-core/src/session.ts`).
+Before anything is signed, `ensureChain` switches the wallet to the app's chain (adding it with the
+same metadata as Thanos and thanos-connect: native currency "Lithosphere", LITHO, 18 decimals) and
+refuses to continue unless the wallet then reports that chain. thanos-connect was considered and
+not used: its sign-in is a SIWE session for apps with a backend (Litho Vault has none, so it would
+add a signature prompt for nothing), it takes the first wallet that announces the Thanos rdns
+(Litho Vault flags two wallets claiming it), it stops listening after 200 ms (late wallets are
+missed), it treats a declined network switch as non-fatal, and it has no WalletConnect path.
+
 ## SDK
 
 ```ts
