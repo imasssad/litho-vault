@@ -45,5 +45,6 @@ jobs:
       - name: Summary
         if: always()
         run: |
+          [ "${{ job.status }}" = success ] || echo "**Not verified**: entries below are as fetched (verified: false). Re-run when the RPC answers." >> "$GITHUB_STEP_SUMMARY"
           f="packages/sdk/src/token-lists/$(node -e 'const n=process.env.NETWORK;console.log(n==="mainnet"?9005:process.env.CHAIN_ID)').json"
           { echo '```json'; cat "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

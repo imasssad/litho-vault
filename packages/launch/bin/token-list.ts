@@ -12,7 +12,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Contract, getAddress, isAddress, type Provider } from "ethers";
+import { Contract, getAddress, isAddress, type JsonRpcProvider, type Provider } from "ethers";
 import { sanitize, tokenListProblems, type TokenListFile } from "@litho-vault/sdk";
 import { connect, targetFromEnv } from "../src";
 
@@ -78,7 +78,21 @@ async function verifyEntry(provider: Provider, t: Entry): Promise<{ entry: Entry
 }
 
 const command = process.argv[2];
-const provider = await connect(target);
+/** The RPC is only needed to verify, and it has been timing out: retry before giving up. */
+async function connectWithRetry(): Promise<JsonRpcProvider> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await connect(target);
+    } catch (error) {
+      if (attempt >= 6 || /expected/.test((error as Error).message)) throw error;
+      const delay = 5_000 * attempt;
+      console.warn(`  RPC not answering (attempt ${attempt}), retrying in ${delay / 1000}s: ${String((error as Error).message).split("\n")[0]!.slice(0, 160)}`);
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+}
+
+let provider: JsonRpcProvider | null = null;
 try {
   let list: TokenListFile;
   if (command === "fetch") {
@@ -93,6 +107,7 @@ try {
     list = JSON.parse(await readFile(file, "utf8")) as TokenListFile;
     if (list.chainId !== target.chainId) throw new Error(`${file} is for chain ${list.chainId}, but the RPC is chain ${target.chainId}`);
     const checked = [];
+    provider = await connectWithRetry();
     for (const t of list.tokens) checked.push(await verifyEntry(provider, t));
     list = { ...list, tokens: checked.map((c) => c.entry) };
     for (const c of checked) console.log(`  ${c.problem ? "FAIL" : "ok  "} ${c.entry.symbol.padEnd(10)} ${c.entry.address}${c.problem ? `: ${c.problem}` : ""}`);
@@ -109,5 +124,5 @@ try {
   console.error(`Error: ${(error as Error).message}`);
   process.exitCode = 1;
 } finally {
-  provider.destroy();
+  provider?.destroy();
 }
