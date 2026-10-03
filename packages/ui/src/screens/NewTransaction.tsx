@@ -1,6 +1,6 @@
 import { keccak256, toUtf8Bytes } from "ethers";
 import { useEffect, useMemo, useState } from "react";
-import { buildCalls, draftId, parseAbi, useApp, useDraftReview, type DraftCall } from "@litho-vault/app-core";
+import { buildCalls, draftId, parseAbi, parseCallBatch, useApp, useDraftReview, type DraftCall } from "@litho-vault/app-core";
 import { MAX_CALLS, ZERO_HASH, delayForCalls, parseDuration, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressInput, Button, Card, ErrorText, Field, Loading, Select, TextInput } from "../components/common";
 import { usePropose } from "../components/ProposeModal";
@@ -160,6 +160,8 @@ export function NewTransaction({ snapshot }: { snapshot: VaultSnapshot }) {
   const [drafts, setDrafts] = useState<DraftCall[]>(() => [blank("native")]);
   const [addKind, setAddKind] = useState<Exclude<DraftCall["kind"], "prebuilt">>("native");
   const [note, setNote] = useState("");
+  const [batchText, setBatchText] = useState("");
+  const [batchError, setBatchError] = useState<string | null>(null);
   const [expiry, setExpiry] = useState("");
   const [calls, setCalls] = useState<Call[] | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
@@ -167,7 +169,8 @@ export function NewTransaction({ snapshot }: { snapshot: VaultSnapshot }) {
   const ack = useAcknowledgement(review.data);
   const { propose, pending, error } = usePropose(snapshot.address);
 
-  const key = useMemo(() => JSON.stringify(drafts), [drafts]);
+  // Prepared calls carry bigint values, which JSON.stringify cannot serialize on its own.
+  const key = useMemo(() => JSON.stringify(drafts, (_, v) => (typeof v === "bigint" ? v.toString() : v)), [drafts]);
   useEffect(() => {
     let alive = true;
     buildCalls(drafts, { vault: snapshot.address, registry }).then(
@@ -214,6 +217,29 @@ export function NewTransaction({ snapshot }: { snapshot: VaultSnapshot }) {
             <DraftEditor draft={d} onChange={(nd) => setDrafts((list) => list.map((x) => (x.id === d.id ? nd : x)))} />
           </div>
         ))}
+        <details className="batch-import">
+          <summary>Load a prepared batch (JSON)</summary>
+          <p className="field-hint">For a batch written by a tool, such as a migration step. It replaces the calls above and is reviewed like any other.</p>
+          <textarea className="input mono" rows={4} value={batchText} onChange={(e) => setBatchText(e.target.value)} data-testid="batch-json" />
+          <Button
+            onClick={() => {
+              try {
+                const loaded = parseCallBatch(batchText, snapshot.address);
+                setDrafts(loaded.drafts);
+                if (loaded.title && !note) setNote(loaded.title);
+                setBatchError(null);
+                setBatchText("");
+              } catch (e) {
+                setBatchError((e as Error).message);
+              }
+            }}
+            disabled={!batchText.trim()}
+            testId="batch-load"
+          >
+            Load batch
+          </Button>
+          <ErrorText error={batchError} />
+        </details>
         <div className="actions">
           <Select value={addKind} options={KINDS} onChange={setAddKind} testId="add-kind" />
           <Button onClick={() => setDrafts((list) => [...list, blank(addKind)])} disabled={drafts.length >= MAX_CALLS} testId="add-call">

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AIBlock, ProposalState, ProposalStatus, Registry, SignerType, type ProposalDetails } from "@litho-vault/sdk";
 import {
   isThanosWalletName,
+  parseCallBatch,
   mapLimited,
   requireThanosPeer,
   buildCall,
@@ -214,5 +215,21 @@ describe("address book and dashboard helpers", () => {
     });
     expect(out).toEqual([2, 4, 6, 8, 10, 12, 14]);
     expect(peak).toBe(3);
+  });
+});
+
+describe("prepared batches", () => {
+  it("loads a step file for this vault and refuses one for another vault or with bad calls", () => {
+    const file = JSON.stringify({ vault: A, title: "Move the assets\u202e", calls: [{ target: B, value: "5", data: "0x" }, { target: A, value: 0, data: "0xabcdef01" }] });
+    const { title, drafts } = parseCallBatch(file, A.toLowerCase());
+    expect(title).toBe("Move the assets");
+    expect(drafts.map((d) => d.kind)).toEqual(["prebuilt", "prebuilt"]);
+    expect(drafts[0]).toMatchObject({ call: { target: B, value: 5n, data: "0x" } });
+    expect(parseCallBatch(JSON.stringify([{ target: B, value: "1", data: "0x" }]), A).drafts).toHaveLength(1);
+    expect(() => parseCallBatch(file, B)).toThrow(/is for vault/);
+    expect(() => parseCallBatch("not json", A)).toThrow(/JSON/);
+    expect(() => parseCallBatch(JSON.stringify({ calls: [] }), A)).toThrow(/1 to 64/);
+    expect(() => parseCallBatch(JSON.stringify([{ target: B, value: "-1", data: "0x" }]), A)).toThrow(/Call #1: value/);
+    expect(() => parseCallBatch(JSON.stringify([{ target: B, value: "1", data: "0xabc" }]), A)).toThrow(/Call #1/);
   });
 });

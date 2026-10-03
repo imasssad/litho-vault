@@ -20,6 +20,7 @@ Mainnet deployment and funding follow the independent audit ([docs/LAUNCH_RUNBOO
 | [LAUNCH_RUNBOOK.md](docs/LAUNCH_RUNBOOK.md) | Testnet, rehearsal, staging, version freeze, mainnet, releases, deployment records |
 | [KEY_CEREMONY.md](docs/KEY_CEREMONY.md) | Mainnet deployer key ceremony and record |
 | [INCIDENT_RESPONSE.md](docs/INCIDENT_RESPONSE.md) | Incident playbooks and template |
+| [MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md) | Moving a vault to a future contract version: planner, steps, verification |
 | [AUDIT_HANDOFF.md](docs/AUDIT_HANDOFF.md) | Scope, threat model and reproduction steps for the external audit |
 | [SECURITY_TEST_MATRIX.md](docs/SECURITY_TEST_MATRIX.md) | Contract security tests and Slither triage (Milestone 1) |
 | [SECURITY_REVIEW_M2_M3.md](docs/SECURITY_REVIEW_M2_M3.md) | Security review and hardening of the apps and services |

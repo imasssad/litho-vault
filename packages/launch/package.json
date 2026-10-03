@@ -15,7 +15,8 @@
     "rehearse": "tsx bin/rehearse.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "fingerprint": "tsx bin/fingerprint.ts"
+    "fingerprint": "tsx bin/fingerprint.ts",
+    "migrate": "tsx bin/migrate.ts"
   },
   "dependencies": {
     "@litho-vault/sdk": "1.0.0",

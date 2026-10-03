@@ -12,6 +12,7 @@ export * from "./format";
 export * from "./history";
 export * from "./identicon";
 export * from "./inspect";
+export * from "./migrate";
 export * from "./policy";
 export * from "./presets";
 export * from "./recovery";

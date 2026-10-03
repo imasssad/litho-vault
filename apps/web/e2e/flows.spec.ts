@@ -282,6 +282,25 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("unknown-call-warning")).toHaveCount(0);
   });
 
+  test("a prepared batch (a migration step) is loaded, reviewed and proposed", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
+    await fund(vault, "1");
+    const to = Wallet.createRandom().address;
+    await alice.goto(`/#/v/${vault}/new`);
+    await alice.getByText("Load a prepared batch (JSON)").click();
+    await alice.getByTestId("batch-json").fill(JSON.stringify({ vault: Wallet.createRandom().address, calls: [{ target: to, value: "1", data: "0x" }] }));
+    await alice.getByTestId("batch-load").click();
+    await expect(alice.getByText(/This batch is for vault/)).toBeVisible();
+    const batch = { vault, title: "Move the assets to the new vault", calls: [{ target: to, value: parseEther("0.25").toString(), data: "0x" }] };
+    await alice.getByTestId("batch-json").fill(JSON.stringify(batch));
+    await alice.getByTestId("batch-load").click();
+    await expect(alice.getByTestId("review-action")).toHaveText("LITHO transfer");
+    await expect(alice.getByTestId("review-simulation")).toContainText("succeeded");
+    await alice.getByTestId("propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+  });
+
   test("watch-only: anyone can view a vault but cannot act", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);

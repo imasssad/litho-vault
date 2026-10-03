@@ -1,5 +1,5 @@
 import { Interface, isAddress, getAddress, type ParamType } from "ethers";
-import { callBuilders, parseAmount, type Call, type Registry } from "@litho-vault/sdk";
+import { MAX_CALLS, callBuilders, parseAmount, shortAddress, type Call, type Registry } from "@litho-vault/sdk";
 
 export type DraftCall =
   | { id: string; kind: "native"; to: string; amount: string }
@@ -130,4 +130,37 @@ export function durationInput(seconds: bigint | number): string {
   if (s > 0n && s % 3_600n === 0n) return `${s / 3_600n}h`;
   if (s > 0n && s % 60n === 0n) return `${s / 60n}m`;
   return `${s}s`;
+}
+
+/**
+ * A prepared batch, as written by the migration script or another tool: `{ vault?, title?, calls }`
+ * or a bare array of `{ target, value, data }` (value in wei, as a decimal string or number).
+ * Loaded calls are reviewed like any other: decoded, simulated and flagged when unknown.
+ */
+export function parseCallBatch(text: string, vault: string): { title: string | null; drafts: DraftCall[] } {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error("Paste the batch file's JSON");
+  }
+  const obj = (Array.isArray(json) ? { calls: json } : json) as { vault?: unknown; title?: unknown; calls?: unknown };
+  if (!obj || typeof obj !== "object" || !Array.isArray(obj.calls)) throw new Error("The batch has no list of calls");
+  if (obj.vault !== undefined && (typeof obj.vault !== "string" || !isAddress(obj.vault) || getAddress(obj.vault) !== getAddress(vault))) {
+    throw new Error(`This batch is for vault ${typeof obj.vault === "string" ? obj.vault : "?"}, not this one`);
+  }
+  if (obj.calls.length === 0 || obj.calls.length > MAX_CALLS) throw new Error(`A batch holds 1 to ${MAX_CALLS} calls`);
+  const drafts = obj.calls.map((c: unknown, i: number): DraftCall => {
+    const call = c as { target?: unknown; value?: unknown; data?: unknown };
+    try {
+      const value = String(call.value ?? "0");
+      if (!/^\d+$/.test(value)) throw new Error("value must be a whole number of wei");
+      const built = callBuilders.raw(address(String(call.target ?? ""), "target"), String(call.data ?? "0x") as `0x${string}`, BigInt(value));
+      return { id: draftId(), kind: "prebuilt", call: built, summary: `Prepared call to ${shortAddress(built.target)}` };
+    } catch (error) {
+      throw new Error(`Call #${i + 1}: ${(error as Error).message}`);
+    }
+  });
+  const title = typeof obj.title === "string" ? obj.title.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, 120) : null;
+  return { title, drafts };
 }

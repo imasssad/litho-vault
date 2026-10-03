@@ -1649,3 +1649,8 @@ a.btn {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* Prepared batch import (New transaction) */
+.batch-import { margin: 12px 0; }
+.batch-import summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.batch-import textarea { width: 100%; margin: 8px 0; }
