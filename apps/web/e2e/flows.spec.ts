@@ -184,6 +184,46 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("readiness")).toContainText("Timelock: executable in");
   });
 
+  test("emergency freeze: turn it on, freeze at once, transfers stop, lift by proposal", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 1);
+    await fund(vault, "1");
+    await alice.goto(`/#/v/${vault}/policies`);
+    await expect(alice.getByTestId("freeze-status")).toHaveText("Off");
+    await alice.getByTestId("freeze-enabled").check();
+    await alice.getByTestId("freeze-threshold").fill("1");
+    await alice.getByTestId("propose-freeze-config").click();
+    await expect(alice.getByTestId("review")).toContainText("Turn on the emergency freeze: 1 signer can freeze it for 2 days");
+    await expect(alice.getByTestId("review")).not.toContainText("unknown contract");
+    await alice.getByTestId("confirm-propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+    await alice.getByTestId("execute").click();
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
+
+    const bob = await signerPage(browser, BOB, `/v/${vault}/policies`);
+    await bob.getByTestId("freeze-vote").click();
+    await expect(bob.getByTestId("frozen-banner")).toBeVisible();
+    await expect(bob.getByTestId("freeze-status")).toContainText("Frozen for");
+
+    // A transfer cannot run while frozen; the review says why.
+    const id = await proposeTransfer(alice, vault, Wallet.createRandom().address, "0.1");
+    await alice.goto(`/#/v/${vault}/proposals/${id}`);
+    await expect(alice.getByTestId("review")).toContainText("The vault is frozen until");
+    await expect(alice.getByTestId("execute")).toHaveCount(0);
+
+    // Lifting is an ordinary proposal; it runs while frozen.
+    await alice.goto(`/#/v/${vault}/policies`);
+    await alice.getByTestId("freeze-lift").click();
+    await alice.getByTestId("confirm-propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+    await alice.getByTestId("execute").click();
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
+    await alice.goto(`/#/v/${vault}/proposals/${id}`);
+    await expect(alice.getByTestId("frozen-banner")).toHaveCount(0);
+    await alice.getByTestId("execute").click();
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
+  });
+
   test("watch-only: anyone can view a vault but cannot act", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);

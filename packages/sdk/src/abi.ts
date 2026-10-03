@@ -2,6 +2,7 @@ import { Interface } from "ethers";
 import {
   AITransactionGuardAbi,
   BatchSimulatorAbi,
+  FreezeGuardAbi,
   LithoVaultAccountAbi,
   LithoVaultFactoryAbi,
   LithoVaultLensAbi,
@@ -11,6 +12,7 @@ import {
 export {
   AITransactionGuardAbi,
   BatchSimulatorAbi,
+  FreezeGuardAbi,
   LithoVaultAccountAbi,
   LithoVaultFactoryAbi,
   LithoVaultLensAbi,
@@ -69,6 +71,7 @@ export const factoryInterface = new Interface(LithoVaultFactoryAbi as unknown as
 export const lensInterface = new Interface(LithoVaultLensAbi as unknown as string);
 export const aiGuardInterface = new Interface(AITransactionGuardAbi as unknown as string);
 export const recoveryGuardInterface = new Interface(RecoveryGuardAbi as unknown as string);
+export const freezeGuardInterface = new Interface(FreezeGuardAbi as unknown as string);
 export const simulatorInterface = new Interface(BatchSimulatorAbi as unknown as string);
 export const erc20Interface = new Interface(ERC20_ABI);
 export const erc721Interface = new Interface(ERC721_ABI);

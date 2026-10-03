@@ -15,6 +15,7 @@ const contracts = {
   LithoVaultLens: "LithoVaultLens.sol/LithoVaultLens.json",
   AITransactionGuard: "guards/AITransactionGuard.sol/AITransactionGuard.json",
   RecoveryGuard: "guards/RecoveryGuard.sol/RecoveryGuard.json",
+  FreezeGuard: "guards/FreezeGuard.sol/FreezeGuard.json",
   BatchSimulator: "tools/BatchSimulator.sol/BatchSimulator.json",
 };
 

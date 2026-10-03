@@ -65,7 +65,8 @@ export const AIFailMode = { FAIL_CLOSED: 0, HUMAN_OVERRIDE: 1 } as const;
 export type AIFailMode = (typeof AIFailMode)[keyof typeof AIFailMode];
 
 /** `evaluate().aiBlock` values. */
-export const AIBlock = { OK: 0, MISSING: 1, TOO_RISKY: 2 } as const;
+/** Why the AI guard blocks execution; FROZEN comes from the emergency freeze (FreezeGuard). */
+export const AIBlock = { OK: 0, MISSING: 1, TOO_RISKY: 2, FROZEN: 3 } as const;
 export type AIBlock = (typeof AIBlock)[keyof typeof AIBlock];
 
 export const AIRecommendation = { ALLOW: 0, REVIEW: 1, BLOCK: 2 } as const;

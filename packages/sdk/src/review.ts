@@ -126,6 +126,7 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
     vault: snapshot.address,
     registry: input.registry,
     userAbis: input.userAbis,
+    freezeGuard: snapshot.freezeGuard,
   });
   const decimals = new Map<string, number>();
   for (const d of decodedCalls) if (d.asset) decimals.set(d.asset.address.toLowerCase(), d.asset.decimals);
@@ -163,6 +164,12 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
 
   if (status?.aiBlock === AIBlock.MISSING) warnings.push({ level: "warning", code: "ai-missing", message: "Blocked until a valid AI assessment is recorded" });
   if (status?.aiBlock === AIBlock.TOO_RISKY) warnings.push({ level: "danger", code: "ai-too-risky", message: "The AI assessment's risk exceeds the vault's limit" });
+  // While frozen, only calls to the vault itself or its freeze guard run (FreezeGuard.blocks).
+  const callsOut = calls.some((c) => c.target.toLowerCase() !== snapshot.address.toLowerCase() && c.target.toLowerCase() !== snapshot.freezeGuard.toLowerCase());
+  const frozenBlock = snapshot.freeze.frozen && callsOut;
+  if (frozenBlock) {
+    warnings.unshift({ level: input.proposal ? "danger" : "warning", code: "vault-frozen", message: `The vault is frozen until ${formatTimestamp(snapshot.freeze.frozenUntil)}: this cannot execute until the freeze ends or is lifted` });
+  }
   if (input.state === ProposalState.STALE) warnings.push({ level: "danger", code: "stale", message: "The vault's configuration changed; this proposal can never be executed" });
   if (input.state === ProposalState.EXPIRED) warnings.push({ level: "danger", code: "expired", message: "This proposal has expired" });
 
@@ -171,7 +178,9 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
   // The unknown-call warning always comes first so no platform can bury it.
   if (unknownContractCall) warnings.unshift({ level: "danger", code: "unknown-contract-call", message: UNKNOWN_CALL_WARNING });
 
-  const blocked = policy.violations.length > 0 || simulation.status === "failed" || input.state === ProposalState.STALE || input.state === ProposalState.EXPIRED;
+  // A frozen vault still accepts proposals (they can run once the freeze ends), so the freeze
+  // blocks execution of an existing proposal but not drafting a new one.
+  const blocked = (frozenBlock && input.proposal !== undefined) || policy.violations.length > 0 || simulation.status === "failed" || input.state === ProposalState.STALE || input.state === ProposalState.EXPIRED;
   return {
     actionType: actionTypeOf(decodedCalls),
     assets,

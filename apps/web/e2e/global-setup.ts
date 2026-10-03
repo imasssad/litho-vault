@@ -44,7 +44,8 @@ export default async function globalSetup() {
     await c.waitForDeployment();
     return c.getAddress();
   };
-  const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json");
+  const freezeGuard = await deploy("guards/FreezeGuard.sol/FreezeGuard.json");
+  const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json", [freezeGuard]);
   const recoveryGuard = await deploy("guards/RecoveryGuard.sol/RecoveryGuard.json");
   const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [aiGuard, recoveryGuard]);
   const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation]);

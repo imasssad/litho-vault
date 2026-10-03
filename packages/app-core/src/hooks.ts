@@ -146,7 +146,7 @@ export function useHistory(address: string | undefined, snapshot: VaultSnapshot 
     }
     const latest = await readProvider.getBlockNumber();
     const from = config.chain.contracts?.deployBlock ?? Math.max(0, latest - 50_000);
-    return vaultHistory(readProvider, address, { aiGuard: snapshot.aiGuard, recoveryGuard: snapshot.recoveryGuard }, { fromBlock: from, toBlock: latest });
+    return vaultHistory(readProvider, address, { aiGuard: snapshot.aiGuard, recoveryGuard: snapshot.recoveryGuard, freezeGuard: snapshot.freezeGuard }, { fromBlock: from, toBlock: latest });
   }, [address, snapshot?.aiGuard, snapshot?.configEpoch, snapshot?.proposalCount, config.indexerUrl]);
 }
 

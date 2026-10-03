@@ -126,6 +126,14 @@ struct RecoveryConfig {
     uint64 window; // how long after the delay the request can still be executed
 }
 
+/// @notice Emergency freeze settings (LEP100-15 §74), kept per account in the FreezeGuard.
+struct FreezeConfig {
+    bool enabled;
+    uint8 threshold; // distinct human signers whose votes, each within 24 hours, start a freeze
+    uint32 duration; // how long a freeze lasts (1 hour to 7 days)
+    uint32 cooldown; // after a freeze ends, how long its voters cannot vote again (0 to 30 days)
+}
+
 struct RecoveryRequest {
     address oldSigner;
     address newSigner;

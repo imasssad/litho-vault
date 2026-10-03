@@ -29,6 +29,11 @@ export const LithoVaultAccountAbi = [
   },
   {
     "inputs": [],
+    "name": "AccountFrozen",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "AgentCannotCallSelf",
     "type": "error"
   },
@@ -3002,7 +3007,13 @@ export const LithoVaultLensAbi = [
 
 export const AITransactionGuardAbi = [
   {
-    "inputs": [],
+    "inputs": [
+      {
+        "internalType": "contract FreezeGuard",
+        "name": "freezeGuard_",
+        "type": "address"
+      }
+    ],
     "stateMutability": "nonpayable",
     "type": "constructor"
   },
@@ -3214,6 +3225,19 @@ export const AITransactionGuardAbi = [
         "internalType": "bytes32",
         "name": "",
         "type": "bytes32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "FROZEN",
+    "outputs": [
+      {
+        "internalType": "uint8",
+        "name": "",
+        "type": "uint8"
       }
     ],
     "stateMutability": "view",
@@ -3448,6 +3472,19 @@ export const AITransactionGuardAbi = [
         "internalType": "uint256[]",
         "name": "extensions",
         "type": "uint256[]"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "freezeGuard",
+    "outputs": [
+      {
+        "internalType": "contract FreezeGuard",
+        "name": "",
+        "type": "address"
       }
     ],
     "stateMutability": "view",
@@ -4178,6 +4215,474 @@ export const RecoveryGuardAbi = [
   }
 ] as const;
 
+export const FreezeGuardAbi = [
+  {
+    "inputs": [],
+    "name": "AlreadyFrozen",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "AlreadyVoted",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "until",
+        "type": "uint64"
+      }
+    ],
+    "name": "FreezeCooldown",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "FreezeDisabled",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidFreezeConfig",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NotHumanSigner",
+    "type": "error"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      },
+      {
+        "components": [
+          {
+            "internalType": "bool",
+            "name": "enabled",
+            "type": "bool"
+          },
+          {
+            "internalType": "uint8",
+            "name": "threshold",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint32",
+            "name": "duration",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "cooldown",
+            "type": "uint32"
+          }
+        ],
+        "indexed": false,
+        "internalType": "struct FreezeConfig",
+        "name": "config",
+        "type": "tuple"
+      }
+    ],
+    "name": "FreezeConfigured",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "signer",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "votes",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "required",
+        "type": "uint256"
+      }
+    ],
+    "name": "FreezeVoted",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "until",
+        "type": "uint64"
+      }
+    ],
+    "name": "Frozen",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      }
+    ],
+    "name": "Unfrozen",
+    "type": "event"
+  },
+  {
+    "inputs": [],
+    "name": "MAX_COOLDOWN",
+    "outputs": [
+      {
+        "internalType": "uint32",
+        "name": "",
+        "type": "uint32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "MAX_FREEZE",
+    "outputs": [
+      {
+        "internalType": "uint32",
+        "name": "",
+        "type": "uint32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "MIN_FREEZE",
+    "outputs": [
+      {
+        "internalType": "uint32",
+        "name": "",
+        "type": "uint32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "VOTE_TTL",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "proposalId",
+        "type": "uint256"
+      }
+    ],
+    "name": "blocks",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      }
+    ],
+    "name": "configOf",
+    "outputs": [
+      {
+        "components": [
+          {
+            "internalType": "bool",
+            "name": "enabled",
+            "type": "bool"
+          },
+          {
+            "internalType": "uint8",
+            "name": "threshold",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint32",
+            "name": "duration",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "cooldown",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct FreezeConfig",
+        "name": "",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "signer",
+        "type": "address"
+      }
+    ],
+    "name": "cooldownUntil",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      }
+    ],
+    "name": "freeze",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      }
+    ],
+    "name": "frozenUntil",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      }
+    ],
+    "name": "isFrozen",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "lift",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      }
+    ],
+    "name": "round",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "bool",
+            "name": "enabled",
+            "type": "bool"
+          },
+          {
+            "internalType": "uint8",
+            "name": "threshold",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint32",
+            "name": "duration",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "cooldown",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct FreezeConfig",
+        "name": "config",
+        "type": "tuple"
+      }
+    ],
+    "name": "setConfig",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "signer",
+        "type": "address"
+      }
+    ],
+    "name": "voteRound",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "signer",
+        "type": "address"
+      }
+    ],
+    "name": "votedAt",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      }
+    ],
+    "name": "votes",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "count",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "required",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  }
+] as const;
+
 export const BatchSimulatorAbi = [
   {
     "inputs": [
@@ -4366,4 +4871,4 @@ export const BatchSimulatorAbi = [
 ] as const;
 
 /** Runtime code placed at a vault's address by a state-override eth_call (see simulate.ts). */
-export const BATCH_SIMULATOR_RUNTIME = "0x608080604052600436101561001d575b50361561001b57600080fd5b005b60003560e01c908163150b7a02146104505750806322b02a1214610149578063bc197c81146100b15763f23a6e6114610056573861000f565b346100ac5760a03660031901126100ac5761006f6104a3565b506100786104b9565b506084356001600160401b0381116100ac576100989036906004016104cf565b505060405163f23a6e6160e01b8152602090f35b600080fd5b346100ac5760a03660031901126100ac576100ca6104a3565b506100d36104b9565b506044356001600160401b0381116100ac576100f39036906004016104fc565b50506064356001600160401b0381116100ac576101149036906004016104fc565b50506084356001600160401b0381116100ac576101359036906004016104cf565b505060405163bc197c8160e01b8152602090f35b346100ac5760403660031901126100ac576004356001600160401b0381116100ac576101799036906004016104fc565b6024356001600160401b0381116100ac57610199839136906004016104fc565b906101a48282610668565b926101ae856105b2565b946101bc6040519687610591565b808652601f196101cb826105b2565b0160005b81811061041e57505060009160005b8281106102d15787876101f18888610668565b6040519283926060840160608552825180915260808501602060808360051b8801019401916000915b81831061024b578780610247896102398a8a858203602087015261052c565b90838203604085015261052c565b0390f35b9193949092959650607f198882030182526040865160ff81511683526020810151602084015201516060604083015280519081606084015260005b8281106102bb5750506020608083836000838596600198010152601f801991011601019701920193019091879695949361021a565b8060208092840101516080828701015201610286565b8397969761040f57306001600160a01b036102f56102f08487876105f3565b610615565b16146103f9575a61030a6102f08386866105f3565b60206103178487876105f3565b0135906103258487876105f3565b604081013590601e19813603018212156100ac5701908135916001600160401b0383116100ac576020019180360383136100ac576000938493826040519384928337810185815203925af190610379610629565b82156103f1576000915b5a81039081116103db5760ff6040519361039c85610560565b168352602083015260408201526103b3838a6105c9565b526103be82896105c9565b50156103d2575b6001905b019695966101de565b600193506103c5565b634e487b7160e01b600052601160045260246000fd5b600191610383565b8060026104086001938a6105c9565b51526103c9565b8060036104086001938a6105c9565b60209060409897985161043081610560565b600081526000838201526060604082015282828a010152019695966101cf565b346100ac5760803660031901126100ac576104696104a3565b506104726104b9565b50606435906001600160401b0382116100ac5761049560209236906004016104cf565b5050630a85bd0160e11b8152f35b600435906001600160a01b03821682036100ac57565b602435906001600160a01b03821682036100ac57565b9181601f840112156100ac578235916001600160401b0383116100ac57602083818601950101116100ac57565b9181601f840112156100ac578235916001600160401b0383116100ac576020808501948460051b0101116100ac57565b906020808351928381520192019060005b81811061054a5750505090565b825184526020938401939092019160010161053d565b606081019081106001600160401b0382111761057b57604052565b634e487b7160e01b600052604160045260246000fd5b90601f801991011681019081106001600160401b0382111761057b57604052565b6001600160401b03811161057b5760051b60200190565b80518210156105dd5760209160051b010190565b634e487b7160e01b600052603260045260246000fd5b91908110156105dd5760051b81013590605e19813603018212156100ac570190565b356001600160a01b03811681036100ac5790565b3d15610663573d906001600160401b03821161057b5760405191610657601f8201601f191660200184610591565b82523d6000602084013e565b606090565b60018201908183116103db57610696610680836105b2565b9261068e6040519485610591565b8084526105b2565b602083019490601f1901368637829447908451156105dd575260005b8481101561076e57600080806106cc8460051b8701610615565b60405160208101906370a0823160e01b8252306024820152602481526106f3604482610591565b51915afa6106ff610629565b9080610762575b610715575b50506001016106b2565b60208180518101031261075e576020015190600183019081841161074a57509061074260019392876105c9565b52903861070b565b634e487b7160e01b81526011600452602490fd5b5080fd5b50602081511015610706565b509250505056fea26469706673582212206531d7ee184ca22eb7202e4a62a151bfd881eb62993b62845e626d3f4431c59c64736f6c63430008240033";
+export const BATCH_SIMULATOR_RUNTIME = "0x608080604052600436101561001d575b50361561001b57600080fd5b005b60003560e01c908163150b7a02146104505750806322b02a1214610149578063bc197c81146100b15763f23a6e6114610056573861000f565b346100ac5760a03660031901126100ac5761006f6104a3565b506100786104b9565b506084356001600160401b0381116100ac576100989036906004016104cf565b505060405163f23a6e6160e01b8152602090f35b600080fd5b346100ac5760a03660031901126100ac576100ca6104a3565b506100d36104b9565b506044356001600160401b0381116100ac576100f39036906004016104fc565b50506064356001600160401b0381116100ac576101149036906004016104fc565b50506084356001600160401b0381116100ac576101359036906004016104cf565b505060405163bc197c8160e01b8152602090f35b346100ac5760403660031901126100ac576004356001600160401b0381116100ac576101799036906004016104fc565b6024356001600160401b0381116100ac57610199839136906004016104fc565b906101a48282610668565b926101ae856105b2565b946101bc6040519687610591565b808652601f196101cb826105b2565b0160005b81811061041e57505060009160005b8281106102d15787876101f18888610668565b6040519283926060840160608552825180915260808501602060808360051b8801019401916000915b81831061024b578780610247896102398a8a858203602087015261052c565b90838203604085015261052c565b0390f35b9193949092959650607f198882030182526040865160ff81511683526020810151602084015201516060604083015280519081606084015260005b8281106102bb5750506020608083836000838596600198010152601f801991011601019701920193019091879695949361021a565b8060208092840101516080828701015201610286565b8397969761040f57306001600160a01b036102f56102f08487876105f3565b610615565b16146103f9575a61030a6102f08386866105f3565b60206103178487876105f3565b0135906103258487876105f3565b604081013590601e19813603018212156100ac5701908135916001600160401b0383116100ac576020019180360383136100ac576000938493826040519384928337810185815203925af190610379610629565b82156103f1576000915b5a81039081116103db5760ff6040519361039c85610560565b168352602083015260408201526103b3838a6105c9565b526103be82896105c9565b50156103d2575b6001905b019695966101de565b600193506103c5565b634e487b7160e01b600052601160045260246000fd5b600191610383565b8060026104086001938a6105c9565b51526103c9565b8060036104086001938a6105c9565b60209060409897985161043081610560565b600081526000838201526060604082015282828a010152019695966101cf565b346100ac5760803660031901126100ac576104696104a3565b506104726104b9565b50606435906001600160401b0382116100ac5761049560209236906004016104cf565b5050630a85bd0160e11b8152f35b600435906001600160a01b03821682036100ac57565b602435906001600160a01b03821682036100ac57565b9181601f840112156100ac578235916001600160401b0383116100ac57602083818601950101116100ac57565b9181601f840112156100ac578235916001600160401b0383116100ac576020808501948460051b0101116100ac57565b906020808351928381520192019060005b81811061054a5750505090565b825184526020938401939092019160010161053d565b606081019081106001600160401b0382111761057b57604052565b634e487b7160e01b600052604160045260246000fd5b90601f801991011681019081106001600160401b0382111761057b57604052565b6001600160401b03811161057b5760051b60200190565b80518210156105dd5760209160051b010190565b634e487b7160e01b600052603260045260246000fd5b91908110156105dd5760051b81013590605e19813603018212156100ac570190565b356001600160a01b03811681036100ac5790565b3d15610663573d906001600160401b03821161057b5760405191610657601f8201601f191660200184610591565b82523d6000602084013e565b606090565b60018201908183116103db57610696610680836105b2565b9261068e6040519485610591565b8084526105b2565b602083019490601f1901368637829447908451156105dd575260005b8481101561076e57600080806106cc8460051b8701610615565b60405160208101906370a0823160e01b8252306024820152602481526106f3604482610591565b51915afa6106ff610629565b9080610762575b610715575b50506001016106b2565b60208180518101031261075e576020015190600183019081841161074a57509061074260019392876105c9565b52903861070b565b634e487b7160e01b81526011600452602490fd5b5080fd5b50602081511015610706565b509250505056fea264697066735822122016143705906413ab18c28aa06afa32da7985d1b2e5cff22a750a0371ac0940a164736f6c63430008240033";

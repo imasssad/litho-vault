@@ -1,6 +1,7 @@
 import { artifacts, ethers } from "hardhat";
 import type { Signer, TypedDataDomain } from "ethers";
 import type {
+  FreezeGuard,
   AITransactionGuard,
   LithoVaultAccount,
   LithoVaultFactory,
@@ -29,7 +30,10 @@ export const DAY = 24 * 60 * 60;
 export type CallStruct = { target: string; value: bigint; data: string };
 
 export async function deploySystem() {
-  const aiGuard = (await (await ethers.getContractFactory("AITransactionGuard")).deploy()) as unknown as AITransactionGuard;
+  const freezeGuard = (await (await ethers.getContractFactory("FreezeGuard")).deploy()) as unknown as FreezeGuard;
+  const aiGuard = (await (await ethers.getContractFactory("AITransactionGuard")).deploy(
+    await freezeGuard.getAddress(),
+  )) as unknown as AITransactionGuard;
   const recoveryGuard = (await (await ethers.getContractFactory("RecoveryGuard")).deploy()) as unknown as RecoveryGuard;
   const implementation = (await (await ethers.getContractFactory("LithoVaultAccount")).deploy(
     await aiGuard.getAddress(),
@@ -38,7 +42,7 @@ export async function deploySystem() {
   const factory = (await (await ethers.getContractFactory("LithoVaultFactory")).deploy(
     await implementation.getAddress(),
   )) as unknown as LithoVaultFactory;
-  return { aiGuard, recoveryGuard, implementation, factory };
+  return { freezeGuard, aiGuard, recoveryGuard, implementation, factory };
 }
 
 export async function createAccount(

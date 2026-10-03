@@ -1,5 +1,5 @@
 import { Interface, MaxUint256, getAddress, type Result } from "ethers";
-import { accountInterface, erc1155Interface, erc20Interface, erc721Interface } from "./abi";
+import { accountInterface, erc1155Interface, erc20Interface, erc721Interface, freezeGuardInterface } from "./abi";
 import { adminFunctionForSelector, selectorOf, type AdminFunction } from "./calls";
 import { AI_MODE_LABEL, NATIVE_ASSET, SIGNER_TYPE_LABEL, type AIMode, type SignerType } from "./constants";
 import { formatDuration, formatTokenUnits, shortAddress } from "./format";
@@ -66,6 +66,8 @@ export interface DecodeContext {
   userAbis?: Map<string, Interface>;
   /** Decimals for amounts in configuration calls (asset limits). */
   nativeSymbol?: string;
+  /** The vault's FreezeGuard: its settings, lifting and votes are decoded as configuration. */
+  freezeGuard?: Address;
 }
 
 const UNLIMITED = MaxUint256 / 2n;
@@ -173,6 +175,23 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
     base.summary = describeAdmin(admin, parsed.values, ctx);
     for (const w of adminWarnings(admin, parsed.values)) warn(w.level, w.code, w.message);
     if (call.value !== 0n) warn("warning", "value-to-self", "This configuration call also sends LITHO to the vault itself");
+    return base;
+  }
+
+  // Emergency freeze settings, lifting and votes (calls to the vault's FreezeGuard).
+  if (ctx.freezeGuard && target.toLowerCase() === ctx.freezeGuard.toLowerCase()) {
+    const parsed = argsOf(freezeGuardInterface, call.data);
+    const summary = parsed ? describeFreezeCall(parsed.fn, parsed.values, ctx) : null;
+    if (!parsed || !summary) {
+      base.summary = "Unrecognized call to the emergency freeze guard";
+      warn("danger", "invalid-freeze-call", "This call to the freeze guard is not a freeze setting or vote");
+      return base;
+    }
+    Object.assign(base, { kind: "configuration", functionName: parsed.fn, signature: parsed.signature, args: parsed.args, decoded: true, targetLabel: { address: target, label: "Emergency freeze guard", kind: "system", trusted: true } });
+    base.summary = summary;
+    if (parsed.fn === "setConfig" && !(parsed.values[0] as Result)[0]) warn("warning", "freeze-off", "Turns off the emergency freeze for this vault");
+    if (parsed.fn === "lift") warn("warning", "freeze-lift", "Lifts the emergency freeze: outgoing transfers and contract calls can run again");
+    if (call.value !== 0n) warn("danger", "value-to-guard", "This call sends LITHO to the freeze guard, which cannot return it");
     return base;
   }
 
@@ -486,6 +505,23 @@ function describeAdmin(fn: AdminFunction, v: Result, ctx: DecodeContext): string
       return `${v[1] ? "Sign" : "Withdraw signature of"} hash ${String(v[0]).slice(0, 18)}… as this vault (EIP-1271)`;
     case "cancel":
       return `Cancel proposal #${display(v[0])}`;
+  }
+}
+
+function describeFreezeCall(fn: string, v: Result, ctx: DecodeContext): string | null {
+  switch (fn) {
+    case "setConfig": {
+      const cfg = v[0] as Result;
+      if (!cfg[0]) return "Turn off the emergency freeze";
+      const n = Number(cfg[1]);
+      return `Turn on the emergency freeze: ${n} signer${n === 1 ? "" : "s"} can freeze it for ${formatDuration(Number(cfg[2]))}, cooldown ${formatDuration(Number(cfg[3]))}`;
+    }
+    case "lift":
+      return "Lift the emergency freeze now";
+    case "freeze":
+      return `Vote to freeze vault ${label(ctx, String(v[0]))} (this vault signs for it)`;
+    default:
+      return null;
   }
 }
 

@@ -88,6 +88,27 @@ export interface AIAssessment {
   receiptHash: Hex;
 }
 
+/** Emergency freeze settings (LEP100-15 §74), kept in the shared FreezeGuard. */
+export interface FreezeConfig {
+  enabled: boolean;
+  /** Human signers whose votes, each within 24 hours, start a freeze (capped at the human count). */
+  threshold: number;
+  /** How long a freeze lasts, in seconds (1 hour to 7 days). */
+  duration: bigint;
+  /** After a freeze ends, how long the signers who started it cannot vote again, in seconds. */
+  cooldown: bigint;
+}
+
+export interface FreezeState {
+  config: FreezeConfig;
+  frozen: boolean;
+  /** End of the current freeze (unix seconds), 0 when not frozen. */
+  frozenUntil: bigint;
+  /** Live votes toward a freeze and the number needed. */
+  votes: bigint;
+  required: bigint;
+}
+
 export interface RecoveryConfig {
   enabled: boolean;
   threshold: number;
@@ -153,8 +174,10 @@ export interface VaultSnapshot {
   limitedAssets: LimitedAsset[];
   aiGuard: Address;
   recoveryGuard: Address;
+  freezeGuard: Address;
   aiConfig: AIConfig;
   recoveryConfig: RecoveryConfig;
+  freeze: FreezeState;
   agents: AgentInfo[];
 }
 

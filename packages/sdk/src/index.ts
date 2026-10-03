@@ -14,6 +14,7 @@ export * from "./inspect";
 export * from "./policy";
 export * from "./presets";
 export * from "./recovery";
+export * from "./freeze";
 export * from "./registry";
 export * from "./review";
 export * from "./signatures";

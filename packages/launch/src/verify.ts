@@ -18,6 +18,7 @@ const ACCOUNT_ABI = [
   "function initialize(address[] signers, uint8[] types, uint256 threshold, uint256 minHumanApprovals)",
 ];
 const FACTORY_ABI = ["function implementation() view returns (address)"];
+const AI_GUARD_ABI = ["function freezeGuard() view returns (address)"];
 
 /** The EIP-712 domains the contracts sign or verify under (OpenZeppelin EIP712 immutables). */
 const EIP712_DOMAINS: Partial<Record<SystemContract, { name: string; version: string }>> = {
@@ -54,6 +55,7 @@ function expectedImmutables(key: SystemContract, record: DeploymentRecord): Reco
     expected.aiGuard = word(record.contracts.aiGuard.address);
     expected.recoveryGuard = word(record.contracts.recoveryGuard.address);
   }
+  if (key === "aiGuard" && record.contracts.freezeGuard) expected.freezeGuard = word(record.contracts.freezeGuard.address);
   if (key === "factory") expected.implementation = word(record.contracts.implementation.address);
   return expected;
 }
@@ -100,6 +102,13 @@ export async function verifyDeployment(provider: Provider, record: DeploymentRec
   }
 
   const c = record.contracts;
+  if (c.aiGuard && c.freezeGuard) {
+    const ai = new Contract(c.aiGuard.address, AI_GUARD_ABI, provider);
+    const freeze = await ai.getFunction("freezeGuard").staticCall().catch(() => "unreadable");
+    const ok = typeof freeze === "string" && /^0x[0-9a-fA-F]{40}$/.test(freeze) && getAddress(freeze) === getAddress(c.freezeGuard.address);
+    check("AI guard → freeze guard", ok, String(freeze));
+    check("AI guard constructor argument recorded", c.aiGuard.constructorArgs.join() === c.freezeGuard.address, c.aiGuard.constructorArgs.join());
+  }
   if (c.implementation && c.factory && c.aiGuard && c.recoveryGuard) {
     const account = new Contract(c.implementation.address, ACCOUNT_ABI, provider);
     const factory = new Contract(c.factory.address, FACTORY_ABI, provider);

@@ -1,5 +1,5 @@
 import { useApp, useAsync, useHistory, useOpenProposals } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, NATIVE_ASSET, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { AI_MODE_LABEL, NATIVE_ASSET, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, Button, Card, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
 import { Link, navigate } from "../router";
@@ -47,6 +47,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
             <li>Allow list: {snapshot.targetAllowlistEnabled ? "on" : "off"}</li>
             <li>AI guard: {AI_MODE_LABEL[snapshot.aiConfig.mode]}</li>
             <li>Recovery: {snapshot.recoveryConfig.enabled ? `${snapshot.recoveryConfig.threshold} guardians, ${formatDuration(snapshot.recoveryConfig.delay)}` : "off"}</li>
+            <li>Emergency freeze: {describeFreeze(snapshot.freeze, snapshot.blockTimestamp)}</li>
             <li>Configuration epoch: {snapshot.configEpoch.toString()}</li>
           </ul>
         </Card>

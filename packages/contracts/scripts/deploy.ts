@@ -21,7 +21,8 @@ async function main() {
     return { address, tx: receipt!.hash, block: receipt!.blockNumber };
   };
 
-  const aiGuard = await deploy("AITransactionGuard");
+  const freezeGuard = await deploy("FreezeGuard");
+  const aiGuard = await deploy("AITransactionGuard", [freezeGuard.address]);
   const recoveryGuard = await deploy("RecoveryGuard");
   const implementation = await deploy("LithoVaultAccount", [aiGuard.address, recoveryGuard.address]);
   const factory = await deploy("LithoVaultFactory", [implementation.address]);
@@ -32,7 +33,7 @@ async function main() {
     chainId: Number(chainId),
     deployer: deployer.address,
     deployedAt: new Date().toISOString(),
-    contracts: { aiGuard, recoveryGuard, implementation, factory, lens },
+    contracts: { freezeGuard, aiGuard, recoveryGuard, implementation, factory, lens },
   };
   const dir = path.join(__dirname, "..", "deployments");
   await mkdir(dir, { recursive: true });

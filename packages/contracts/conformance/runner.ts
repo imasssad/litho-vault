@@ -66,6 +66,13 @@ export const ERROR_CODES: Record<string, string[]> = {
   TxLimitExceeded: ["LEP15_POLICY_VIOLATION"],
   BudgetExceeded: ["LEP15_POLICY_VIOLATION"],
   RecoveryDisabled: ["LEP15_POLICY_VIOLATION"],
+  AccountFrozen: ["LEP15_FROZEN"],
+  FreezeDisabled: ["LEP15_POLICY_VIOLATION"],
+  InvalidFreezeConfig: ["LEP15_POLICY_VIOLATION"],
+  AlreadyFrozen: ["LEP15_POLICY_VIOLATION"],
+  FreezeCooldown: ["LEP15_POLICY_VIOLATION"],
+  NotHumanSigner: ["LEP15_NOT_SIGNER"],
+  AlreadyVoted: ["LEP15_DUPLICATE_APPROVAL"],
   InvalidDelay: ["LEP15_POLICY_VIOLATION"],
   InvalidRecoveryConfig: ["LEP15_POLICY_VIOLATION"],
   InvalidRecoveryTarget: ["LEP15_POLICY_VIOLATION"],
@@ -95,6 +102,7 @@ class Failure extends Error {}
 let vaultCounter = 0;
 
 interface System {
+  freezeGuard: Contract;
   aiGuard: Contract;
   recoveryGuard: Contract;
   factory: Contract;
@@ -115,7 +123,8 @@ export async function deployConformanceSystem(): Promise<System> {
     return c as unknown as Contract;
   };
   const signers = await ethers.getSigners();
-  const aiGuard = await d("AITransactionGuard");
+  const freezeGuard = await d("FreezeGuard");
+  const aiGuard = await d("AITransactionGuard", [await freezeGuard.getAddress()]);
   const recoveryGuard = await d("RecoveryGuard");
   const implementation = await d("LithoVaultAccount", [await aiGuard.getAddress(), await recoveryGuard.getAddress()]);
   const factory = await d("LithoVaultFactory", [await implementation.getAddress()]);
@@ -125,6 +134,7 @@ export async function deployConformanceSystem(): Promise<System> {
   const token1363 = await d("MockToken1363");
   const contractSigner = await d("MockContractSigner", [signers[ACTORS.indexOf("dave")]!.address]);
   return {
+    freezeGuard,
     aiGuard,
     recoveryGuard,
     factory,
@@ -134,7 +144,7 @@ export async function deployConformanceSystem(): Promise<System> {
     token,
     token1363,
     contractSigner,
-    interfaces: [implementation.interface, aiGuard.interface, recoveryGuard.interface, factory.interface, recorder.interface],
+    interfaces: [implementation.interface, aiGuard.interface, recoveryGuard.interface, freezeGuard.interface, factory.interface, recorder.interface],
   };
 }
 
@@ -517,6 +527,13 @@ async function runStep(ctx: Context, step: Step): Promise<void> {
       const g = sys.recoveryGuard.connect(as) as Contract;
       await (await g.getFunction("proposeRecovery")(await ctx.vault.getAddress(), await ctx.address(String(step.old)), await ctx.address(String(step.new)))).wait();
       ctx.vars.set(String(step.save ?? "request"), await sys.recoveryGuard.getFunction("recoveryCount")(await ctx.vault.getAddress()));
+      return;
+    }
+    case "freezeVote":
+      return void (await (await (sys.freezeGuard.connect(as) as Contract).getFunction("freeze")(await ctx.vault.getAddress())).wait());
+    case "expectFrozen": {
+      const frozen = await sys.freezeGuard.getFunction("isFrozen")(await ctx.vault.getAddress());
+      if (frozen !== Boolean(step.frozen)) throw new Failure(`frozen is ${frozen}, expected ${String(step.frozen)}`);
       return;
     }
     case "recoveryApprove":

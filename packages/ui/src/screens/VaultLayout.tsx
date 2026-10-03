@@ -3,6 +3,7 @@ import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
 import { formatAmount, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Badge, ErrorText, Identicon, Loading } from "../components/common";
 import { Link } from "../router";
+import { FrozenBanner } from "./Freeze";
 
 const TABS = [
   ["", "Overview"],
@@ -74,6 +75,7 @@ export function VaultLayout({
           );
         })}
       </nav>
+      {snapshot.data && <FrozenBanner snapshot={snapshot.data} />}
       {snapshot.error && <ErrorText error={snapshot.data ? `Could not refresh the vault; showing the last state read. ${snapshot.error}` : snapshot.error} />}
       {!snapshot.data && snapshot.loading && <Loading what="Reading the vault" />}
       {snapshot.data && children(snapshot.data)}

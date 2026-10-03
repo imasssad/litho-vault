@@ -30,7 +30,7 @@ export function renderSdkModule(records: DeploymentRecord[]): string {
     factory: "${c.factory.address}",
     lens: "${c.lens.address}",
     aiGuard: "${c.aiGuard.address}",
-    recoveryGuard: "${c.recoveryGuard.address}",
+    recoveryGuard: "${c.recoveryGuard.address}",${c.freezeGuard ? `\n    freezeGuard: "${c.freezeGuard.address}",` : ""}
     implementation: "${c.implementation.address}",
     deployBlock: ${r.deployBlock},
   },`;
@@ -43,6 +43,8 @@ export interface PublishedDeployment {
   lens: Address;
   aiGuard: Address;
   recoveryGuard: Address;
+  /** Emergency freeze guard (also readable from the AI guard). */
+  freezeGuard?: Address;
   implementation: Address;
   deployBlock: number;
 }

@@ -4,7 +4,7 @@ import type { Store } from "@litho-vault/indexer";
 export type Severity = "info" | "warning" | "high" | "critical";
 export const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, high: 2, critical: 3 };
 
-/** The 11 alert types of Tasklist §11. */
+/** The 11 alert types of Tasklist §11, plus the emergency freeze (LEP100-15 §74). */
 export const RULES = [
   "signer-change",
   "threshold-change",
@@ -17,6 +17,7 @@ export const RULES = [
   "agent-activity",
   "policy-change",
   "deployment-anomaly",
+  "emergency-freeze",
 ] as const;
 export type RuleId = (typeof RULES)[number];
 
@@ -161,6 +162,23 @@ export function evaluate(event: StoredEvent, store: Store, cfg: RuleConfig): Ale
     case "RecoveryCancelled":
       add("recovery", "info", "Recovery cancelled", `Recovery request #${a.requestId} was cancelled.`);
       break;
+
+    // 12. Emergency freeze (LEP100-15 §74)
+    case "FreezeVoted":
+      add("emergency-freeze", "high", "Freeze vote", `Signer ${short(a.signer)} voted to freeze the vault (${a.votes} of ${a.required} votes).`);
+      break;
+    case "Frozen":
+      add("emergency-freeze", "critical", "Vault frozen", `Outgoing transfers and contract calls are blocked until ${new Date(Number(a.until) * 1000).toISOString()}. Configuration changes still work. If this is not expected, check with the signers before lifting it.`);
+      break;
+    case "Unfrozen":
+      add("emergency-freeze", "high", "Freeze lifted", "The emergency freeze was lifted by an approved proposal.");
+      break;
+    case "FreezeConfigured": {
+      const c = a.config as { enabled?: boolean } | unknown[] | undefined;
+      const enabled = Array.isArray(c) ? Boolean(c[0]) : Boolean(c?.enabled);
+      add("policy-change", enabled ? "warning" : "high", enabled ? "Emergency freeze settings changed" : "Emergency freeze turned off", enabled ? "The vault's emergency freeze settings changed." : "The vault can no longer be frozen by its signers.");
+      break;
+    }
 
     // 4. Large transfers and 5. new contract interactions
     case "ProposalCreated":

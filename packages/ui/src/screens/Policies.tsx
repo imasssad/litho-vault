@@ -17,6 +17,7 @@ import {
 } from "@litho-vault/sdk";
 import { AddressInput, AddressText, Amount, Badge, Button, Card, ErrorText, Field, Select, TextInput } from "../components/common";
 import { ProposeModal } from "../components/ProposeModal";
+import { FreezeCard } from "./Freeze";
 
 export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
   const { session, registry } = useApp();
@@ -225,6 +226,7 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
         )}
       </Card>
       <ErrorText error={error} />
+      <FreezeCard snapshot={snapshot} />
       {pending && <ProposeModal vault={snapshot.address} calls={pending.calls} title={pending.title} onClose={() => setPending(null)} />}
     </div>
   );

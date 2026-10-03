@@ -1546,3 +1546,19 @@ a.btn {
   overflow-wrap: anywhere;
   margin: 0;
 }
+
+/* ---------------------------------------------------------------- emergency freeze */
+
+.frozen-banner {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.frozen-banner strong {
+  color: var(--danger);
+}

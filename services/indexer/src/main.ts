@@ -1,4 +1,4 @@
-import { JsonRpcProvider } from "ethers";
+import { Contract, JsonRpcProvider, getAddress } from "ethers";
 import { createApi } from "./api";
 import { Store } from "./db";
 import { Indexer, redactUrls } from "./indexer";
@@ -22,12 +22,20 @@ async function main() {
   const expected = BigInt(env("CHAIN_ID", "9005"));
   if (chainId !== expected) throw new Error(`RPC is on chain ${chainId}, expected ${expected}`);
   const store = new Store(env("DB_PATH", "./data/index.sqlite"));
+  const aiGuard = address("AI_GUARD");
+  // The emergency freeze guard is wired into the AI guard; older deployments have none.
+  const freezeGuard = await new Contract(aiGuard, ["function freezeGuard() view returns (address)"], provider)
+    .getFunction("freezeGuard")
+    .staticCall()
+    .then((a: string) => getAddress(a))
+    .catch(() => undefined);
   const indexer = new Indexer({
     provider,
     store,
     factory: address("FACTORY"),
-    aiGuard: address("AI_GUARD"),
+    aiGuard,
     recoveryGuard: address("RECOVERY_GUARD"),
+    freezeGuard,
     startBlock: Number(env("START_BLOCK", "0")),
     confirmations: Number(env("CONFIRMATIONS", "3")),
     batchSize: Number(env("BATCH_SIZE", "2000")),

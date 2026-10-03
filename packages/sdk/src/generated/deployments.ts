@@ -6,6 +6,8 @@ export interface PublishedDeployment {
   lens: Address;
   aiGuard: Address;
   recoveryGuard: Address;
+  /** Emergency freeze guard (also readable from the AI guard). */
+  freezeGuard?: Address;
   implementation: Address;
   deployBlock: number;
 }

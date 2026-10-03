@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { useHistory, useOpenProposals } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, formatAmount, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { AI_MODE_LABEL, describeFreeze, formatAmount, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { EventRow } from "../../../src/components/events";
 import { AddressText, Button, Card, Loading, Row, StateBadge, T, TypeBadge } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
@@ -38,6 +38,7 @@ export default function Overview() {
             <T>{`Threshold ${s.threshold} of ${s.counts.humans} humans, at least ${s.minHumanApprovals} human`}</T>
             <T>{`Timelock: ${formatDuration(s.defaultDelay)} · Allow list: ${s.targetAllowlistEnabled ? "on" : "off"}`}</T>
             <T>{`AI guard: ${AI_MODE_LABEL[s.aiConfig.mode]} · Recovery: ${s.recoveryConfig.enabled ? "on" : "off"}`}</T>
+            <T>{`Emergency freeze: ${describeFreeze(s.freeze, s.blockTimestamp)}`}</T>
           </Card>
           <Card title="Open proposals" right={<Button title="New transaction" kind="primary" onPress={() => router.push(`/vault/${address}/new`)} />}>
             {open.length === 0 ? (

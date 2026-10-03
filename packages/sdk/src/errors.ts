@@ -1,5 +1,5 @@
 import { AbiCoder, Interface, formatUnits } from "ethers";
-import { accountInterface, aiGuardInterface, factoryInterface, recoveryGuardInterface } from "./abi";
+import { accountInterface, aiGuardInterface, factoryInterface, freezeGuardInterface, recoveryGuardInterface } from "./abi";
 import { formatTimestamp } from "./format";
 
 const coder = AbiCoder.defaultAbiCoder();
@@ -63,6 +63,13 @@ const MESSAGES: Record<string, (args: unknown[]) => string> = {
   StaleAssessment: () => "A newer AI assessment is already recorded",
   InvalidAttesterSignature: () => "The AI assessment is not signed by the vault's attester",
   RecoveryDisabled: () => "Recovery is not enabled for this vault",
+  AccountFrozen: () => "The vault is frozen: only configuration changes can run until the freeze ends or is lifted",
+  FreezeDisabled: () => "The emergency freeze is not enabled for this vault",
+  InvalidFreezeConfig: () => "Invalid freeze settings (1 hour to 7 days; cooldown at most 30 days)",
+  AlreadyFrozen: () => "The vault is already frozen",
+  FreezeCooldown: () => "You helped freeze this vault recently; you can vote again after the cooldown",
+  NotHumanSigner: () => "Only the vault's human signers can vote to freeze it",
+  AlreadyVoted: () => "You already voted to freeze this vault (a vote counts for 24 hours)",
   NotGuardian: () => "Only recovery guardians can do this",
   InvalidRecoveryTarget: ([a]) => `${String(a)} cannot be recovered or used as a replacement`,
   RecoveryNotFound: () => "Recovery request not found",
@@ -73,7 +80,7 @@ const MESSAGES: Record<string, (args: unknown[]) => string> = {
   ERC1167FailedCreateClone: () => "Account deployment failed (the address may already be used)",
 };
 
-const interfaces: Interface[] = [accountInterface, aiGuardInterface, recoveryGuardInterface, factoryInterface];
+const interfaces: Interface[] = [accountInterface, aiGuardInterface, recoveryGuardInterface, freezeGuardInterface, factoryInterface];
 
 function isNative(asset: unknown) {
   return String(asset) === "0x0000000000000000000000000000000000000000";

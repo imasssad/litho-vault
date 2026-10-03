@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
 import type { VaultSnapshot } from "@litho-vault/sdk";
+import { FrozenBanner } from "./freeze";
 import { AddressText, Badge, Button, ErrorText, Identicon, Loading, Screen, T } from "./ui";
 
 const SECTIONS = [
@@ -57,6 +58,7 @@ export function VaultScreen({ address, children }: { address: string; children: 
           <Button key={suffix} title={label} onPress={() => router.replace(`/vault/${address}${suffix}`)} />
         ))}
       </ScrollView>
+      {snapshot.data && <FrozenBanner snapshot={snapshot.data} />}
       {snapshot.error && <ErrorText error={snapshot.data ? `Could not refresh the vault; showing the last state read. ${snapshot.error}` : snapshot.error} />}
       {!snapshot.data && snapshot.loading && <Loading what="Reading the vault" />}
       {snapshot.data && children(snapshot.data)}

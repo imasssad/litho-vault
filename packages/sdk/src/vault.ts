@@ -6,7 +6,8 @@ import {
   type Provider,
   type Signer,
 } from "ethers";
-import { AITransactionGuardAbi, LithoVaultAccountAbi, RecoveryGuardAbi, accountInterface } from "./abi";
+import { AITransactionGuardAbi, FreezeGuardAbi, LithoVaultAccountAbi, RecoveryGuardAbi, accountInterface } from "./abi";
+import { toFreezeConfig } from "./freeze";
 import { DELAYABLE_FUNCTIONS, ADMIN_SELECTORS } from "./calls";
 import {
   DAY_SECONDS,
@@ -186,11 +187,15 @@ export class LithoVault {
     return BigInt(await this.fn("configEpoch").staticCall());
   }
 
-  async guards(): Promise<{ aiGuard: Contract; recoveryGuard: Contract }> {
+  async guards(): Promise<{ aiGuard: Contract; recoveryGuard: Contract; freezeGuard: Contract }> {
     const [ai, recovery] = await Promise.all([this.fn("aiGuard").staticCall(), this.fn("recoveryGuard").staticCall()]);
+    const aiGuard = new Contract(ai, AITransactionGuardAbi as unknown as string, this.provider);
+    // The freeze guard is wired into the AI guard (the account itself has no reference to it).
+    const freeze = await aiGuard.getFunction("freezeGuard").staticCall();
     return {
-      aiGuard: new Contract(ai, AITransactionGuardAbi as unknown as string, this.provider),
+      aiGuard,
       recoveryGuard: new Contract(recovery, RecoveryGuardAbi as unknown as string, this.provider),
+      freezeGuard: new Contract(freeze, FreezeGuardAbi as unknown as string, this.provider),
     };
   }
 
@@ -245,9 +250,13 @@ export class LithoVault {
           permission: toAgentPermission(await this.fn("agentPermission").staticCall(s.address)),
         })),
     );
-    const [aiConfig, recoveryConfig] = await Promise.all([
+    const [aiConfig, recoveryConfig, freezeConfig, frozenUntil, frozen, freezeVotes] = await Promise.all([
       guards.aiGuard.getFunction("configOf").staticCall(this.address),
       guards.recoveryGuard.getFunction("configOf").staticCall(this.address),
+      guards.freezeGuard.getFunction("configOf").staticCall(this.address),
+      guards.freezeGuard.getFunction("frozenUntil").staticCall(this.address),
+      guards.freezeGuard.getFunction("isFrozen").staticCall(this.address),
+      guards.freezeGuard.getFunction("votes").staticCall(this.address),
     ]);
     return {
       address: this.address,
@@ -271,8 +280,16 @@ export class LithoVault {
       limitedAssets,
       aiGuard: await guards.aiGuard.getAddress(),
       recoveryGuard: await guards.recoveryGuard.getAddress(),
+      freezeGuard: await guards.freezeGuard.getAddress(),
       aiConfig: toAIConfig(aiConfig),
       recoveryConfig: toRecoveryConfig(recoveryConfig),
+      freeze: {
+        config: toFreezeConfig(freezeConfig),
+        frozen: Boolean(frozen),
+        frozenUntil: Boolean(frozen) ? BigInt(frozenUntil) : 0n,
+        votes: BigInt(freezeVotes[0]),
+        required: BigInt(freezeVotes[1]),
+      },
       agents,
     };
   }

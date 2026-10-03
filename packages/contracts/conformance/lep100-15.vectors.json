@@ -6681,6 +6681,546 @@
      "expect": "LEP15_AI_RECEIPT_INVALID"
     }
    ]
+  },
+  {
+   "id": "freeze-disabled",
+   "area": "emergency freeze",
+   "origin": "milestone",
+   "assert": "the freeze is opt-in",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "freezeVote",
+     "as": "alice",
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ],
+   "expected": "LEP15_POLICY_VIOLATION"
+  },
+  {
+   "id": "freeze-non-signer",
+   "area": "emergency freeze",
+   "origin": "milestone",
+   "assert": "only human signers can trigger a freeze",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "to": "@freezeGuard",
+       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "args": [
+        [
+         true,
+         2,
+         3600,
+         86400
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "op": "freezeVote",
+     "as": "g1",
+     "expect": "LEP15_NOT_SIGNER"
+    },
+    {
+     "op": "freezeVote",
+     "as": "outsider",
+     "expect": "LEP15_NOT_SIGNER"
+    }
+   ],
+   "expected": "LEP15_NOT_SIGNER"
+  },
+  {
+   "id": "freeze-blocks-outflow",
+   "area": "emergency freeze",
+   "origin": "milestone",
+   "assert": "a frozen vault executes no call out of the account",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "to": "@freezeGuard",
+       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "args": [
+        [
+         true,
+         2,
+         3600,
+         86400
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "op": "propose",
+     "as": "alice",
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ],
+       "value": "1"
+      }
+     ],
+     "save": "p"
+    },
+    {
+     "op": "approve",
+     "as": "bob",
+     "proposal": "$p"
+    },
+    {
+     "op": "freezeVote",
+     "as": "alice"
+    },
+    {
+     "op": "freezeVote",
+     "as": "bob"
+    },
+    {
+     "op": "expectFrozen",
+     "frozen": true
+    },
+    {
+     "op": "execute",
+     "as": "alice",
+     "proposal": "$p",
+     "expect": "LEP15_FROZEN"
+    },
+    {
+     "op": "expectRecorderCount",
+     "count": 0
+    }
+   ],
+   "expected": "LEP15_FROZEN"
+  },
+  {
+   "id": "freeze-allows-configuration",
+   "area": "emergency freeze",
+   "origin": "milestone",
+   "assert": "owners can still change the configuration while frozen",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "to": "@freezeGuard",
+       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "args": [
+        [
+         true,
+         2,
+         3600,
+         86400
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "op": "freezeVote",
+     "as": "alice"
+    },
+    {
+     "op": "freezeVote",
+     "as": "bob"
+    },
+    {
+     "op": "expectFrozen",
+     "frozen": true
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "admin": "changeThreshold",
+       "args": [
+        3
+       ]
+      }
+     ]
+    },
+    {
+     "op": "expectThreshold",
+     "threshold": 3
+    }
+   ]
+  },
+  {
+   "id": "freeze-lift",
+   "area": "emergency freeze",
+   "origin": "milestone",
+   "assert": "an approved proposal lifts the freeze early",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "to": "@freezeGuard",
+       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "args": [
+        [
+         true,
+         2,
+         3600,
+         86400
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "op": "freezeVote",
+     "as": "alice"
+    },
+    {
+     "op": "freezeVote",
+     "as": "bob"
+    },
+    {
+     "op": "expectFrozen",
+     "frozen": true
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "to": "@freezeGuard",
+       "fn": "lift()"
+      }
+     ]
+    },
+    {
+     "op": "expectFrozen",
+     "frozen": false
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ],
+       "value": "1"
+      }
+     ]
+    },
+    {
+     "op": "expectRecorderCount",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "freeze-expires",
+   "area": "emergency freeze",
+   "origin": "milestone",
+   "assert": "a freeze ends by itself after its duration",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "to": "@freezeGuard",
+       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "args": [
+        [
+         true,
+         2,
+         3600,
+         86400
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "op": "freezeVote",
+     "as": "alice"
+    },
+    {
+     "op": "freezeVote",
+     "as": "bob"
+    },
+    {
+     "op": "expectFrozen",
+     "frozen": true
+    },
+    {
+     "op": "time",
+     "advance": 3601
+    },
+    {
+     "op": "expectFrozen",
+     "frozen": false
+    },
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "to": "@recorder",
+       "fn": "record(uint256)",
+       "args": [
+        1
+       ],
+       "value": "1"
+      }
+     ]
+    },
+    {
+     "op": "expectRecorderCount",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "freeze-cooldown",
+   "area": "emergency freeze",
+   "origin": "milestone",
+   "assert": "the signers who froze the vault cannot freeze it again during the cooldown",
+   "setup": {
+    "signers": [
+     [
+      "alice",
+      "KEY"
+     ],
+     [
+      "bob",
+      "KEY"
+     ],
+     [
+      "carol",
+      "KEY"
+     ],
+     [
+      "g1",
+      "RECOVERY"
+     ]
+    ],
+    "threshold": 2,
+    "fund": "10"
+   },
+   "steps": [
+    {
+     "op": "govern",
+     "as": "alice",
+     "approvers": [
+      "bob"
+     ],
+     "calls": [
+      {
+       "to": "@freezeGuard",
+       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "args": [
+        [
+         true,
+         2,
+         3600,
+         86400
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "op": "freezeVote",
+     "as": "alice"
+    },
+    {
+     "op": "freezeVote",
+     "as": "bob"
+    },
+    {
+     "op": "expectFrozen",
+     "frozen": true
+    },
+    {
+     "op": "time",
+     "advance": 3601
+    },
+    {
+     "op": "freezeVote",
+     "as": "alice",
+     "expect": "LEP15_POLICY_VIOLATION"
+    }
+   ],
+   "expected": "LEP15_POLICY_VIOLATION"
   }
  ]
 }

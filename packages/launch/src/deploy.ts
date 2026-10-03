@@ -65,7 +65,8 @@ export async function deploySystem(target: NetworkTarget, provider: Provider, de
     log(`${name.padEnd(20)} ${address}  tx ${receipt.hash}`);
     return address;
   };
-  const aiGuard = await deploy("aiGuard");
+  const freezeGuard = await deploy("freezeGuard");
+  const aiGuard = await deploy("aiGuard", [freezeGuard]);
   const recoveryGuard = await deploy("recoveryGuard");
   const implementation = await deploy("implementation", [aiGuard, recoveryGuard]);
   await deploy("factory", [implementation]);

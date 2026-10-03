@@ -88,8 +88,8 @@ beforeEach(() => {
 });
 
 describe("alert rules", () => {
-  it("defines the 11 alert types", () => {
-    expect(RULES).toHaveLength(11);
+  it("defines the 11 alert types plus the emergency freeze", () => {
+    expect(RULES).toHaveLength(12);
   });
 
   it("1. signer changes", async () => {
@@ -134,6 +134,21 @@ describe("alert rules", () => {
     const alerts = await run();
     expect(alerts.map((a) => a.severity)).toEqual(["critical", "high", "critical", "info"]);
     expect(new Set(rulesOf(alerts))).toEqual(new Set(["recovery"]));
+  });
+
+  it("12. emergency freeze votes, freezes, lifting and settings", async () => {
+    event("FreezeVoted", { signer: ALICE, votes: "1", required: "2" });
+    event("Frozen", { until: String(NOW + 86_400) });
+    event("Unfrozen", {});
+    event("FreezeConfigured", { config: [false, 0, 0, 0] });
+    const alerts = await run();
+    expect(alerts.map((a) => [a.rule, a.severity])).toEqual([
+      ["emergency-freeze", "high"],
+      ["emergency-freeze", "critical"],
+      ["emergency-freeze", "high"],
+      ["policy-change", "high"],
+    ]);
+    expect(alerts[3]!.title).toBe("Emergency freeze turned off");
   });
 
   it("4. large native and token transfers", async () => {
@@ -242,7 +257,7 @@ describe("alert rules", () => {
   it("covers every rule id in the tests above", () => {
     // Guard: adding a rule without a test should be noticed.
     expect([...RULES].sort()).toEqual(
-      ["agent-activity", "deployment-anomaly", "failed-execution", "high-risk", "large-transfer", "new-contract", "policy-change", "recovery", "signer-change", "threshold-change", "unusual-approval"].sort(),
+      ["agent-activity", "deployment-anomaly", "emergency-freeze", "failed-execution", "high-risk", "large-transfer", "new-contract", "policy-change", "recovery", "signer-change", "threshold-change", "unusual-approval"].sort(),
     );
   });
 });

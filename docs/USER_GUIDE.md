@@ -99,10 +99,34 @@ change and **Expired** after its expiry date; neither can execute.
 - **Agents and AI:** give an automated agent a narrow permission (which contracts, which functions,
   how much per transaction and per day, until when). Optionally require an AI risk assessment signed
   by your chosen assessor; it can ask for more approvals or block, but never approves anything.
+- **Emergency freeze** (Policies page): let the signers freeze the vault at once if a key may be
+  compromised. See below.
 - **History:** every proposal, approval, execution and settings change.
 
 Emergency actions — cancelling a proposal, cancelling a recovery request, revoking an agent — are
 never delayed by the timelock.
+
+### Emergency freeze
+
+Turn it on in **Policies → Emergency freeze** (a normal proposal) and choose:
+
+- **Signers needed to freeze** (1 up to the number of human signers). Each vote counts for 24 hours.
+- **How long a freeze lasts**: 1 hour to 7 days.
+- **Cooldown**: after a freeze ends, the signers who started it cannot start another for this long
+  (up to 30 days), so one stolen key cannot keep the vault frozen.
+
+When enough signers press **Freeze the vault now**, the vault is frozen immediately, with no
+proposal or timelock:
+
+- **Blocked:** anything that leaves the vault: LITHO and token transfers, token approvals and any
+  contract call. Proposals can still be created and approved; they run after the freeze.
+- **Still works:** configuration changes, so the owners can replace or remove the compromised key,
+  change the threshold, cancel proposals, or withdraw a signature the vault gave earlier (for
+  example an off-chain order), which a freeze does not cancel by itself.
+- **Ends:** by itself after the chosen duration, or earlier when an approved proposal lifts it
+  (**Propose lifting the freeze**).
+
+Every vote, freeze and lift is in the history and sends an alert.
 
 ## 7. Staying safe
 
@@ -122,6 +146,7 @@ never delayed by the timelock.
 | Blocked by policy | The vault's own rules refuse it (limit, allow list). Change the policy by proposal if that is intended. |
 | Stale | Settings changed after it was proposed. Propose it again. |
 | Not a current signer | The signature comes from an address that is not (or no longer) a signer. |
+| The vault is frozen | An emergency freeze is active. Wait for it to end, or lift it with an approved proposal on the Policies page. |
 
 ## 8. Hardware wallets (Ledger, Trezor)
 

@@ -49,7 +49,8 @@ export default async function setup(project: TestProject) {
     await contract.waitForDeployment();
     return contract.getAddress();
   };
-  const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json");
+  const freezeGuard = await deploy("guards/FreezeGuard.sol/FreezeGuard.json");
+  const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json", [freezeGuard]);
   const recoveryGuard = await deploy("guards/RecoveryGuard.sol/RecoveryGuard.json");
   const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [aiGuard, recoveryGuard]);
   const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation]);
@@ -61,7 +62,7 @@ export default async function setup(project: TestProject) {
   const recorder = await deploy("test/Mocks.sol/CallRecorder.json");
 
   project.provide("rpcUrl", url);
-  project.provide("addresses", { aiGuard, recoveryGuard, implementation, factory, lens, token, token1363, nft, multi, recorder });
+  project.provide("addresses", { freezeGuard, aiGuard, recoveryGuard, implementation, factory, lens, token, token1363, nft, multi, recorder });
   provider.destroy();
 
   return () => {
@@ -73,6 +74,7 @@ declare module "vitest" {
   export interface ProvidedContext {
     rpcUrl: string;
     addresses: {
+      freezeGuard: string;
       aiGuard: string;
       recoveryGuard: string;
       implementation: string;

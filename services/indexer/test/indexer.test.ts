@@ -3,6 +3,7 @@ import { Contract, Wallet, parseEther, toBeHex } from "ethers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   AITransactionGuardAbi,
+  FreezeGuardClient,
   RecoveryGuardClient,
   SignerType,
   addSignature,
@@ -10,6 +11,7 @@ import {
   assessmentFromReceipt,
   callBuilders,
   emptyBundle,
+  freezeCalls,
   proposalIdFromReceipt,
   serializeBundle,
   signAssessment,
@@ -39,6 +41,7 @@ beforeAll(async () => {
     factory: addresses.factory,
     aiGuard: addresses.aiGuard,
     recoveryGuard: addresses.recoveryGuard,
+    freezeGuard: addresses.freezeGuard,
     startBlock: 0,
     confirmations: 0,
     batchSize: 500,
@@ -51,6 +54,28 @@ afterAll(() => store.close());
 async function sync() {
   return indexer.syncOnce();
 }
+
+describe("emergency freeze events", () => {
+  it("indexes freeze settings, votes, the freeze and lifting, and keeps the latest state as policy", async () => {
+    const { vault } = await createVault(keys(1, 2, 3), 2, 1, parseEther("1"));
+    const calls = freezeCalls(addresses.freezeGuard);
+    const run = async (call: ReturnType<typeof calls.lift>) => {
+      const id = proposalIdFromReceipt(await (await vault.withSigner(alice).propose([call])).wait());
+      await (await vault.withSigner(bob).approve(id)).wait();
+      await (await vault.withSigner(bob).execute(id)).wait();
+    };
+    await run(calls.configure({ enabled: true, threshold: 1, duration: 3600n, cooldown: 0n }));
+    await (await new FreezeGuardClient(addresses.freezeGuard, provider).withSigner(carol).vote(vault.address)).wait();
+    await sync();
+    const names = store.all<{ name: string; source: string }>("SELECT name, source FROM events WHERE vault = ? AND source = 'freeze-guard' ORDER BY seq", vault.address);
+    expect(names.map((n) => n.name)).toEqual(["FreezeConfigured", "FreezeVoted", "Frozen"]);
+    const until = store.get<{ value: string }>("SELECT value FROM policy WHERE vault = ? AND key = 'frozenUntil'", vault.address)!;
+    expect(Number(JSON.parse(until.value))).toBeGreaterThan(0);
+    await run(calls.lift());
+    await sync();
+    expect(store.get<{ value: string }>("SELECT value FROM policy WHERE vault = ? AND key = 'frozenUntil'", vault.address)!.value).toBe('"0"');
+  });
+});
 
 describe("indexing", () => {
   let vault: string;

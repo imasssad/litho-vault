@@ -4,6 +4,7 @@ import {
   accountInterface,
   aiGuardInterface,
   factoryInterface,
+  freezeGuardInterface,
   recoveryGuardInterface,
 } from "@litho-vault/sdk";
 import type { Store } from "./db";
@@ -14,6 +15,8 @@ export interface IndexerOptions {
   factory: string;
   aiGuard: string;
   recoveryGuard: string;
+  /** Emergency freeze guard (read from the AI guard by main.ts). Optional for older deployments. */
+  freezeGuard?: string;
   /** Block the factory was deployed at. */
   startBlock: number;
   /** Blocks behind the head that are treated as final (reorg safety). */
@@ -198,7 +201,7 @@ export class Indexer {
     // 2. Vault events and guard events.
     const vaults = new Set(this.vaultAddresses().map((a) => a.toLowerCase()));
     const vaultLogs = vaults.size ? await this.logsFor([...vaults], from, to) : [];
-    const guardLogs = await provider.getLogs({ address: [this.opts.aiGuard, this.opts.recoveryGuard], fromBlock: from, toBlock: to });
+    const guardLogs = await provider.getLogs({ address: this.guardAddresses(), fromBlock: from, toBlock: to });
     const logs = [...vaultLogs, ...guardLogs].sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index);
     let count = factoryLogs.length;
     for (const log of logs) {
@@ -268,10 +271,21 @@ export class Indexer {
     });
   }
 
+  private guardAddresses(): string[] {
+    return [this.opts.aiGuard, this.opts.recoveryGuard, ...(this.opts.freezeGuard ? [this.opts.freezeGuard] : [])];
+  }
+
+  /** Interface and event source for a log address (the vault itself or one of the shared guards). */
+  private sourceOf(address: string) {
+    if (address === this.opts.aiGuard.toLowerCase()) return { iface: aiGuardInterface, source: "ai-guard", isGuard: true };
+    if (address === this.opts.recoveryGuard.toLowerCase()) return { iface: recoveryGuardInterface, source: "recovery-guard", isGuard: true };
+    if (this.opts.freezeGuard && address === this.opts.freezeGuard.toLowerCase()) return { iface: freezeGuardInterface, source: "freeze-guard", isGuard: true };
+    return { iface: accountInterface, source: "vault", isGuard: false };
+  }
+
   private async onLog(log: Log, vaults: Set<string>): Promise<boolean> {
     const address = log.address.toLowerCase();
-    const isGuard = address === this.opts.aiGuard.toLowerCase() || address === this.opts.recoveryGuard.toLowerCase();
-    const iface = !isGuard ? accountInterface : address === this.opts.aiGuard.toLowerCase() ? aiGuardInterface : recoveryGuardInterface;
+    const { iface, source, isGuard } = this.sourceOf(address);
     let parsed;
     try {
       parsed = iface.parseLog(log);
@@ -290,7 +304,6 @@ export class Indexer {
       const c = new Contract(vault, LithoVaultAccountAbi as never, this.opts.provider);
       calls = await c.getFunction("proposalCalls").staticCall(parsed.args.proposalId, { blockTag: log.blockNumber });
     }
-    const source = isGuard ? (address === this.opts.aiGuard.toLowerCase() ? "ai-guard" : "recovery-guard") : "vault";
     this.opts.store.transaction(() => {
       // Already stored when a range is read again (a retry after an error): its effects are in place.
       if (Number(this.insertEvent(vault, source, parsed.name, args, id !== undefined ? BigInt(id) : null, log, ts).changes) === 0) return;
@@ -429,6 +442,15 @@ export class Indexer {
           break;
         case "RecoveryConfigured":
           setPolicy("recovery", args.config);
+          break;
+        case "FreezeConfigured":
+          setPolicy("freeze", args.config);
+          break;
+        case "Frozen":
+          setPolicy("frozenUntil", args.until);
+          break;
+        case "Unfrozen":
+          setPolicy("frozenUntil", "0");
           break;
         case "RecoveryProposed":
           store.run(

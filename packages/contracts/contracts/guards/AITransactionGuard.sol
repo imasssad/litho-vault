@@ -4,6 +4,7 @@ pragma solidity 0.8.36;
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {ILithoVaultAccount} from "../interfaces/ILithoVaultAccount.sol";
+import {FreezeGuard} from "./FreezeGuard.sol";
 import {AIAssessment, AIConfig, AIFailMode, AIMode, Call, Proposal, ProposalStatus} from "../core/LithoVaultTypes.sol";
 
 /// @title AITransactionGuard
@@ -26,6 +27,11 @@ contract AITransactionGuard is EIP712 {
     uint8 public constant AI_OK = 0;
     uint8 public constant AI_MISSING = 1;
     uint8 public constant AI_TOO_RISKY = 2;
+    /// @notice The account is frozen and the proposal calls out of it (see FreezeGuard).
+    uint8 public constant FROZEN = 3;
+
+    /// @notice Emergency freeze state, consulted on every execution so accounts need no extra code.
+    FreezeGuard public immutable freezeGuard;
 
     bytes32 public constant ASSESSMENT_TYPEHASH = keccak256(
         "Assessment(address account,uint256 proposalId,bytes32 callsHash,uint64 configEpoch,uint16 riskScore,"
@@ -53,7 +59,9 @@ contract AITransactionGuard is EIP712 {
     error StaleAssessment(); // an equal or newer assessment is already recorded
     error InvalidAttesterSignature(); // LEP15_AI_RECEIPT_INVALID
 
-    constructor() EIP712("LithoVault AI Guard", "1") {}
+    constructor(FreezeGuard freezeGuard_) EIP712("LithoVault AI Guard", "1") {
+        freezeGuard = freezeGuard_;
+    }
 
     /// @notice Set the caller's AI configuration. Accounts call this from a self-call.
     function setConfig(AIConfig calldata config) external {
@@ -131,7 +139,7 @@ contract AITransactionGuard is EIP712 {
 
     /// @notice Evaluate the AI policy for a proposal.
     /// @param unanimousHumans whether every human signer of the account has approved.
-    /// @return blockReason AI_OK, AI_MISSING or AI_TOO_RISKY.
+    /// @return blockReason AI_OK, AI_MISSING, AI_TOO_RISKY or FROZEN (checked first).
     /// @return escalated a raised approval requirement (0 = no escalation).
     /// @return assessed whether a valid, unexpired assessment exists.
     function gate(address account, uint256 proposalId, bool unanimousHumans)
@@ -141,6 +149,7 @@ contract AITransactionGuard is EIP712 {
     {
         AIConfig memory config = _configs[account];
         assessed = hasValidAssessment(account, proposalId);
+        if (freezeGuard.blocks(account, proposalId)) return (FROZEN, 0, assessed);
         if (config.mode == AIMode.OFF || config.mode == AIMode.ADVISORY) return (AI_OK, 0, assessed);
         if (!assessed) return (_canOverride(config, account, proposalId, unanimousHumans) ? AI_OK : AI_MISSING, 0, false);
         if (config.mode == AIMode.REQUIRED_REVIEW) return (AI_OK, 0, true);

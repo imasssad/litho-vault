@@ -50,6 +50,7 @@ contract LithoVaultAccount is
 
     error AIAssessmentRequired(); // LEP15_AI_REQUIRED / LEP15_AI_ASSESSMENT_EXPIRED
     error AIRiskTooHigh(); // LEP15_AI_RISK_EXCEEDED
+    error AccountFrozen(); // LEP15_FROZEN: emergency freeze, only configuration changes run
     error InvalidRecoveryConfig();
 
     /// @dev Locks the implementation contract; clones are initialized by the factory. Clones share
@@ -314,7 +315,8 @@ contract LithoVaultAccount is
     /// LithoVaultLens: approvals that count now, the AI gate result and the requirement.
     /// @return humans human approvals from current signers
     /// @return agents agent approvals that count now
-    /// @return aiBlock 0 = not blocked, 1 = AI assessment missing or expired, 2 = AI risk too high
+    /// @return aiBlock 0 = not blocked, 1 = AI assessment missing or expired, 2 = AI risk too high,
+    /// 3 = the account is frozen and the proposal calls out of it
     /// @return required approvals required (threshold, possibly raised by AI escalation)
     function evaluate(uint256 id) external view returns (uint256 humans, uint256 agents, uint8 aiBlock, uint256 required) {
         (humans, agents,, aiBlock, required) = _evaluate(id);
@@ -357,6 +359,7 @@ contract LithoVaultAccount is
             _evaluate(id);
         if (aiBlock == 1) revert AIAssessmentRequired();
         if (aiBlock == 2) revert AIRiskTooHigh();
+        if (aiBlock == 3) revert AccountFrozen();
         if (humans < minHumanApprovals || humans + agents < required) revert NotReady();
 
         // Balances of limited tokens before the calls, to catch outflows calldata does not declare.
@@ -418,7 +421,8 @@ contract LithoVaultAccount is
     /// expired agents, and agents without human cosigners or budget never count. Then applies the
     /// AI gate: the requirement is the threshold, raised (never lowered) by AI escalation. A raised
     /// requirement must be met by humans: agent approvals never make up for an AI risk escalation.
-    /// `aiBlock`: 0 = not blocked, 1 = assessment missing or expired, 2 = risk too high.
+    /// `aiBlock`: 0 = not blocked, 1 = assessment missing or expired, 2 = risk too high,
+    /// 3 = frozen (the AI guard consults the FreezeGuard, see AITransactionGuard.gate).
     function _evaluate(uint256 id)
         internal
         view

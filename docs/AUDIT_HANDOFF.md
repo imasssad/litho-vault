@@ -5,7 +5,7 @@ Everything an external auditor needs to review the Litho Vault system before mai
 
 ## Scope
 
-**Primary: smart contracts** (`packages/contracts/contracts`, about 1,800 lines of Solidity 0.8.36,
+**Primary: smart contracts** (`packages/contracts/contracts`, about 2,000 lines of Solidity 0.8.36,
 EVM target Paris, OpenZeppelin 5.0.2)
 
 | File | Role |
@@ -21,6 +21,7 @@ EVM target Paris, OpenZeppelin 5.0.2)
 | `modules/AgentGuard.sol` | Agent envelopes: validity, targets, selectors, asset limits, daily caps, human cosigners |
 | `guards/AITransactionGuard.sol` | Shared: attester-signed assessments, modes, risk-based escalation |
 | `guards/RecoveryGuard.sol` | Shared: guardian recovery with quorum, delay, expiry and owner cancel |
+| `guards/FreezeGuard.sol` | Shared: emergency freeze (LEP100-15 §74): signer votes (24 h), duration ≤ 7 days, voter cooldown; consulted by the AI guard's `gate` on every execution (the account adds only the `AccountFrozen` error; 7 bytes below the 24,576-byte limit) |
 
 Out of scope: `contracts/test/Mocks.sol` (test only), `contracts/tools/BatchSimulator.sol` (never
 deployed; its code is placed at a vault address in `eth_call` state overrides for simulation).

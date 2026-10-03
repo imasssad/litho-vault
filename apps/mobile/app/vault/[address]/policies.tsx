@@ -19,6 +19,7 @@ import {
 } from "@litho-vault/sdk";
 import { ProposeSheet } from "../../../src/components/review";
 import { AddressField, Badge, Button, Card, Choice, ErrorText, Field, Row, T } from "../../../src/components/ui";
+import { FreezeCard } from "../../../src/components/freeze";
 import { VaultScreen } from "../../../src/components/vault";
 
 function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
@@ -125,6 +126,7 @@ function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
           </Row>
         )}
       </Card>
+      <FreezeCard snapshot={snapshot} />
       <ErrorText error={error} />
       <ProposeSheet vault={snapshot.address} calls={pending?.calls ?? null} title={pending?.title ?? ""} onClose={() => setPending(null)} />
     </>

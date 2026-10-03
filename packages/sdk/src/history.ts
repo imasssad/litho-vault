@@ -1,10 +1,10 @@
 import { getAddress, isAddress, zeroPadValue, type Interface, type Log, type Provider } from "ethers";
-import { accountInterface, aiGuardInterface, recoveryGuardInterface } from "./abi";
+import { accountInterface, aiGuardInterface, freezeGuardInterface, recoveryGuardInterface } from "./abi";
 import { formatAmount, shortAddress } from "./format";
 import type { Address, Hex } from "./types";
 
 export interface VaultEvent {
-  source: "vault" | "ai-guard" | "recovery-guard";
+  source: "vault" | "ai-guard" | "recovery-guard" | "freeze-guard";
   name: string;
   args: Record<string, unknown>;
   blockNumber: number;
@@ -40,16 +40,17 @@ async function chunked(provider: Provider, filter: { address: string; topics?: (
 export async function vaultHistory(
   provider: Provider,
   vault: Address,
-  guards: { aiGuard: Address; recoveryGuard: Address },
+  guards: { aiGuard: Address; recoveryGuard: Address; freezeGuard?: Address },
   options: { fromBlock: number; toBlock?: number; chunk?: number },
 ): Promise<VaultEvent[]> {
   const toBlock = options.toBlock ?? (await provider.getBlockNumber());
   const chunk = options.chunk ?? 5_000;
   const account = zeroPadValue(getAddress(vault), 32);
-  const [own, ai, recovery] = await Promise.all([
+  const [own, ai, recovery, freeze] = await Promise.all([
     chunked(provider, { address: vault }, options.fromBlock, toBlock, chunk),
     chunked(provider, { address: guards.aiGuard, topics: [null, account] }, options.fromBlock, toBlock, chunk),
     chunked(provider, { address: guards.recoveryGuard, topics: [null, account] }, options.fromBlock, toBlock, chunk),
+    guards.freezeGuard ? chunked(provider, { address: guards.freezeGuard, topics: [null, account] }, options.fromBlock, toBlock, chunk) : Promise.resolve([]),
   ]);
   const events: VaultEvent[] = [];
   const push = (source: VaultEvent["source"], iface: Interface, log: Log) => {
@@ -73,6 +74,7 @@ export async function vaultHistory(
   for (const log of own) push("vault", accountInterface, log);
   for (const log of ai) push("ai-guard", aiGuardInterface, log);
   for (const log of recovery) push("recovery-guard", recoveryGuardInterface, log);
+  for (const log of freeze) push("freeze-guard", freezeGuardInterface, log);
   return events.sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex);
 }
 
@@ -126,6 +128,13 @@ const DESCRIPTIONS: Record<string, (a: Record<string, unknown>, ad: (v: unknown)
   RecoveryApproved: (a, ad) => `Guardian ${ad(a.guardian)} approved recovery #${a.requestId}`,
   RecoveryCancelled: (a) => `Recovery #${a.requestId} cancelled`,
   RecoveryExecuted: (a) => `Recovery #${a.requestId} executed`,
+  FreezeConfigured: (a) => {
+    const c = a.config as { enabled?: boolean; threshold?: unknown; duration?: unknown } | undefined;
+    return c?.enabled ? `Emergency freeze on: ${c.threshold} signer(s), ${duration(c.duration)}` : "Emergency freeze off";
+  },
+  FreezeVoted: (a, ad) => `${ad(a.signer)} voted to freeze the vault (${a.votes} of ${a.required})`,
+  Frozen: (a) => `Vault frozen until ${new Date(Number(a.until) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`,
+  Unfrozen: () => "Emergency freeze lifted",
 };
 
 /**
@@ -151,6 +160,6 @@ export const EVENT_GROUPS = {
   proposals: ["ProposalCreated", "ApprovalAdded", "ApprovalRevoked", "ProposalExecuted", "ProposalCancelled", "HashApproved"],
   signers: ["AccountInitialized", "SignerAdded", "SignerRemoved", "SignerReplaced", "ThresholdChanged", "MinHumanApprovalsChanged"],
   policy: ["DefaultDelaySet", "SelfCallDelaySet", "AssetLimitSet", "TargetAllowlistEnabled", "TargetAllowedSet", "TargetDeniedSet", "ConfigurationChanged"],
-  recovery: ["RecoveryConfigured", "RecoveryProposed", "RecoveryApproved", "RecoveryCancelled", "RecoveryExecuted"],
+  recovery: ["RecoveryConfigured", "RecoveryProposed", "RecoveryApproved", "RecoveryCancelled", "RecoveryExecuted", "FreezeConfigured", "FreezeVoted", "Frozen", "Unfrozen"],
   agents: ["AgentPermissionSet", "AgentTargetSet", "AgentSelectorSet", "AgentAssetLimitSet", "AgentRevoked", "AgentActivity", "AIConfigSet", "AIAssessmentRecorded"],
 } as const satisfies Record<string, readonly string[]>;

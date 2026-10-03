@@ -110,7 +110,19 @@ Gas at maximum sizes (Hardhat, Paris; Lithosphere's block gas limit to be confir
 | Propose a 64-call batch | 7.76M |
 | Execute it with 25 off-chain signatures, 50 signers | 2.74M |
 | Execute with 16 limited tokens and a native limit, 50 signers | 1.64M |
-| Typical 2-of-3: create account / propose / approve / execute | 389k / 284k / 63k / 114k |
+| Typical 2-of-3: create account / propose / approve / execute | 389k / 284k / 63k / 120k |
+
+## Emergency freeze (LEP100-15 §74, additional scope)
+
+| Property | How it is enforced | Tests |
+|---|---|---|
+| Opt-in, settings in range | `FreezeGuard.setConfig`: threshold ≥ 1, duration 1 h–7 days, cooldown ≤ 30 days; written only by the account (an approved proposal) | 14 "is off until the owners enable it", "refuses settings outside the allowed ranges", "settings are per account" |
+| Defined trigger | Distinct human signers, each vote valid 24 h, counted live; threshold capped at the human count | 14 "starts when the threshold of human signers vote…", "votes expire after 24 hours", "counts votes from the current signers only…" |
+| What it blocks | The AI guard's `gate` returns FROZEN when a proposal calls anything but the account or the FreezeGuard | 14 "blocks transfers and any call out of the vault", "a batch that mixes a configuration change with an outgoing call is blocked as a whole" |
+| Earlier EIP-1271 signatures | Not paused (no room left in the account's 24 KB); owners withdraw them with `approveHash(hash, false)`, a self-call that runs while frozen | 14 "while frozen the owners can still withdraw a hash the vault signed earlier" |
+| Owners keep control | Self-calls and FreezeGuard calls still execute | 14 "still lets the owners rotate keys and change settings while frozen", "can be lifted early by an approved proposal" |
+| Maximum period and abuse limit | Ends after `duration`; voters cooled down; owners can lift and remove a signer | 14 "ends by itself after the configured duration", "the signers who started a freeze cannot start another until the cooldown passes", "one compromised key with threshold 1 cannot keep the vault frozen" |
+| Conformance | 7 executable vectors, area "emergency freeze" | `conformance/lep100-15.vectors.json` |
 
 ## Known limits (documented, by design)
 
