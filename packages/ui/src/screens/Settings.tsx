@@ -1,7 +1,7 @@
 import { Interface, isAddress } from "ethers";
 import { useState } from "react";
 import { parseAbi, sanitizeUserData, useApp, type UserData } from "@litho-vault/app-core";
-import { AddressInput, AddressText, Button, Card, ErrorText, Field, TextInput } from "../components/common";
+import { AddressInput, AddressText, Badge, Button, Card, Empty, ErrorText, Field, TextInput } from "../components/common";
 
 export function Settings() {
   const { config, userData, updateUserData, session } = useApp();
@@ -56,6 +56,8 @@ export function Settings() {
           <dd>{session ? `${session.name}${session.address ? ` · ${session.address}` : ""}` : "Not connected"}</dd>
         </dl>
       </Card>
+
+      <KnownList />
 
       <Card title="Address book">
         <p className="field-hint">Contracts and people you trust. Calls to contracts in your address book are not flagged as unknown.</p>
@@ -232,5 +234,42 @@ export function Settings() {
         )}
       </Card>
     </div>
+  );
+}
+
+const SOURCE: Record<string, string> = { system: "Litho Vault", ecosystem: "Lithosphere", configured: "This deployment" };
+
+/** The contracts and tokens this build vouches for (additional scope #15). */
+function KnownList() {
+  const { config } = useApp();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const all = [
+    ...config.knownContracts.map((c) => ({ address: c.address, name: c.label, type: c.kind === "system" ? "System" : "Contract", from: SOURCE[c.source ?? "configured"] })),
+    ...config.knownTokens.map((t) => ({ address: t.address, name: t.name && t.name !== t.symbol ? `${t.symbol} · ${t.name}` : t.symbol, type: "Token", from: undefined })),
+  ];
+  const rows = all.filter((r) => !q || r.name.toLowerCase().includes(q) || r.address.toLowerCase().includes(q));
+  return (
+    <Card title={`Known contracts and tokens (${all.length})`} actions={<TextInput value={query} onChange={setQuery} placeholder="Search name or address" testId="known-search" />}>
+      <p className="field-hint">
+        Calls to these are shown by name and are not flagged as unknown. A token whose symbol copies one of these is flagged as a possible fake. Built-in list for{" "}
+        {config.chain.name}: {config.ecosystemSource}.
+      </p>
+      {rows.length === 0 ? (
+        <Empty>{q ? "Nothing matches." : "No known contracts on this network yet."}</Empty>
+      ) : (
+        <ul className="contact-list" data-testid="known-list">
+          {rows.map((r) => (
+            <li key={`${r.type}-${r.address}`} className="contact-row">
+              <div className="contact-main">
+                <strong>{r.name}</strong> <Badge tone={r.type === "Token" ? "info" : r.type === "System" ? "success" : "muted"}>{r.type}</Badge>
+                {r.from && <span className="field-hint">{r.from}</span>}
+                <AddressText address={r.address} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

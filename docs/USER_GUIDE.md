@@ -66,6 +66,13 @@ propose, the **review** shows:
 warning appears first: such a call could hand over the vault's funds or control. You must tick a box
 to confirm you have checked the address and data with the proposer through another channel.
 
+**Known contracts and tokens.** The app knows the Litho Vault contracts, the Lithosphere tokens and
+contracts for the network it is built for (bridges, the DNNS name service) and any your deployment
+adds. They are shown by name, and for a token transfer you can pick the token from the list instead
+of pasting its address. A token that copies a known token's symbol is flagged as a possible fake.
+Settings → **Known contracts and tokens** lists them all. Each network has its own list, so a testnet
+token never appears in the mainnet app.
+
 ## 4. Approve
 
 Open the proposal. Check every field of the review, then either:

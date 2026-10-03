@@ -32,7 +32,7 @@ fi
 echo "    now at $(git rev-parse --short HEAD)"
 
 # Only known keys, and only address / number / URL characters, can be written.
-ALLOWED="^(FACTORY|LENS|AI_GUARD|RECOVERY_GUARD|IMPLEMENTATION|DEPLOY_BLOCK|CHAIN_ID)$"
+ALLOWED="^(FACTORY|LENS|AI_GUARD|RECOVERY_GUARD|FREEZE_GUARD|IMPLEMENTATION|DEPLOY_BLOCK|CHAIN_ID)$"
 for kv in "$@"; do
   key="${kv%%=*}"
   value="${kv#*=}"

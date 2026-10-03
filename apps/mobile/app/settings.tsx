@@ -21,6 +21,21 @@ export default function Settings() {
         <KeyValue k="Indexer" v={config.indexerUrl ?? "Not configured"} />
         <KeyValue k="Wallet" v={session ? `${session.name}${session.address ? ` · ${session.address}` : ""}` : "Not connected"} />
       </Card>
+      <Card title={`Known contracts and tokens (${config.knownContracts.length + config.knownTokens.length})`}>
+        <T muted>Shown by name and not flagged as unknown. Built-in list: {config.ecosystemSource}.</T>
+        {config.knownContracts.map((k) => (
+          <View key={`c-${k.address}`} style={{ gap: 2 }}>
+            <T bold>{k.label}</T>
+            <AddressText address={k.address} />
+          </View>
+        ))}
+        {config.knownTokens.map((tk) => (
+          <View key={`t-${tk.address}`} style={{ gap: 2 }}>
+            <T bold>{tk.name && tk.name !== tk.symbol ? `${tk.symbol} · ${tk.name}` : tk.symbol}</T>
+            <AddressText address={tk.address} />
+          </View>
+        ))}
+      </Card>
       <Card title="Address book">
         <T muted>Calls to contracts in your address book are not flagged as unknown.</T>
         {userData.contacts.map((ct) => (

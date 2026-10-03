@@ -13,6 +13,8 @@ export interface ChainConfig {
     lens?: Address;
     aiGuard?: Address;
     recoveryGuard?: Address;
+    /** Emergency freeze guard (also readable from the AI guard). */
+    freezeGuard?: Address;
     implementation?: Address;
     /** Block the factory was deployed at; history scans start here. */
     deployBlock?: number;
@@ -29,6 +31,26 @@ export const LITHOSPHERE_MAINNET: ChainConfig = {
   contracts: PUBLISHED_DEPLOYMENTS[9005],
 };
 
+/** Lithosphere public testnets. Apps still need a published deployment or configured factory there. */
+export const LITHOSPHERE_MAKALU: ChainConfig = {
+  id: 700777,
+  name: "Lithosphere Makalu (testnet)",
+  rpcUrl: "https://rpc.litho.ai",
+  explorerUrl: "https://makalu.litho.ai",
+  nativeCurrency: { name: "LITHO", symbol: "LITHO", decimals: 18 },
+  testnet: true,
+};
+
+/** Kamet's RPC sends no CORS headers: browser builds set RPC_URL to a same-origin proxy. */
+export const LITHOSPHERE_KAMET: ChainConfig = {
+  id: 900523,
+  name: "Lithosphere Kamet (testnet)",
+  rpcUrl: "https://rpc-3.litho.ai",
+  explorerUrl: "https://explorer-3.litho.ai",
+  nativeCurrency: { name: "LITHO", symbol: "LITHO", decimals: 18 },
+  testnet: true,
+};
+
 /** Local Hardhat chain used for development, tests and the scripted rehearsal. */
 export const LOCAL_CHAIN: ChainConfig = {
   id: 31337,
@@ -37,6 +59,8 @@ export const LOCAL_CHAIN: ChainConfig = {
   nativeCurrency: { name: "LITHO", symbol: "LITHO", decimals: 18 },
   testnet: true,
 };
+
+export const KNOWN_CHAINS: readonly ChainConfig[] = [LITHOSPHERE_MAINNET, LITHOSPHERE_MAKALU, LITHOSPHERE_KAMET, LOCAL_CHAIN];
 
 export function toHexChainId(id: number | bigint): string {
   return `0x${BigInt(id).toString(16)}`;
@@ -58,7 +82,7 @@ export function chainFromEnv(env: Record<string, string | undefined>, prefix = "
   const get = (key: string) => env[`${prefix}${key}`]?.trim() || undefined;
   const id = Number(get("CHAIN_ID") ?? LITHOSPHERE_MAINNET.id);
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`Invalid chain ID: ${get("CHAIN_ID")}`);
-  const base = id === LITHOSPHERE_MAINNET.id ? LITHOSPHERE_MAINNET : id === LOCAL_CHAIN.id ? LOCAL_CHAIN : null;
+  const base = KNOWN_CHAINS.find((c) => c.id === id) ?? null;
   const rpcUrl = get("RPC_URL") ?? base?.rpcUrl;
   if (!rpcUrl || !/^https?:\/\//.test(rpcUrl)) throw new Error(`Invalid RPC URL for chain ${id}`);
   const address = (key: string) => {
@@ -85,6 +109,7 @@ export function chainFromEnv(env: Record<string, string | undefined>, prefix = "
       lens: address("LENS"),
       aiGuard: address("AI_GUARD"),
       recoveryGuard: address("RECOVERY_GUARD"),
+      freezeGuard: address("FREEZE_GUARD"),
       implementation: address("IMPLEMENTATION"),
       deployBlock: deployBlock ? Number(deployBlock) : undefined,
     },

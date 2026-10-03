@@ -1,9 +1,11 @@
-import { chainFromEnv, type ChainConfig, type TokenInfo } from "@litho-vault/sdk";
+import { chainFromEnv, ecosystemFor, sanitize, type ChainConfig, type TokenInfo } from "@litho-vault/sdk";
 
 export interface KnownContract {
   address: string;
   label: string;
   kind: "contract" | "token" | "system" | "vault";
+  /** Litho Vault's own contracts, the built-in Lithosphere list, or this build's configuration. */
+  source?: "system" | "ecosystem" | "configured";
 }
 
 export interface AppConfig {
@@ -15,6 +17,8 @@ export interface AppConfig {
   /** Contracts and tokens the deployment vouches for (not the user's own address book). */
   knownContracts: KnownContract[];
   knownTokens: TokenInfo[];
+  /** Where the built-in token and contract list for this chain comes from. */
+  ecosystemSource: string;
 }
 
 /**
@@ -27,24 +31,27 @@ export function configFromEnv(env: Record<string, string | undefined>, prefix: s
   const get = (key: string) => env[`${prefix}${key}`]?.trim() || undefined;
   const indexerUrl = get("INDEXER_URL");
   if (indexerUrl && !/^https?:\/\//.test(indexerUrl)) throw new Error("Invalid indexer URL");
-  const knownContracts: KnownContract[] = [];
   const c = chain.contracts ?? {};
-  if (c.factory) knownContracts.push({ address: c.factory, label: "Litho Vault factory", kind: "system" });
-  if (c.aiGuard) knownContracts.push({ address: c.aiGuard, label: "AI Transaction Guard", kind: "system" });
-  if (c.recoveryGuard) knownContracts.push({ address: c.recoveryGuard, label: "Recovery Guard", kind: "system" });
-  if (c.lens) knownContracts.push({ address: c.lens, label: "Litho Vault lens", kind: "system" });
-  const tokens: TokenInfo[] = [];
-  const tokenList = get("KNOWN_TOKENS");
-  if (tokenList) {
-    // Format: address:SYMBOL:decimals,address:SYMBOL:decimals
-    for (const entry of tokenList.split(",")) {
-      const [address, symbol, decimals] = entry.split(":");
-      if (!address || !/^0x[0-9a-fA-F]{40}$/.test(address) || !symbol || !/^\d{1,2}$/.test(decimals ?? "")) {
-        throw new Error(`Invalid entry in ${prefix}KNOWN_TOKENS: ${entry}`);
-      }
-      tokens.push({ address, kind: "erc20", symbol, name: symbol, decimals: Number(decimals) });
-    }
-  }
+  const system: [string | undefined, string][] = [
+    [c.factory, "Litho Vault factory"],
+    [c.aiGuard, "AI Transaction Guard"],
+    [c.recoveryGuard, "Recovery Guard"],
+    [c.freezeGuard, "Emergency Freeze Guard"],
+    [c.lens, "Litho Vault lens"],
+    [c.implementation, "Litho Vault account implementation"],
+  ];
+  const ecosystem = ecosystemFor(chain.id);
+  const configured = parseKnownContracts(get("KNOWN_CONTRACTS"), prefix);
+  const tokens = mergeByAddress([...ecosystem.tokens], parseKnownTokens(get("KNOWN_TOKENS"), prefix));
+  // System contracts come first and are never relabelled; configuration overrides the built-in list.
+  const knownContracts = mergeByAddress(
+    system.filter((s): s is [string, string] => !!s[0]).map(([address, label]): KnownContract => ({ address, label, kind: "system", source: "system" })),
+    mergeByAddress(
+      ecosystem.contracts.map((e): KnownContract => ({ address: e.address, label: e.label, kind: "contract", source: "ecosystem" })),
+      configured,
+    ),
+    true,
+  );
   return {
     appName,
     chain,
@@ -52,5 +59,40 @@ export function configFromEnv(env: Record<string, string | undefined>, prefix: s
     indexerUrl,
     knownContracts,
     knownTokens: tokens,
+    ecosystemSource: ecosystem.source,
   };
+}
+
+/** `address:SYMBOL:decimals,…` */
+function parseKnownTokens(list: string | undefined, prefix: string): TokenInfo[] {
+  if (!list) return [];
+  return list.split(",").map((entry) => {
+    const [address, symbol, decimals] = entry.trim().split(":");
+    if (!address || !/^0x[0-9a-fA-F]{40}$/.test(address) || !symbol || !/^\d{1,2}$/.test(decimals ?? "")) {
+      throw new Error(`Invalid entry in ${prefix}KNOWN_TOKENS: ${entry}`);
+    }
+    return { address, kind: "erc20", symbol, name: symbol, decimals: Number(decimals) };
+  });
+}
+
+/** `address:Label,…`; labels are shown as trusted names, so hidden characters are refused. */
+function parseKnownContracts(list: string | undefined, prefix: string): KnownContract[] {
+  if (!list) return [];
+  return list.split(",").map((entry) => {
+    const i = entry.indexOf(":");
+    const address = entry.slice(0, i).trim();
+    const label = entry.slice(i + 1).trim();
+    if (i < 0 || !/^0x[0-9a-fA-F]{40}$/.test(address) || !label || label.length > 48 || sanitize(label, 48) !== label) {
+      throw new Error(`Invalid entry in ${prefix}KNOWN_CONTRACTS: ${entry}`);
+    }
+    return { address, label, kind: "contract", source: "configured" };
+  });
+}
+
+/** Later entries replace earlier ones at the same address, unless `keepFirst`. */
+function mergeByAddress<T extends { address: string }>(first: T[], second: T[], keepFirst = false): T[] {
+  const map = new Map<string, T>();
+  for (const e of first) map.set(e.address.toLowerCase(), e);
+  for (const e of second) if (!keepFirst || !map.has(e.address.toLowerCase())) map.set(e.address.toLowerCase(), e);
+  return [...map.values()];
 }

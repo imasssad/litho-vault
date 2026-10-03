@@ -37,6 +37,9 @@ env:
   VITE_LENS: ${{ vars.LENS }}
   VITE_AI_GUARD: ${{ vars.AI_GUARD }}
   VITE_RECOVERY_GUARD: ${{ vars.RECOVERY_GUARD }}
+  VITE_FREEZE_GUARD: ${{ vars.FREEZE_GUARD }}
+  VITE_KNOWN_TOKENS: ${{ vars.KNOWN_TOKENS }}
+  VITE_KNOWN_CONTRACTS: ${{ vars.KNOWN_CONTRACTS }}
   VITE_DEPLOY_BLOCK: ${{ vars.DEPLOY_BLOCK }}
   VITE_INDEXER_URL: ${{ vars.INDEXER_URL }}
   VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
@@ -48,6 +51,9 @@ env:
   EXPO_PUBLIC_LENS: ${{ vars.LENS }}
   EXPO_PUBLIC_AI_GUARD: ${{ vars.AI_GUARD }}
   EXPO_PUBLIC_RECOVERY_GUARD: ${{ vars.RECOVERY_GUARD }}
+  EXPO_PUBLIC_FREEZE_GUARD: ${{ vars.FREEZE_GUARD }}
+  EXPO_PUBLIC_KNOWN_TOKENS: ${{ vars.KNOWN_TOKENS }}
+  EXPO_PUBLIC_KNOWN_CONTRACTS: ${{ vars.KNOWN_CONTRACTS }}
   EXPO_PUBLIC_DEPLOY_BLOCK: ${{ vars.DEPLOY_BLOCK }}
   EXPO_PUBLIC_INDEXER_URL: ${{ vars.INDEXER_URL }}
   EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
@@ -71,8 +77,9 @@ jobs:
         run: |
           docker build -f apps/web/Dockerfile -t litho-vault-web:${{ github.sha }} \
             --build-arg VITE_CHAIN_ID --build-arg VITE_RPC_URL --build-arg VITE_EXPLORER_URL \
-            --build-arg VITE_FACTORY --build-arg VITE_LENS --build-arg VITE_AI_GUARD --build-arg VITE_RECOVERY_GUARD \
-            --build-arg VITE_DEPLOY_BLOCK --build-arg VITE_INDEXER_URL --build-arg VITE_WALLETCONNECT_PROJECT_ID .
+            --build-arg VITE_FACTORY --build-arg VITE_LENS --build-arg VITE_AI_GUARD --build-arg VITE_RECOVERY_GUARD --build-arg VITE_FREEZE_GUARD \
+            --build-arg VITE_DEPLOY_BLOCK --build-arg VITE_INDEXER_URL --build-arg VITE_WALLETCONNECT_PROJECT_ID \
+            --build-arg VITE_KNOWN_TOKENS --build-arg VITE_KNOWN_CONTRACTS .
 
   services:
     name: Indexer and monitor (bundles and container images)

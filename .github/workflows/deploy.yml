@@ -168,6 +168,7 @@ jobs:
             const c = r.contracts;
             const kv = { FACTORY: c.factory.address, LENS: c.lens.address, AI_GUARD: c.aiGuard.address,
               RECOVERY_GUARD: c.recoveryGuard.address, IMPLEMENTATION: c.implementation.address,
+              ...(c.freezeGuard ? { FREEZE_GUARD: c.freezeGuard.address } : {}),
               DEPLOY_BLOCK: r.deployBlock, CHAIN_ID: r.chainId };
             console.log("args=" + Object.entries(kv).map(([k, v]) => k + "=" + v).join(" "));
           ' "$file" >> "$GITHUB_OUTPUT"

@@ -80,7 +80,7 @@ export function VaultAppProvider({ config, store, children }: { config: AppConfi
 
   const registry = useMemo(() => {
     const r = new Registry(readProvider);
-    for (const c of config.knownContracts) r.label(c.address, c.label, c.kind === "token" ? "token" : c.kind === "vault" ? "vault" : "system", true);
+    for (const c of config.knownContracts) r.label(c.address, c.label, c.kind, true);
     for (const t of config.knownTokens) r.addToken(t, true);
     for (const v of userData.vaults.filter((v) => v.chainId === config.chain.id)) r.label(v.address, v.name, "vault", true);
     for (const c of userData.contacts) r.label(c.address, c.label, c.kind === "person" ? "eoa" : "contract", true);

@@ -28,14 +28,34 @@ describe("configuration", () => {
       "VITE_",
     );
     expect(cfg.chain.id).toBe(31337);
-    expect(cfg.knownContracts).toEqual([{ address: A, label: "Litho Vault factory", kind: "system" }]);
+    expect(cfg.knownContracts).toEqual([{ address: A, label: "Litho Vault factory", kind: "system", source: "system" }]);
     expect(cfg.knownTokens[0]).toMatchObject({ address: B, symbol: "USDX", decimals: 6 });
     expect(configFromEnv({}, "VITE_").chain.id).toBe(9005);
+  });
+
+  it("adds the built-in Lithosphere list for the chain, and configured entries on top", () => {
+    const wlitho = "0x599a7E135f1790ae117b4EdDc0422D24Bc766161";
+    const bridge = "0xD8b64FE917EB63f4e4c68B0d97d0aAC07c65B98E";
+    const cfg = configFromEnv(
+      { VITE_CHAIN_ID: "700777", VITE_FACTORY: A, VITE_KNOWN_TOKENS: `${wlitho}:WL:18`, VITE_KNOWN_CONTRACTS: `${B}:Payroll router, ${A}:Not the factory` },
+      "VITE_",
+    );
+    expect(cfg.knownTokens.length).toBe(10);
+    expect(cfg.knownTokens.find((t) => t.address === wlitho)?.symbol).toBe("WL"); // configuration wins over the built-in list
+    expect(cfg.knownContracts).toContainEqual({ address: bridge, label: "MultX bridge (Makalu → Kamet)", kind: "contract", source: "ecosystem" });
+    expect(cfg.knownContracts).toContainEqual({ address: B, label: "Payroll router", kind: "contract", source: "configured" });
+    // A configured label never renames a Litho Vault system contract.
+    expect(cfg.knownContracts.filter((c) => c.address === A)).toEqual([{ address: A, label: "Litho Vault factory", kind: "system", source: "system" }]);
+    expect(cfg.ecosystemSource).toMatch(/makalu/);
+    // Mainnet builds never carry testnet tokens.
+    expect(configFromEnv({}, "VITE_").knownTokens).toEqual([]);
   });
 
   it("rejects malformed values instead of silently continuing", () => {
     expect(() => configFromEnv({ VITE_KNOWN_TOKENS: "0x12:X:6" }, "VITE_")).toThrow(/KNOWN_TOKENS/);
     expect(() => configFromEnv({ VITE_INDEXER_URL: "ftp://x" }, "VITE_")).toThrow(/indexer/);
+    expect(() => configFromEnv({ VITE_KNOWN_CONTRACTS: `${A}` }, "VITE_")).toThrow(/KNOWN_CONTRACTS/);
+    expect(() => configFromEnv({ VITE_KNOWN_CONTRACTS: `${A}:Pay\u202eroll` }, "VITE_")).toThrow(/KNOWN_CONTRACTS/);
   });
 });
 

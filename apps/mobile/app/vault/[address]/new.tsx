@@ -17,6 +17,14 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: "raw", label: "Raw call" },
 ];
 
+/** The tokens this build knows, one tap to fill the token field. */
+function KnownTokens({ value, onPick }: { value: string; onPick: (address: string) => void }) {
+  const { config } = useApp();
+  if (config.knownTokens.length === 0) return null;
+  const current = config.knownTokens.find((t) => t.address.toLowerCase() === value.trim().toLowerCase())?.address ?? "";
+  return <Choice options={config.knownTokens.map((t) => ({ value: t.address, label: t.symbol }))} value={current} onChange={onPick} />;
+}
+
 function blank(kind: Kind): DraftCall {
   const id = draftId();
   if (kind === "native") return { id, kind, to: "", amount: "" };
@@ -39,6 +47,7 @@ function Editor({ d, set }: { d: DraftCall; set: (p: Partial<DraftCall>) => void
       return (
         <>
           <AddressField label="Token contract" value={d.token} onChangeText={(token) => set({ token })} />
+          <KnownTokens value={d.token} onPick={(token) => set({ token })} />
           <AddressField label="Recipient" value={d.to} onChangeText={(to) => set({ to })} />
           <Field label="Amount" value={d.amount} onChangeText={(amount) => set({ amount })} keyboardType="decimal-pad" />
         </>

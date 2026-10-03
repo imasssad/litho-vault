@@ -52,7 +52,7 @@ function DraftEditor({ draft, onChange }: { draft: DraftCall; onChange: (d: Draf
       return (
         <div className="grid-3">
           <Field label="Token contract">
-            <AddressInput value={draft.token} onChange={(token) => set({ token })} testId="draft-token" />
+            <AddressInput value={draft.token} onChange={(token) => set({ token })} testId="draft-token" picks="tokens" />
           </Field>
           <Field label="Recipient">
             <AddressInput value={draft.to} onChange={(to) => set({ to })} testId="draft-to" />

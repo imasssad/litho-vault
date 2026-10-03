@@ -58,10 +58,19 @@ somewhere else. Prefix `VITE_` (web, extension, desktop) or `EXPO_PUBLIC_` (mobi
 | Variable | Meaning |
 |---|---|
 | `CHAIN_ID`, `RPC_URL`, `EXPLORER_URL`, `CHAIN_NAME` | Network (defaults: Lithosphere Mainnet) |
-| `FACTORY`, `LENS`, `AI_GUARD`, `RECOVERY_GUARD`, `IMPLEMENTATION`, `DEPLOY_BLOCK` | System contracts. When `FACTORY` is not set, the published addresses for the chain are used (`packages/sdk/src/generated/deployments.ts`) |
+| `FACTORY`, `LENS`, `AI_GUARD`, `RECOVERY_GUARD`, `FREEZE_GUARD`, `IMPLEMENTATION`, `DEPLOY_BLOCK` | System contracts. When `FACTORY` is not set, the published addresses for the chain are used (`packages/sdk/src/generated/deployments.ts`) |
 | `INDEXER_URL` | Optional indexer API (history, discovery, signature relay) |
 | `WALLETCONNECT_PROJECT_ID` | Needed for WalletConnect |
-| `KNOWN_TOKENS` | `address:SYMBOL:decimals,…` tokens the deployment vouches for |
+| `KNOWN_TOKENS` | `address:SYMBOL:decimals,…` tokens the deployment vouches for, added to the built-in list |
+| `KNOWN_CONTRACTS` | `address:Label,…` contracts the deployment vouches for, added to the built-in list |
+
+**Built-in token and contract list.** `packages/sdk/src/ecosystem.ts` holds the Lithosphere tokens
+and contracts for each chain (Makalu 700777 and Kamet 900523 today, checked on-chain; mainnet 9005
+is empty until the official list is published). An app loads only the entries for its own chain.
+Configured entries replace built-in ones at the same address; neither can rename a Litho Vault
+system contract. `ecosystemProblems()` (run in the SDK tests) rejects unchecksummed or duplicate
+addresses and duplicate symbols. Known chains (`KNOWN_CHAINS`) supply default RPC and explorer URLs;
+Kamet's RPC sends no CORS headers, so browser builds point `RPC_URL` at a same-origin proxy.
 
 ## SDK
 

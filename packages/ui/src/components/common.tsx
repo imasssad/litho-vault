@@ -90,16 +90,32 @@ export function TextInput(props: {
 }
 
 /** Address input that shows the checksum form and the address-book label as you type. */
-export function AddressInput({ value, onChange, placeholder = "0x…", testId }: { value: string; onChange: (v: string) => void; placeholder?: string; testId?: string }) {
+export function AddressInput({
+  value,
+  onChange,
+  placeholder = "0x…",
+  testId,
+  picks = "book",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  testId?: string;
+  /** What the picker offers: the address book and saved vaults, or the tokens this app knows. */
+  picks?: "book" | "tokens";
+}) {
   const { registry, userData, config } = useApp();
   const v = value.trim();
   const valid = isAddress(v);
   const label = valid ? registry.lookup(v)?.label : null;
-  // Address book and saved vaults, so a recipient is picked rather than pasted.
-  const book = [
-    ...userData.contacts.map((c) => ({ address: c.address, label: c.label })),
-    ...userData.vaults.filter((x) => x.chainId === config.chain.id).map((x) => ({ address: x.address, label: `${x.name} (vault)` })),
-  ];
+  // Picked rather than pasted: a recipient from the address book, a token from the known list.
+  const book =
+    picks === "tokens"
+      ? config.knownTokens.map((t) => ({ address: t.address, label: t.name && t.name !== t.symbol ? `${t.symbol} (${t.name})` : t.symbol }))
+      : [
+          ...userData.contacts.map((c) => ({ address: c.address, label: c.label })),
+          ...userData.vaults.filter((x) => x.chainId === config.chain.id).map((x) => ({ address: x.address, label: `${x.name} (vault)` })),
+        ];
   return (
     <div className="address-input">
       <TextInput value={value} onChange={onChange} placeholder={placeholder} testId={testId} mono />
@@ -107,11 +123,11 @@ export function AddressInput({ value, onChange, placeholder = "0x…", testId }:
         <select
           className="input book-pick"
           value=""
-          aria-label="Pick from the address book"
+          aria-label={picks === "tokens" ? "Pick a known token" : "Pick from the address book"}
           data-testid={testId ? `${testId}-book` : undefined}
           onChange={(e) => e.target.value && onChange(e.target.value)}
         >
-          <option value="">Pick from the address book…</option>
+          <option value="">{picks === "tokens" ? "Pick a known token…" : "Pick from the address book…"}</option>
           {book.map((b) => (
             <option key={b.address} value={b.address}>
               {b.label} · {shortAddress(b.address, 4)}

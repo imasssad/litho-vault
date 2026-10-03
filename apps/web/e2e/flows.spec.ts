@@ -260,6 +260,28 @@ test.describe("Litho Vault main flows", () => {
     await expect(bob.getByTestId("dashboard-waiting")).toContainText("Ops vault · proposal #1");
   });
 
+  test("known contracts and tokens: listed in Settings, a token picked by name for a transfer", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    await alice.goto("/#/settings");
+    const known = alice.getByTestId("known-list");
+    await expect(known).toContainText("Litho Vault factory");
+    await expect(known).toContainText("MLEP");
+    await alice.getByTestId("known-search").fill("mlep");
+    await expect(known).not.toContainText("Litho Vault factory");
+
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
+    await alice.goto(`/#/v/${vault}/new`);
+    await alice.getByTestId("add-kind").selectOption("token");
+    await alice.getByTestId("add-call").click();
+    await alice.locator('[data-testid="draft"]').first().getByRole("button", { name: "Remove" }).click();
+    await alice.getByTestId("draft-token-book").selectOption(state.token);
+    await expect(alice.getByTestId("draft-token")).toHaveValue(state.token);
+    await alice.getByTestId("draft-to").fill(Wallet.createRandom().address);
+    await alice.getByTestId("draft-amount").fill("1");
+    await expect(alice.getByTestId("review")).toContainText("MLEP");
+    await expect(alice.getByTestId("unknown-call-warning")).toHaveCount(0);
+  });
+
   test("watch-only: anyone can view a vault but cannot act", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);

@@ -4,6 +4,7 @@ export * from "./calls";
 export * from "./chains";
 export * from "./constants";
 export * from "./decode";
+export * from "./ecosystem";
 export * from "./errors";
 export * from "./factory";
 export * from "./fees";
