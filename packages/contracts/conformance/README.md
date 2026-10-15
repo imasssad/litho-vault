@@ -1,10 +1,10 @@
 # LEP100-15 conformance suite (EVM profile)
 
-`lep100-15.vectors.json` holds 101 executable vectors:
+`lep100-15.vectors.json` holds 108 executable behaviour vectors:
 
 - the 43 vectors of the original `lithic/tests/lep100-15/conformance-vectors.json` (same IDs and
   assertions, `"origin": "vendor"`), which were one-line descriptions without inputs;
-- 58 added vectors (`"origin": "added"`) covering the rest of LEP100-15 §97 and Tasklist §9:
+- 65 added vectors (`"origin": "added"`) covering the rest of LEP100-15 §97 and Tasklist §9:
   successful and quorum cancellation, threshold changes, timelock edges, policy bypass attempts,
   signer rotation, replay, recovery, agent permissions, AI assessments and provenance.
 
@@ -17,6 +17,17 @@ npm run conformance      # prints each vector and writes report/conformance.{md,
 
 CI runs it on every push; `test/13.conformance.test.ts` checks that the runner reports vectors
 with a wrong expectation as failures.
+
+## Signing vectors
+
+`lep100-15.signing-vectors.json` holds the shared signing vectors of the EIP-712 profile
+(`docs/LEP100_15_EVM_PROFILE.md`), proposed to the LEP100-15 standard owners: type strings and
+type hashes, then per case the domain, the message, the domain separator, each call hash, the
+calls hash, the struct hash, the digest and a low-S signature from a published key seed
+(private key = keccak256 of the seed), plus two signatures a verifier must refuse (high-S, and a
+signature from another chain). `packages/sdk/test/signing-vectors.test.ts` generates them and
+checks every value against an independent encoding; `test/04.signatures.test.ts` checks the
+account's type hashes and domain against them.
 
 ## Vector format
 

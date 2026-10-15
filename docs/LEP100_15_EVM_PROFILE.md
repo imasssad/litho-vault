@@ -57,5 +57,12 @@ tooling (`docs/MIGRATION_PLAN.md`).
 - `packages/contracts/test` and `packages/sdk/test`: the EIP-712 digests, wrong chain, wrong
   account, wrong proposal, changed calls, changed configuration, duplicate and unsorted signers,
   malleable signatures and contract signers.
-- KaJ Labs' required cross-implementation vectors (encoded domain, call list, digests, signatures
-  per algorithm) do not exist yet. When they are published, add them to the suite.
+- `packages/contracts/conformance/lep100-15.signing-vectors.json`: the shared signing vectors this
+  profile proposes (type hashes; per case the domain separator, call hashes, calls hash, struct
+  hash, digest and a low-S secp256k1 signature from a published key seed; plus high-S and
+  cross-chain signatures that must be refused). Generated and cross-checked by
+  `packages/sdk/test/signing-vectors.test.ts`; the account's type hashes and domain are checked
+  against them in `test/04.signatures.test.ts`.
+- These are proposed to the standard owners (the chain owner and its technical approver) with the
+  12 resolutions above. Until they are agreed, or replaced by an agreed set, they establish only
+  that this implementation is self-consistent, not signing interoperability.

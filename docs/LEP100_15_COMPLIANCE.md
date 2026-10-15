@@ -4,7 +4,9 @@ Litho Vault's Solidity contracts (the EVM deployment track on chain 9005) checke
 LEP100-15 draft in `KaJLabs/lithic` (`packages/standards/lep100/LEP100-15.md`, commit `b5547d4`,
 read 2026-10-15). The draft is not frozen and has no official conformance suite yet, so this is
 not a certification. Encoding choices for the 12 values the draft leaves open are in
-[LEP100_15_EVM_PROFILE.md](LEP100_15_EVM_PROFILE.md).
+[LEP100_15_EVM_PROFILE.md](LEP100_15_EVM_PROFILE.md); they and this comparison are with the standard
+owners (the chain owner and its technical approver) for agreement, with the shared signing vectors
+in `packages/contracts/conformance/lep100-15.signing-vectors.json`.
 
 Status: **Meets**: behaves as specified. **Equivalent**: the same behaviour under another name or
 shape. **Differs**: a deliberate difference, explained. **Not yet**: not implemented. **N/A**: does
@@ -67,7 +69,7 @@ not apply to an EVM implementation.
 
 | § | Requirement | Status | Notes |
 |---|---|---|---|
-| 82–84 | Thanos MultiSig flow and proposal screen | Equivalent | The review shows action, asset, amount, recipient, contract, function, decoded and raw calldata, simulation, required and current approvals, timing and expiry, policy warnings and fee; the network is in the app's network badge; the AI assessment (with receipt check) is on the proposal page. The execution transaction is in the history |
+| 82–84 | Thanos MultiSig flow and proposal screen | Equivalent | The review shows action, asset, amount, recipient, contract, function, decoded and raw calldata, simulation, required and current approvals, timing and expiry, policy warnings and fee; the network is in the app's network badge; the AI assessment (with receipt check) is on the proposal page. The execution transaction is in the history. Thanos MultiSig in Thanos Wallet follows the §82 creation flow and shows the §83 fields in order (Thanos-Wallet PR #52, not merged yet) |
 | 85 | Canonical JSON proposal exchange; digest derived from data, not a supplied hash | Equivalent | Approval bundles and prepared-batch files carry the data; the digest is always recomputed from chain data. The draft's exact JSON shape is not yet offered as an export |
 | 86 | AI assessment JSON | Equivalent | SDK receipt and assessment objects; not in the draft's exact shape |
 | 89 | Generic logic must not hard-code chain 9005 | Meets | Chain ID comes from the EIP-712 domain at runtime |

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect } from "chai";
 import { ethers } from "hardhat";
 import { loadFixture } from "@nomicfoundation/hardhat-network-helpers";
@@ -30,6 +32,17 @@ describe("04 · Off-chain signatures, replay protection and contract signers", f
       expected.verifyingContract,
     ]);
     await expect(account.approvalDigest(99)).to.be.revertedWithCustomError(account, "ProposalNotFound");
+  });
+
+  it("uses the type strings and domain of the shared LEP100-15 signing vectors", async function () {
+    // conformance/lep100-15.signing-vectors.json: the vectors other implementations check against
+    // (generated and cross-checked by packages/sdk/test/signing-vectors.test.ts).
+    const shared = JSON.parse(readFileSync(join(__dirname, "..", "conformance", "lep100-15.signing-vectors.json"), "utf8"));
+    const { account } = await loadFixture(baseFixture);
+    expect(await account.CALL_TYPEHASH()).to.equal(shared.types.typehashes.Call);
+    expect(await account.APPROVAL_TYPEHASH()).to.equal(shared.types.typehashes.Approval);
+    const d = await account.eip712Domain();
+    expect([d.name, d.version]).to.deep.equal([shared.vectors[0].domain.name, shared.vectors[0].domain.version]);
   });
 
   it("a relayer executes with signatures collected off-chain (gasless for signers)", async function () {

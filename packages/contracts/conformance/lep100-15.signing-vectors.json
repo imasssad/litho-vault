@@ -1,0 +1,261 @@
+{
+  "standard": "LEP100-15",
+  "profile": "Litho Vault EIP-712 profile, version 1 (docs/LEP100_15_EVM_PROFILE.md)",
+  "status": "Proposed to the LEP100-15 standard owners; not agreed yet",
+  "types": {
+    "EIP712Domain": "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)",
+    "Call": "Call(address target,uint256 value,bytes data)",
+    "Approval": "Approval(uint256 proposalId,Call[] calls,bytes32 metadataHash,uint64 executableAt,uint64 validUntil,uint64 configEpoch)Call(address target,uint256 value,bytes data)",
+    "typehashes": {
+      "EIP712Domain": "0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f",
+      "Call": "0x84fa2cf05cd88e992eae77e851af68a4ee278dcff6ef504e487a55b3baadfbe5",
+      "Approval": "0xf12d0633fa40a428c45a8ba0a569729f2fb2bc7c8747a4c37c2e0cd8b2fff70a"
+    }
+  },
+  "keys": "privateKey = keccak256(utf8(signer.keySeed)); test keys only, never fund them",
+  "vectors": [
+    {
+      "name": "native-transfer-9005",
+      "description": "One LITHO transfer on Lithosphere Mainnet; no metadata, no expiry",
+      "domain": {
+        "name": "LithoVault",
+        "version": "1",
+        "chainId": "9005",
+        "verifyingContract": "0xF93C532E028790aE13d1803eff1a4260d3a8b2fD"
+      },
+      "message": {
+        "proposalId": "1",
+        "calls": [
+          {
+            "target": "0x8b7771C4C480EA3139026B0eD5006BA2fD7EC0B4",
+            "value": "1500000000000000000",
+            "data": "0x"
+          }
+        ],
+        "metadataHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "executableAt": "1790000000",
+        "validUntil": "0",
+        "configEpoch": "0"
+      },
+      "expected": {
+        "domainSeparator": "0x73e5cf5752a084fadfc53c86bff92c0e8ef5daaab127c44937f17c6a6367dac4",
+        "callHashes": [
+          "0x3612638f84cd5a7f77e1b417865ffb0dd016f42409f3df88ba7921d119a07bbd"
+        ],
+        "callsHash": "0xd5fdef2c99a3abbba0fb45dad92a25795dc6af0187ca31d4b9c95f777fb32634",
+        "structHash": "0x31aac18fd4041ee6bc8c97fceda408aadfea3d72b641ca7305069ea89b8365f4",
+        "digest": "0x9fa768e38cd70d248c29194105408da07ebe24ee1044ac7275eb28b0ff12480e"
+      },
+      "signer": {
+        "keySeed": "LEP100-15 test vector signer 1",
+        "address": "0x4d7A04f1A313431FE3fB56De752DdF2D50FE362c"
+      },
+      "signature": {
+        "r": "0x58f0626c602482beca71ae9b9b12f8b6b56b46ef139ea218aa645534d5652027",
+        "s": "0x464c5fc0f3bac6e1a29d244a15f2532e14b4b37147a4b13cd00e7e921f6dad70",
+        "v": 27,
+        "bytes": "0x58f0626c602482beca71ae9b9b12f8b6b56b46ef139ea218aa645534d5652027464c5fc0f3bac6e1a29d244a15f2532e14b4b37147a4b13cd00e7e921f6dad701b"
+      }
+    },
+    {
+      "name": "native-transfer-700777",
+      "description": "The same proposal on Makalu (chain 700777): only the domain differs, and so does the digest",
+      "domain": {
+        "name": "LithoVault",
+        "version": "1",
+        "chainId": "700777",
+        "verifyingContract": "0xF93C532E028790aE13d1803eff1a4260d3a8b2fD"
+      },
+      "message": {
+        "proposalId": "1",
+        "calls": [
+          {
+            "target": "0x8b7771C4C480EA3139026B0eD5006BA2fD7EC0B4",
+            "value": "1500000000000000000",
+            "data": "0x"
+          }
+        ],
+        "metadataHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "executableAt": "1790000000",
+        "validUntil": "0",
+        "configEpoch": "0"
+      },
+      "expected": {
+        "domainSeparator": "0xb68a8ef87e424a2bf0563fef3d7951799147f866c7ebdfb921f52d11550ada95",
+        "callHashes": [
+          "0x3612638f84cd5a7f77e1b417865ffb0dd016f42409f3df88ba7921d119a07bbd"
+        ],
+        "callsHash": "0xd5fdef2c99a3abbba0fb45dad92a25795dc6af0187ca31d4b9c95f777fb32634",
+        "structHash": "0x31aac18fd4041ee6bc8c97fceda408aadfea3d72b641ca7305069ea89b8365f4",
+        "digest": "0xe343b0c243c2eb686fac7eea71982b0b7bac509d8543c820c34f1fbc820af80f"
+      },
+      "signer": {
+        "keySeed": "LEP100-15 test vector signer 1",
+        "address": "0x4d7A04f1A313431FE3fB56De752DdF2D50FE362c"
+      },
+      "signature": {
+        "r": "0x6262ddcd3a2bda9d8cbace175e29aa77153c9d3587c3b04f29c6650b4fb8d103",
+        "s": "0x7dc916a4ae68350dee923630a625bbb480813c852dda95af25dc01ea432691e6",
+        "v": 27,
+        "bytes": "0x6262ddcd3a2bda9d8cbace175e29aa77153c9d3587c3b04f29c6650b4fb8d1037dc916a4ae68350dee923630a625bbb480813c852dda95af25dc01ea432691e61b"
+      }
+    },
+    {
+      "name": "token-transfer-with-metadata-and-expiry",
+      "description": "An LEP100/ERC-20 transfer with a metadata hash, a timelocked start and an expiry, under configuration epoch 3",
+      "domain": {
+        "name": "LithoVault",
+        "version": "1",
+        "chainId": "9005",
+        "verifyingContract": "0xF93C532E028790aE13d1803eff1a4260d3a8b2fD"
+      },
+      "message": {
+        "proposalId": "7",
+        "calls": [
+          {
+            "target": "0x3fF125DCe8f942966Aae21d12FDC0F0c9F068B91",
+            "value": "0",
+            "data": "0xa9059cbb0000000000000000000000008b7771c4c480ea3139026b0ed5006ba2fd7ec0b400000000000000000000000000000000000000000000000d8d726b7177a80000"
+          }
+        ],
+        "metadataHash": "0x5b206131b9ff819acaa22be27da076585aa10facf1eebc6cce5a1ff9cbcc215b",
+        "executableAt": "1790086400",
+        "validUntil": "1790690000",
+        "configEpoch": "3"
+      },
+      "expected": {
+        "domainSeparator": "0x73e5cf5752a084fadfc53c86bff92c0e8ef5daaab127c44937f17c6a6367dac4",
+        "callHashes": [
+          "0xdb0e4bf5c14be6a73baf7f690732565bcb1427c018b9cd8b73b72c4e44212a9c"
+        ],
+        "callsHash": "0xbb250a7a1fd3f352e7d9efb99dcc80a451df0b17ecdd906563b3a72ae3e78b2b",
+        "structHash": "0x35f1540c913c3c3e4732a77661cfee88be2391dd546066bbc0620189faf33a38",
+        "digest": "0x9daf402b9547b468eb55c8e1fae04b03a5529fc4d46e09f5f7852160e6ef6830"
+      },
+      "signer": {
+        "keySeed": "LEP100-15 test vector signer 2",
+        "address": "0x135f4a7B1DD2ebB563734B8f6FB6eC047d7B8B14"
+      },
+      "signature": {
+        "r": "0xc07b06f49efd93c80adec0a444ba48e9036160fe45beadb3dc8245fc44a72a02",
+        "s": "0x32a09a02f31f128afcf3ac265589e0cd687a7cf60c96f449e6b4d477d7065557",
+        "v": 27,
+        "bytes": "0xc07b06f49efd93c80adec0a444ba48e9036160fe45beadb3dc8245fc44a72a0232a09a02f31f128afcf3ac265589e0cd687a7cf60c96f449e6b4d477d70655571b"
+      }
+    },
+    {
+      "name": "batch-of-three",
+      "description": "An atomic batch: LITHO transfer, token approval, and a call with value and calldata to another account",
+      "domain": {
+        "name": "LithoVault",
+        "version": "1",
+        "chainId": "9005",
+        "verifyingContract": "0x2FD7214F8344D972d2f09EaD916aAA1AA922232a"
+      },
+      "message": {
+        "proposalId": "42",
+        "calls": [
+          {
+            "target": "0x8b7771C4C480EA3139026B0eD5006BA2fD7EC0B4",
+            "value": "1",
+            "data": "0x"
+          },
+          {
+            "target": "0x3fF125DCe8f942966Aae21d12FDC0F0c9F068B91",
+            "value": "0",
+            "data": "0x095ea7b3000000000000000000000000f93c532e028790ae13d1803eff1a4260d3a8b2fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          },
+          {
+            "target": "0xF93C532E028790aE13d1803eff1a4260d3a8b2fD",
+            "value": "1000000000000000000",
+            "data": "0xdeadbeef"
+          }
+        ],
+        "metadataHash": "0x837e06153b815d15ba966fa8c53d272de5559cea7b50057e96bd260b3feab973",
+        "executableAt": "1790000000",
+        "validUntil": "1800000000",
+        "configEpoch": "7"
+      },
+      "expected": {
+        "domainSeparator": "0x1e31b7ff590737fcf97f952d261a31245ef4113d5d901b988581f0840404917c",
+        "callHashes": [
+          "0x30d5ddad191917ad67eb90142a2ab4f38b94712e7aa3df12ea97897120002781",
+          "0xfb872fdb191c4933f13b0468222f638012e0072b9043fc0855910b42dbb33b80",
+          "0x0c0ab3a31983edbb4ec5714c0b45c422ad84a5309225bde27c01fffa8200b6e3"
+        ],
+        "callsHash": "0x7de6a3b247003ba50a3eba6469963a0b39df9f075b42d40fed50f2e5f2269007",
+        "structHash": "0x7424136cb0eac88e2703af13a55d3c847c2915883e83ef699d35d9dd94ae88b2",
+        "digest": "0x00da4c55ba757a2a9b9a478ef714a7697343977512ca8d29c14ea6d853ca136c"
+      },
+      "signer": {
+        "keySeed": "LEP100-15 test vector signer 3",
+        "address": "0x439C2c8bAF9Ee1e16091b66bdd75E4f557352363"
+      },
+      "signature": {
+        "r": "0xbec42e2a5a701e62ed9959c999e14249cef51025fbaafe8e9b548192b456079a",
+        "s": "0x4de8f1312e74a8ae9c5c2848101d828261c82920a0267ce0b287aeaa4e1a73af",
+        "v": 27,
+        "bytes": "0xbec42e2a5a701e62ed9959c999e14249cef51025fbaafe8e9b548192b456079a4de8f1312e74a8ae9c5c2848101d828261c82920a0267ce0b287aeaa4e1a73af1b"
+      }
+    },
+    {
+      "name": "maximum-values",
+      "description": "Every integer at its maximum: proposal ID 2^256-1, value 2^256-1, times and epoch 2^64-1",
+      "domain": {
+        "name": "LithoVault",
+        "version": "1",
+        "chainId": "9005",
+        "verifyingContract": "0x2FD7214F8344D972d2f09EaD916aAA1AA922232a"
+      },
+      "message": {
+        "proposalId": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+        "calls": [
+          {
+            "target": "0x8b7771C4C480EA3139026B0eD5006BA2fD7EC0B4",
+            "value": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+            "data": "0x00"
+          }
+        ],
+        "metadataHash": "0xb3e4a8b42cc6ca791003100de208bf7bf23de2da2db3cb17f74c4327c6fe24d9",
+        "executableAt": "18446744073709551615",
+        "validUntil": "18446744073709551615",
+        "configEpoch": "18446744073709551615"
+      },
+      "expected": {
+        "domainSeparator": "0x1e31b7ff590737fcf97f952d261a31245ef4113d5d901b988581f0840404917c",
+        "callHashes": [
+          "0x4eeed26b417d55e389846655932a2b96bddb312f0c7009051616807a4dd6ba4d"
+        ],
+        "callsHash": "0xc89be91bd356ec70ba19e467dea9f655d5c1a6f793dfcdb58f7a0b77d1fd3abe",
+        "structHash": "0xb58aaebe4d5af7f0cb9f049e57759b505bd6d8a5f523506c4d76bf2bbdc5fa8f",
+        "digest": "0xd5621c57a5c58f41b3b881930b5ab504a8ce197de9e890ab0e94e22aa8ee4278"
+      },
+      "signer": {
+        "keySeed": "LEP100-15 test vector signer 1",
+        "address": "0x4d7A04f1A313431FE3fB56De752DdF2D50FE362c"
+      },
+      "signature": {
+        "r": "0xd98dcccba5555728c11b4b39ac24f7b7f129981bb22ac8c957d351aad7f9b104",
+        "s": "0x36ad80d637491cf39e2776468b7c032ea49b335ad430db4fdc1cbe395924c738",
+        "v": 27,
+        "bytes": "0xd98dcccba5555728c11b4b39ac24f7b7f129981bb22ac8c957d351aad7f9b10436ad80d637491cf39e2776468b7c032ea49b335ad430db4fdc1cbe395924c7381b"
+      }
+    }
+  ],
+  "negative": [
+    {
+      "name": "high-s",
+      "description": "native-transfer-9005's signature with s replaced by n - s and v flipped: the same signer recovers from it, but high-S must be rejected (malleability)",
+      "digest": "0x9fa768e38cd70d248c29194105408da07ebe24ee1044ac7275eb28b0ff12480e",
+      "signature": "0x58f0626c602482beca71ae9b9b12f8b6b56b46ef139ea218aa645534d5652027b9b3a03f0c45391e5d62dbb5ea0dacd0a5fa297567a3eefeefc3dffab0c893d11c",
+      "reject": true
+    },
+    {
+      "name": "cross-chain",
+      "description": "native-transfer-9005's signature presented for native-transfer-700777: it recovers to a different address, so it is not the signer's approval",
+      "digest": "0xe343b0c243c2eb686fac7eea71982b0b7bac509d8543c820c34f1fbc820af80f",
+      "signature": "0x58f0626c602482beca71ae9b9b12f8b6b56b46ef139ea218aa645534d5652027464c5fc0f3bac6e1a29d244a15f2532e14b4b37147a4b13cd00e7e921f6dad701b",
+      "reject": true
+    }
+  ]
+}
