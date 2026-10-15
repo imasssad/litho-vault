@@ -85,6 +85,6 @@ Every finding marked **Fixed** has a regression test, named in the last column.
 | RPC trust | The apps and the indexer trust the configured RPC for reads and simulation. Use a node you operate or a provider you trust; a lying RPC can mislead the review (not the contract). |
 | Indexer relay availability | The signature relay is a convenience; approvals can always be shared as files or links. |
 | AI attester | The AI guard trusts the configured attester key. Its operation and key custody are outside this repository. |
-| Native LithoVM | Not in scope: the public Lithic compiler emits placeholder bytecode (see README). |
+| Native Lithic/LithoVM | Not in scope: this is the EVM deployment track; no production Lithic compiler or native deployment path exists yet (see README). |
 | Store builds | iOS device and store builds need the client's Apple and Google accounts and certificates; CI produces a simulator build and an internally signed APK. |
 | Independent audit | Required before mainnet funding (Tasklist §14). |

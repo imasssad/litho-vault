@@ -93,7 +93,8 @@ Static analysis: Slither 0.11.6 runs in CI with `--fail-medium`; triaged detecto
 - No upgrade or pause mechanism, by design; incident response is per vault (see [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md)).
 - The threshold may not exceed the number of human signers; agents cannot approve configuration changes.
 - Budget accounting uses `block.timestamp` days (UTC).
-- Native LithoVM (Lithic) is out of scope: no production compiler is available.
+- Native Lithic/LithoVM is out of scope: this is the EVM deployment track on chain 9005. No
+  production Lithic compiler or native deployment path exists yet (README, "Deployment track").
 
 ## Contacts
 

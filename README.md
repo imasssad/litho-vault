@@ -118,6 +118,15 @@ Deployment to a testnet or mainnet goes through `packages/launch` (see the runbo
 - **EVM target Paris** and **OpenZeppelin 5.0.2**: the bytecode avoids newer opcodes (PUSH0, MCOPY, transient storage) until Lithosphere mainnet support for them is confirmed. OpenZeppelin 5.1+ uses MCOPY.
 - **Threshold ≤ human signers:** agents can never approve configuration changes, so a threshold that needed agents would lock the account's settings. Agents can still stand in for humans on payments, within their envelopes and the human minimum.
 - **No upgrades, no delegatecall from proposals:** accounts are clones of one fixed implementation. The implementation bytecode contains no DELEGATECALL, CALLCODE or SELFDESTRUCT (checked by a test).
-- **Native LithoVM (Lithic):** not in scope. The public Lithic compiler emits placeholder bytecode, so the native path waits for a production compiler from KaJ Labs.
+- **Deployment track:** these Solidity contracts are an **EVM deployment** on Lithosphere Mainnet
+  (chain 9005 exposes an EVM execution path). They are not a native Lithic/LithoVM deployment and are
+  not labelled as one.
+- **Native Lithic/LithoVM:** not possible yet (checked 2026-10-15). `lithc` 0.2.0 is a preview: its
+  EVM target is stateless, and its native LithoVM v9 target lacks synchronous calls and collection
+  storage, which LEP100-15 vaults need; `lithdev` cannot execute deployments; the public 9005 RPC does
+  not offer the native discovery methods. The native port needs, from the chain team: the production
+  compiler and runtime identities, the enabled native execution interface, the deployment transaction
+  format, and the source and artifact verification procedure. The 108 conformance vectors are data,
+  so the same tests can then run against the native runtime.
 
 See [docs/SECURITY_TEST_MATRIX.md](docs/SECURITY_TEST_MATRIX.md) and [docs/SECURITY_REVIEW_M2_M3.md](docs/SECURITY_REVIEW_M2_M3.md) for the security reports and known limits.
