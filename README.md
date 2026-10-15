@@ -26,6 +26,7 @@ Mainnet deployment and funding follow the independent audit ([docs/LAUNCH_RUNBOO
 | [SECURITY_REVIEW_M2_M3.md](docs/SECURITY_REVIEW_M2_M3.md) | Security review and hardening of the apps and services |
 | [CONFORMANCE_REPORT.md](docs/CONFORMANCE_REPORT.md) | All 108 LEP100-15 behaviour vectors and results |
 | [LEP100_15_EVM_PROFILE.md](docs/LEP100_15_EVM_PROFILE.md) | The signing and encoding choices this implementation makes where the LEP100-15 draft is still open |
+| [LEP100_15_COMPLIANCE.md](docs/LEP100_15_COMPLIANCE.md) | Every section of the LEP100-15 draft and where this implementation meets, matches or differs from it |
 | [ADDRESSES.md](docs/ADDRESSES.md) | Published contract addresses and code hashes |
 | [rehearsal/](docs/rehearsal) | Rehearsal reports |
 
