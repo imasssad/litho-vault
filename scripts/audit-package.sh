@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Builds the Litho Vault audit package: the exact sources of one commit, the build fingerprint and
+# every check's output, with a checksum list, in one zip to send to the auditors.
+#
+#   scripts/audit-package.sh                 # from the repository root, on a clean checkout
+#
+# Optional: AUDIT_FUZZ_RUNS (default 500; 0 skips the long fuzz run), SKIP_SLITHER=1 (when Slither
+# 0.11.6 is not installed; the package then says Slither was not run), ALLOW_DIRTY=1 (local trial
+# runs only: the results would not match the archived commit).
+#
+# Output: audit-package/litho-vault-audit-<tag or commit>/ and the .zip next to it.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+if [ -n "$(git status --porcelain --untracked-files=no)" ] && [ "${ALLOW_DIRTY:-}" != "1" ]; then
+  echo "The working tree has uncommitted changes; the package must match one commit. Commit or stash them first." >&2
+  exit 1
+fi
+
+commit=$(git rev-parse HEAD)
+tag=$(git describe --tags --exact-match HEAD 2>/dev/null || true)
+version=${tag:-$(git rev-parse --short=12 HEAD)}
+name="litho-vault-audit-$version"
+out="$root/audit-package/$name"
+fuzz_runs=${AUDIT_FUZZ_RUNS:-500}
+
+rm -rf "$out" "$out.zip"
+mkdir -p "$out/source" "$out/build" "$out/results" "$out/docs"
+
+step() { printf '\n== %s\n' "$1"; }
+# Runs a command, keeps its full output in a results file, and stops the build if it fails.
+record() {
+  local file=$1; shift
+  if ! "$@" 2>&1 | tee "$file"; then
+    echo "FAILED: $* (output in ${file#"$root"/})" >&2
+    exit 1
+  fi
+}
+
+step "Sources at $commit"
+git archive --format=tar.gz --prefix="litho-vault-$version/" -o "$out/source/litho-vault-$version.tar.gz" HEAD
+
+step "Compile"
+record "$out/build/compile.txt" npm run compile -w @litho-vault/contracts
+record "$out/build/fingerprint.txt" npm run --silent fingerprint -w @litho-vault/launch
+record "$out/build/contract-sizes.txt" npm run size -w @litho-vault/contracts
+mkdir -p "$out/build/abi"
+node -e '
+  const fs = require("node:fs"), path = require("node:path");
+  const [artifacts, dest] = process.argv.slice(1);
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+  for (const file of walk(path.join(artifacts, "contracts"))) {
+    if (!file.endsWith(".json") || file.endsWith(".dbg.json") || /[/\\](test|tools)[/\\]/.test(file)) continue;
+    const { contractName, abi } = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (abi.length) fs.writeFileSync(path.join(dest, `${contractName}.json`), JSON.stringify(abi, null, 2) + "\n");
+  }' packages/contracts/artifacts "$out/build/abi"
+
+step "Contract tests"
+record "$out/results/contract-tests.txt" npm test -w @litho-vault/contracts
+
+step "Coverage"
+record "$out/results/coverage.txt" npm run coverage -w @litho-vault/contracts
+cp -r packages/contracts/coverage "$out/results/coverage-html"
+# The gate's total includes tools/BatchSimulator.sol (never deployed); this is the audited code alone.
+node -e '
+  const data = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  let lt = 0, lh = 0, bt = 0, bh = 0;
+  for (const [file, c] of Object.entries(data)) {
+    if (/contracts[/\\](tools|test)[/\\]/.test(file)) continue;
+    const l = Object.values(c.l), b = Object.values(c.b).flat();
+    lt += l.length; lh += l.filter((n) => n > 0).length; bt += b.length; bh += b.filter((n) => n > 0).length;
+  }
+  console.log(`lines ${(100 * lh / lt).toFixed(1)}%, branches ${(100 * bh / bt).toFixed(1)}% (${bh} of ${bt})`);
+' packages/contracts/coverage.json > "$out/results/coverage-in-scope.txt"
+
+step "LEP100-15 behaviour suite"
+record "$out/results/conformance.txt" npm run conformance -w @litho-vault/contracts
+cp packages/contracts/conformance/report/conformance.md packages/contracts/conformance/report/conformance.json "$out/results/"
+cp packages/contracts/conformance/lep100-15.vectors.json "$out/results/"
+
+if [ "$fuzz_runs" != "0" ]; then
+  step "Fuzz tests at $fuzz_runs runs per property"
+  record "$out/results/fuzz-$fuzz_runs.txt" env FUZZ_RUNS="$fuzz_runs" npx -w @litho-vault/contracts hardhat test test/11.fuzz.test.ts
+fi
+
+step "Static analysis"
+if [ "${SKIP_SLITHER:-}" = "1" ]; then
+  echo "Slither was not run for this package (SKIP_SLITHER=1). CI runs it on every commit with --fail-medium." > "$out/results/slither.txt"
+  slither_version="not run"
+else
+  slither_version=$(slither --version)
+  (cd packages/contracts && record "$out/results/slither.txt" slither . --config-file slither.config.json --fail-medium --json "$out/results/slither.json")
+fi
+
+step "Signing path, deployment and address tests"
+record "$out/results/sdk-tests.txt" npm test -w @litho-vault/sdk
+record "$out/results/launch-tests.txt" npm test -w @litho-vault/launch
+
+step "Documents"
+for doc in AUDIT_HANDOFF SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
+  SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK ADDRESSES USER_GUIDE ENGINEERING; do
+  cp "docs/$doc.md" "$out/docs/"
+done
+cp README.md "$out/docs/PROJECT_README.md"
+cp docs/rehearsal/local-31337.md "$out/docs/REHEARSAL_LOCAL.md"
+
+# Figures for the cover page, read from the outputs above.
+passing() { grep -Eo '[0-9]+ passing' "$1" | tail -1 || echo "?"; }
+contract_tests=$(passing "$out/results/contract-tests.txt")
+coverage_total=$(grep -E '^TOTAL' "$out/results/coverage.txt" | tail -1 | sed 's/^TOTAL //')
+conformance_counts=$(grep -E 'passed, [0-9]+ failed' "$out/results/conformance.txt" | tail -1)
+sources_sha=$(grep -E '^sources' "$out/build/fingerprint.txt" | sed -E 's/.*sha256 //')
+sdk_tests=$(grep -E 'Tests +[0-9]+' "$out/results/sdk-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
+launch_tests=$(grep -E 'Tests +[0-9]+' "$out/results/launch-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
+account_size=$(grep -E '^LithoVaultAccount' "$out/build/contract-sizes.txt" | sed -E 's/^LithoVaultAccount +//')
+if [ "$fuzz_runs" != "0" ]; then
+  fuzz_row="| Fuzzing at $fuzz_runs runs per property | $(passing "$out/results/fuzz-$fuzz_runs.txt") | \`results/fuzz-$fuzz_runs.txt\` |"
+else
+  fuzz_row="| Long fuzz run | not run for this package (the contract tests above fuzz at 20 runs per property) | |"
+fi
+if [ "${SKIP_SLITHER:-}" = "1" ]; then
+  slither_result="not run"
+else
+  slither_result="$(grep -Eo '[0-9]+ result\(s\) found' "$out/results/slither.txt" | tail -1) after the triaged exclusions"
+fi
+
+cat > "$out/README.md" <<EOF
+# Litho Vault audit package — $version
+
+| | |
+|---|---|
+| Repository | https://github.com/imasssad/litho-vault |
+| Commit | \`$commit\`${tag:+ (tag \`$tag\`)} |
+| Built | $(date -u +%Y-%m-%dT%H:%M:%SZ) |
+| Toolchain | Node.js $(node --version), npm $(npm --version), solc 0.8.36 (npm package, EVM Paris, optimizer 200 runs, viaIR), Slither $slither_version |
+| Sources SHA-256 | \`$sources_sha\` (from \`build/fingerprint.txt\`; the mainnet deployment record must show the same value) |
+
+## Results in this package
+
+| Check | Result | File |
+|---|---|---|
+| Contract tests (unit, security, property and stateful fuzzing, gas limits) | $contract_tests | \`results/contract-tests.txt\` |
+| Coverage of the audited contracts | $(cat "$out/results/coverage-in-scope.txt") | \`results/coverage-in-scope.txt\`, \`results/coverage-html/index.html\` |
+| Coverage gate (95% lines / 90% branches; total includes the never-deployed simulator) | $coverage_total | \`results/coverage.txt\` |
+| LEP100-15 behaviour suite | $conformance_counts | \`results/conformance.md\`, \`results/conformance.json\` |
+$fuzz_row
+| Slither 0.11.6 (fails on medium or higher; triage in \`docs/SECURITY_TEST_MATRIX.md\`) | $slither_result | \`results/slither.txt\`, \`results/slither.json\` |
+| Contract size (EIP-170, 24,576 bytes) | LithoVaultAccount $account_size; all others well below | \`build/contract-sizes.txt\` |
+| SDK (signing path, decoding, \`litho1\` addresses) | $sdk_tests | \`results/sdk-tests.txt\` |
+| Deployment and verification tooling | $launch_tests | \`results/launch-tests.txt\` |
+
+## Contents
+
+- \`source/\`: the repository at the commit above (\`git archive\`). Reproduce every result with the
+  commands in \`docs/AUDIT_HANDOFF.md\`, "Build and reproduce".
+- \`build/\`: compiler output log, build fingerprint, contract sizes, ABIs.
+- \`results/\`: the full output of every check.
+- \`docs/\`: start with \`AUDIT_HANDOFF.md\` (scope, threat model, invariants, known limits), then
+  \`SECURITY_TEST_MATRIX.md\`, \`LEP100_15_EVM_PROFILE.md\` and \`LEP100_15_COMPLIANCE.md\`.
+- \`SHA256SUMS\`: checksums of every file above.
+EOF
+
+(cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+(cd "$root/audit-package" && zip -qr "$name.zip" "$name")
+
+step "Done"
+echo "Package: ${out#"$root"/}.zip ($(du -h "$out.zip" | cut -f1))"
+echo "SHA-256: $(sha256sum "$out.zip" | cut -d' ' -f1)"

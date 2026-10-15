@@ -34,3 +34,6 @@ packages/contracts/conformance/report/
 deployments/rehearsal/local-*
 deployments/sources/local-*
 apps/web/screenshots
+
+# Audit package (scripts/audit-package.sh)
+audit-package/

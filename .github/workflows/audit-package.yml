@@ -1,0 +1,59 @@
+name: audit-package
+
+# Builds the audit package for one commit or tag (scripts/audit-package.sh): the exact sources, the
+# build fingerprint and the full output of every contract check, with checksums, as one zip to
+# send to the auditors (docs/AUDIT_HANDOFF.md). Read-only: no secrets, no writes to the repository.
+on:
+  workflow_dispatch:
+    inputs:
+      fuzz_runs:
+        description: Fuzz runs per property (0 skips the long fuzz run)
+        default: "500"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Tags, so the package is named after the release it was built from.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm ci
+      - run: pip install slither-analyzer==0.11.6
+      - name: Build the package
+        env:
+          AUDIT_FUZZ_RUNS: ${{ inputs.fuzz_runs || '500' }}
+        run: scripts/audit-package.sh
+      - name: Summary
+        id: summary
+        run: |
+          dir=$(ls -d audit-package/litho-vault-audit-*/ | head -1)
+          cat "$dir/README.md" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo
+            echo "Package SHA-256: \`$(sha256sum audit-package/*.zip | cut -d' ' -f1)\`"
+            echo
+            echo "Download it from this run's artifacts and send it with docs/AUDIT_HANDOFF.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "name=$(basename "$dir")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.summary.outputs.name }}
+          path: audit-package/*.zip
+          # The zip is already compressed.
+          compression-level: 0
+          retention-days: 90

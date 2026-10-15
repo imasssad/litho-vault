@@ -48,6 +48,12 @@ Every finding marked **Fixed** has a regression test, named in the last column.
   proposal is ready, the vault's real `execute`; failures block approval in the UI.
 - Signature bundles: size-capped (100 signatures, 4 KiB each), bound to chain, vault, proposal, epoch
   and digest; non-signers are rejected before any RPC call; low-s ECDSA or EIP-1271, as on-chain.
+- `litho1…` addresses (as Thanos Wallet shows accounts) are accepted wherever an address is typed:
+  BIP-173 bech32 with prefix `litho` and a 20-byte payload only; a checksum error, mixed case, another
+  prefix or another length is refused rather than corrected. They are converted to the same 20-byte
+  address before anything is encoded or signed, so one account typed in both forms is one signer.
+  Contracts are always shown as `0x`. (`packages/sdk/test/address.test.ts`, cross-checked against
+  an independent bech32 implementation; `apps/web/e2e/flows.spec.ts` "litho1 addresses".)
 
 **Indexer and API (Tasklist §10)**
 - Read-only data; contract state stays the source of truth (the apps read the chain, the indexer is a cache).
