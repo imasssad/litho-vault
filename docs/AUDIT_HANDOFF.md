@@ -23,7 +23,9 @@ must match the mainnet deployment record (the key ceremony checks this).
 ## Status at handoff
 
 - Lithosphere Mainnet (chain 9005) is live. Litho Vault's system contracts are **not yet deployed**
-  to it: deployment follows this audit, from the audited tag, through the key ceremony.
+  to it: deployment follows this audit, from the audited tag, through the key ceremony, and only once
+  the findings and their acceptance are recorded and approved ([MAINNET_APPROVAL.md](MAINNET_APPROVAL.md)).
+  Handing over this package does not by itself establish acceptance.
 - LEP100-15 is a draft (KaJ Labs, `KaJLabs/lithic`), with 12 encoding values still open and no
   official conformance suite. This is an **EVM implementation of the draft**, not a certified or
   native Lithic/LithoVM implementation. The choices for the open values are in
@@ -95,7 +97,7 @@ something other than what they see:
 git checkout <tag>
 npm ci                                              # Node.js 22; lockfile-only, registry sources
 npm run compile -w @litho-vault/contracts           # solc 0.8.36 from the npm package, no download
-npm test -w @litho-vault/contracts                  # 165 tests: unit, security, property and stateful fuzzing, gas limits
+npm test -w @litho-vault/contracts                  # 166 tests: unit, security, property and stateful fuzzing, gas limits
 npm run coverage -w @litho-vault/contracts          # fails below 95% lines / 90% branches
 npm run conformance -w @litho-vault/contracts       # 108 LEP100-15 behaviour vectors
 FUZZ_RUNS=500 npm run test:fuzz -w @litho-vault/contracts

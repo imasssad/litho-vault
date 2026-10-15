@@ -127,10 +127,14 @@ Then change the root password (`passwd`), and for https point a domain at the se
 2. Send the auditor the tag and [AUDIT_HANDOFF.md](AUDIT_HANDOFF.md).
 3. Fixes from the audit go on a branch, are re-tested, and produce a new tag (`v1.0.1`, …). Mainnet
    uses only the tag the auditor signed off.
+4. Record the approval ([MAINNET_APPROVAL.md](MAINNET_APPROVAL.md)): audit findings and their
+   acceptance, the exact build, the funded deployer, the deployment plan and the (absent) admin
+   settings, approved by the chain owner and the technical approver, committed as
+   `deployments/approvals/mainnet-9005.json`. Without it the mainnet deploy refuses to start.
 
 ## 5. Mainnet deployment
 
-Follow [KEY_CEREMONY.md](KEY_CEREMONY.md). In short, on the ceremony machine at the audited tag:
+Only after the approval record is merged (§4). Follow [KEY_CEREMONY.md](KEY_CEREMONY.md). In short, on the ceremony machine at the audited tag:
 
 ```bash
 git checkout v1.0.x && npm ci && npm run compile -w @litho-vault/contracts

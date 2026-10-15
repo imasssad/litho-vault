@@ -1,9 +1,24 @@
 // Deploys the system contracts and writes deployments/<network>-<chainId>.json.
 //   NETWORK=testnet RPC_URL=… CHAIN_ID=… DEPLOYER_PRIVATE_KEY=… npm run deploy -w @litho-vault/launch
 //   NETWORK=mainnet CONFIRM_MAINNET=YES DEPLOYER_PRIVATE_KEY=… npm run deploy -w @litho-vault/launch
+// Mainnet also needs deployments/approvals/mainnet-9005.json approving this build and deployer.
 import { existsSync } from "node:fs";
 import { formatEther, parseEther } from "ethers";
-import { connect, deploySystem, formatChecks, recordPath, requireMainnetConfirmation, targetFromEnv, verifyDeployment, walletFromKey, writeRecord } from "../src";
+import {
+  SYSTEM_CONTRACTS,
+  buildFingerprint,
+  connect,
+  deploySystem,
+  formatChecks,
+  gitCommit,
+  recordPath,
+  requireMainnetApproval,
+  requireMainnetConfirmation,
+  targetFromEnv,
+  verifyDeployment,
+  walletFromKey,
+  writeRecord,
+} from "../src";
 
 const target = targetFromEnv();
 requireMainnetConfirmation(target);
@@ -14,6 +29,10 @@ if (existsSync(file) && process.env.OVERWRITE_RECORD !== "YES") {
 const provider = await connect(target);
 const deployer = walletFromKey(process.env.DEPLOYER_PRIVATE_KEY, provider, "the deployer");
 console.log(`Deploying to ${target.label} (chain ${target.chainId}) from ${deployer.address}`);
+// Mainnet only: the committed approval record must approve this exact build and this deployer
+// (docs/MAINNET_APPROVAL.md). Nothing is sent before this check.
+const { name, source } = SYSTEM_CONTRACTS.implementation;
+requireMainnetApproval(target, { sourcesSha256: buildFingerprint(source, name).sourcesSha256, commit: gitCommit(), deployer: deployer.address });
 // Deploying the five contracts costs well under 0.1 LITHO at normal gas prices; stop before the
 // first transaction rather than half way through.
 const minimum = parseEther(process.env.MIN_DEPLOYER_BALANCE ?? "0.05");

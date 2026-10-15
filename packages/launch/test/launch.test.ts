@@ -17,7 +17,9 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DEV_MNEMONIC,
+  approvalProblems,
   deploySystem,
+  requireMainnetApproval,
   renderAddressesDoc,
   renderSdkModule,
   runRehearsal,
@@ -62,6 +64,46 @@ describe("network target", () => {
     expect(() => targetFromEnv({ NETWORK: "testnet", RPC_URL: "https://rpc.example" })).toThrow("CHAIN_ID");
     expect(() => targetFromEnv({ NETWORK: "testnet", RPC_URL: "https://rpc.example", CHAIN_ID: "9005" })).toThrow("mainnet");
     expect(targetFromEnv({ NETWORK: "mainnet" })).toMatchObject({ chainId: 9005, rpcUrl: "https://rpc-mainnet.litho.ai", local: false });
+  });
+});
+
+describe("mainnet approval (docs/MAINNET_APPROVAL.md)", () => {
+  const expected = { chainId: 9005, sourcesSha256: "a".repeat(64), commit: "c".repeat(40), deployer: "0x5FbDB2315678afecb367f032d93F642f64180aa3" };
+  const record = () => ({
+    schema: 1,
+    chainId: 9005,
+    build: { tag: "v1.0.1", commit: "c".repeat(40), sourcesSha256: "a".repeat(64) },
+    audit: { auditor: "Auditor", report: "audit/final.pdf", reportSha256: "b".repeat(64), openFindings: 0, acceptedRisks: [], acceptedBy: "Lithosphere Foundation", acceptedOn: "2026-11-02" },
+    deployer: { address: "0x5fbdb2315678afecb367f032d93f642f64180aa3", fundedBy: "Lithosphere Foundation treasury" },
+    deploymentPlan: { document: "docs/LAUNCH_RUNBOOK.md, docs/KEY_CEREMONY.md", approvedOn: "2026-11-03" },
+    initialSettings: { ownerOrAdmin: "none" },
+    approvals: [
+      { role: "chain owner", name: "Lithosphere Foundation", approvedOn: "2026-11-03", reference: "signed message" },
+      { role: "technical approver", name: "Technical approver", approvedOn: "2026-11-03", reference: "signed message" },
+    ],
+  });
+
+  it("approves only the exact build, commit and deployer, with an accepted audit and both approvers", () => {
+    expect(approvalProblems(record(), expected)).toEqual([]);
+    const other = record();
+    other.build.sourcesSha256 = "d".repeat(64);
+    other.audit.openFindings = 1 as 0;
+    other.deployer.address = "0x0000000000000000000000000000000000000001";
+    other.approvals = other.approvals.filter((a) => a.role !== "technical approver");
+    other.initialSettings.ownerOrAdmin = "multisig" as "none";
+    const problems = approvalProblems(other, expected).join("\n");
+    expect(problems).toMatch(/sourcesSha256 is d+; this build is a+/);
+    expect(problems).toMatch(/openFindings must be 0/);
+    expect(problems).toMatch(/this run's deployer is/);
+    expect(problems).toMatch(/no entry for the technical approver/);
+    expect(problems).toMatch(/ownerOrAdmin must be "none"/);
+    expect(approvalProblems(null, expected)).toEqual(["The approval record is not a JSON object"]);
+    expect(approvalProblems({ ...record(), build: { ...record().build, commit: "e".repeat(40) } }, expected).join()).toMatch(/this checkout is c+/);
+  });
+
+  it("is required on chain 9005 only; preparation never authorises a mainnet deployment by itself", () => {
+    expect(() => requireMainnetApproval({ chainId: 9005 }, expected)).toThrow(/no approval record at deployments\/approvals\/mainnet-9005\.json/);
+    expect(() => requireMainnetApproval({ chainId: 900523 }, expected)).not.toThrow();
   });
 });
 

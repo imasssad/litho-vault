@@ -9,6 +9,8 @@ name: deploy
 #   mainnet: secret DEPLOYER_PRIVATE_KEY; required reviewers; deployment branches/tags limited to v*
 #            optional variables RPC_URL, EXPLORER_API_URL; optional secret EXPLORER_API_KEY
 # Mainnet deployments must run from a version tag (the frozen release), never from a branch.
+# They also need the merged approval record deployments/approvals/mainnet-9005.json for exactly
+# this build and deployer (docs/MAINNET_APPROVAL.md); the deploy script refuses without it.
 on:
   workflow_dispatch:
     inputs:

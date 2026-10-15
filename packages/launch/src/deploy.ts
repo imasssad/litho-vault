@@ -37,7 +37,7 @@ export function recordPath(target: Pick<NetworkTarget, "label" | "chainId">) {
   return path.join(deploymentsDir(), `${target.label}-${target.chainId}.json`);
 }
 
-function gitCommit(): string | null {
+export function gitCommit(): string | null {
   try {
     return execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
   } catch {

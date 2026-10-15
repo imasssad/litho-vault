@@ -16,6 +16,9 @@ look-alike factory under the same identity. Vault owners' keys are never involve
 ## Before the day
 
 - The audited version is tagged (`v1.0.x`) and the tag is signed.
+- The approval record (`deployments/approvals/mainnet-9005.json`, [MAINNET_APPROVAL.md](MAINNET_APPROVAL.md))
+  is merged: it names this tag's commit and sources SHA-256, the accepted audit, this deployer address
+  and both approvals. The deploy script checks all of it before sending anything.
 - A clean machine: freshly installed OS, full-disk encryption, no browser extensions, network only for
   the RPC and npm. Node.js 22 from the official installer, its SHA-256 checked.
 - A funded deployer address: fund it with about 0.2 LITHO from the treasury shortly before the ceremony.
