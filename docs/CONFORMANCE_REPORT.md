@@ -1,6 +1,6 @@
 # LEP100-15 conformance report (evm profile)
 
-101 passed, 0 failed, 0 not applicable, 101 vectors.
+108 passed, 0 failed, 0 not applicable, 108 vectors.
 
 ## initialization
 
@@ -212,4 +212,16 @@
 |---|---|---|---|---|
 | `provenance-receipt` | added | PASS | ✅ pass | the on-chain assessment commits to its provenance receipt; a tampered receipt does not match |
 | `provenance-newer-only` | added | LEP15_AI_RECEIPT_INVALID | ✅ pass | an older assessment cannot replace a newer one |
+
+## emergency freeze
+
+| Vector | Origin | Expected | Result | Detail |
+|---|---|---|---|---|
+| `freeze-disabled` | milestone | LEP15_POLICY_VIOLATION | ✅ pass | the freeze is opt-in |
+| `freeze-non-signer` | milestone | LEP15_NOT_SIGNER | ✅ pass | only human signers can trigger a freeze |
+| `freeze-blocks-outflow` | milestone | LEP15_FROZEN | ✅ pass | a frozen vault executes no call out of the account |
+| `freeze-allows-configuration` | milestone | undefined | ✅ pass | owners can still change the configuration while frozen |
+| `freeze-lift` | milestone | undefined | ✅ pass | an approved proposal lifts the freeze early |
+| `freeze-expires` | milestone | undefined | ✅ pass | a freeze ends by itself after its duration |
+| `freeze-cooldown` | milestone | LEP15_POLICY_VIOLATION | ✅ pass | the signers who froze the vault cannot freeze it again during the cooldown |
 

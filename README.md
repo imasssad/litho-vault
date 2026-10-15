@@ -24,7 +24,8 @@ Mainnet deployment and funding follow the independent audit ([docs/LAUNCH_RUNBOO
 | [AUDIT_HANDOFF.md](docs/AUDIT_HANDOFF.md) | Scope, threat model and reproduction steps for the external audit |
 | [SECURITY_TEST_MATRIX.md](docs/SECURITY_TEST_MATRIX.md) | Contract security tests and Slither triage (Milestone 1) |
 | [SECURITY_REVIEW_M2_M3.md](docs/SECURITY_REVIEW_M2_M3.md) | Security review and hardening of the apps and services |
-| [CONFORMANCE_REPORT.md](docs/CONFORMANCE_REPORT.md) | All 101 LEP100-15 vectors and results |
+| [CONFORMANCE_REPORT.md](docs/CONFORMANCE_REPORT.md) | All 108 LEP100-15 behaviour vectors and results |
+| [LEP100_15_EVM_PROFILE.md](docs/LEP100_15_EVM_PROFILE.md) | The signing and encoding choices this implementation makes where the LEP100-15 draft is still open |
 | [ADDRESSES.md](docs/ADDRESSES.md) | Published contract addresses and code hashes |
 | [rehearsal/](docs/rehearsal) | Rehearsal reports |
 
@@ -76,7 +77,7 @@ One code base for every platform: shared React screens (web, extension, desktop)
 ## Repository layout
 
 ```text
-packages/contracts/    Solidity contracts, 143 tests, LEP100-15 conformance suite (101 vectors)
+packages/contracts/    Solidity contracts, 165 tests, LEP100-15 behaviour suite (108 vectors)
 packages/sdk/          TypeScript SDK: vaults, factory, EIP-712, review, simulation, fees, presets, wallets
 packages/app-core/     configuration, storage, wallet session, React context shared by the apps
 packages/ui/           React screens (web, extension, desktop)
@@ -126,7 +127,11 @@ Deployment to a testnet or mainnet goes through `packages/launch` (see the runbo
   storage, which LEP100-15 vaults need; `lithdev` cannot execute deployments; the public 9005 RPC does
   not offer the native discovery methods. The native port needs, from the chain team: the production
   compiler and runtime identities, the enabled native execution interface, the deployment transaction
-  format, and the source and artifact verification procedure. The 108 conformance vectors are data,
+  format, and the source and artifact verification procedure. The 108 behaviour vectors are data,
   so the same tests can then run against the native runtime.
+- **Standard status:** LEP100-15 is a draft that does not yet fix its signing bytes (hash inputs,
+  encodings, nonce rules). Until it does, this is an EVM implementation of the draft that passes its
+  own 108-case suite, not a certified LEP100-15 conformance claim. The choices it makes are listed in
+  [LEP100_15_EVM_PROFILE.md](docs/LEP100_15_EVM_PROFILE.md).
 
 See [docs/SECURITY_TEST_MATRIX.md](docs/SECURITY_TEST_MATRIX.md) and [docs/SECURITY_REVIEW_M2_M3.md](docs/SECURITY_REVIEW_M2_M3.md) for the security reports and known limits.
