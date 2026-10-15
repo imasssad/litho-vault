@@ -43,8 +43,10 @@ jobs:
       - name: Coverage (fails below 95% lines / 90% branches)
         run: npm run coverage -w @litho-vault/contracts
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: always()
         with:
+          retention-days: 7
           name: contracts-coverage
           path: packages/contracts/coverage/
 
@@ -60,8 +62,10 @@ jobs:
       - run: npm run compile -w @litho-vault/contracts
       - run: npm run conformance -w @litho-vault/contracts
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: always()
         with:
+          retention-days: 7
           name: conformance-report
           path: packages/contracts/conformance/report/
 
@@ -111,7 +115,7 @@ jobs:
       - run: npm test -w @litho-vault/extension
       - run: npm test -w @litho-vault/desktop
       - name: Redis server for the shared-state tests
-        run: sudo apt-get install -y -qq redis-server >/dev/null && redis-server --version
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq redis-server >/dev/null && redis-server --version
       - run: npm test -w @litho-vault/indexer
       - run: npm test -w @litho-vault/monitor
 
@@ -134,8 +138,10 @@ jobs:
       - name: Launch rehearsal on a local chain
         run: npm run rehearse -w @litho-vault/launch
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: always()
         with:
+          retention-days: 7
           name: rehearsal-local
           path: docs/rehearsal/local-31337.md
 
@@ -154,8 +160,10 @@ jobs:
       - name: Playwright (main flows against a local chain)
         run: npm run test:e2e -w @litho-vault/web
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: failure()
         with:
+          retention-days: 7
           name: web-e2e-report
           path: |
             apps/web/playwright-report/
@@ -179,7 +187,9 @@ jobs:
           npm run build -w @litho-vault/extension
           npm run package -w @litho-vault/extension
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
+          retention-days: 7
           name: extension-zip
           path: apps/extension/release/*.zip
 
