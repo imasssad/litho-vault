@@ -124,6 +124,12 @@ changes), `typed-data` and `signatures` (EIP-712, portable approval bundles), `d
 (the 14 fields), `simulate` (state-override simulation), `fees`, `policy`, `presets`, `ai`, `recovery`,
 `history`, `wallet` and `browser` (EIP-6963 discovery), `errors` (custom-error decoding).
 
+**Using the SDK in another repository.** `npm run pack -w @litho-vault/sdk` builds it to plain ESM
+JavaScript with type declarations and writes `packages/sdk/release/litho-vault-sdk-<version>.tgz`
+(ethers 6 is a peer dependency). Thanos Wallet vendors this file (`vendor/`, and `apps/mobile/vendor/`)
+for Thanos MultiSig; rebuild and replace it there when the SDK changes, in particular after the
+mainnet addresses are published, since the published deployment is what turns Thanos MultiSig on.
+
 ## Indexer API
 
 Base URL: the indexer's public address. All responses are JSON. Index data is for display: approvals
