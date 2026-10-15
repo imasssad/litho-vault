@@ -7,6 +7,7 @@ import {
   type Signer,
 } from "ethers";
 import { AITransactionGuardAbi, FreezeGuardAbi, LithoVaultAccountAbi, RecoveryGuardAbi, accountInterface } from "./abi";
+import { requireAddress } from "./address";
 import { toFreezeConfig } from "./freeze";
 import { DELAYABLE_FUNCTIONS, ADMIN_SELECTORS } from "./calls";
 import {
@@ -147,7 +148,7 @@ export class LithoVault {
   private readonly read: Contract;
 
   constructor(address: string, options: VaultOptions) {
-    this.address = getAddress(address);
+    this.address = requireAddress(address, "vault");
     this.provider = options.provider;
     this.signer = options.signer;
     this.read = new Contract(this.address, LithoVaultAccountAbi as unknown as string, this.provider);
@@ -295,23 +296,23 @@ export class LithoVault {
   }
 
   async targetAllowed(target: string): Promise<boolean> {
-    return Boolean(await this.fn("targetAllowed").staticCall(target));
+    return Boolean(await this.fn("targetAllowed").staticCall(requireAddress(target, "target")));
   }
 
   async targetDenied(target: string): Promise<boolean> {
-    return Boolean(await this.fn("targetDenied").staticCall(target));
+    return Boolean(await this.fn("targetDenied").staticCall(requireAddress(target, "target")));
   }
 
   async agentTargetAllowed(agent: string, target: string): Promise<boolean> {
-    return Boolean(await this.fn("agentTargetAllowed").staticCall(agent, target));
+    return Boolean(await this.fn("agentTargetAllowed").staticCall(requireAddress(agent, "agent"), requireAddress(target, "target")));
   }
 
   async agentSelectorAllowed(agent: string, selector: string): Promise<boolean> {
-    return Boolean(await this.fn("agentSelectorAllowed").staticCall(agent, selector));
+    return Boolean(await this.fn("agentSelectorAllowed").staticCall(requireAddress(agent, "agent"), selector));
   }
 
   async agentAssetLimit(agent: string, asset: string) {
-    const l = await this.fn("agentAssetLimit").staticCall(agent, asset);
+    const l = await this.fn("agentAssetLimit").staticCall(requireAddress(agent, "agent"), requireAddress(asset, "asset"));
     return { maxPerTx: BigInt(l.maxPerTx), maxPerDay: BigInt(l.maxPerDay) };
   }
 

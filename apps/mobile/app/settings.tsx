@@ -1,8 +1,9 @@
-import { Interface, isAddress } from "ethers";
+import { Interface } from "ethers";
 import { useState } from "react";
 import { View } from "react-native";
 import { useApp } from "@litho-vault/app-core";
 import { AddressField, AddressText, Button, Card, ErrorText, Field, KeyValue, Screen, T } from "../src/components/ui";
+import { isAnyAddress } from "@litho-vault/sdk";
 
 export default function Settings() {
   const { config, userData, updateUserData, session } = useApp();
@@ -26,13 +27,13 @@ export default function Settings() {
         {config.knownContracts.map((k) => (
           <View key={`c-${k.address}`} style={{ gap: 2 }}>
             <T bold>{k.label}</T>
-            <AddressText address={k.address} />
+            <AddressText address={k.address} as="contract" />
           </View>
         ))}
         {config.knownTokens.map((tk) => (
           <View key={`t-${tk.address}`} style={{ gap: 2 }}>
             <T bold>{tk.name && tk.name !== tk.symbol ? `${tk.symbol} · ${tk.name}` : tk.symbol}</T>
-            <AddressText address={tk.address} />
+            <AddressText address={tk.address} as="contract" />
           </View>
         ))}
       </Card>
@@ -49,7 +50,7 @@ export default function Settings() {
         <Field label="Label" value={label} onChangeText={setLabel} />
         <Button
           title="Add"
-          disabled={!isAddress(contact.trim()) || !label.trim()}
+          disabled={!isAnyAddress(contact) || !label.trim()}
           onPress={() => {
             void updateUserData((d) => ({ ...d, contacts: [...d.contacts, { address: contact.trim(), label: label.trim() }] }));
             setContact("");
@@ -62,7 +63,7 @@ export default function Settings() {
         <Field label="ABI (JSON)" value={abi} onChangeText={setAbi} multiline mono />
         <Button
           title="Save ABI"
-          disabled={!isAddress(abiAddress.trim()) || !abi.trim()}
+          disabled={!isAnyAddress(abiAddress) || !abi.trim()}
           onPress={() => {
             setError(null);
             try {
@@ -76,7 +77,7 @@ export default function Settings() {
         />
         <ErrorText error={error} />
         {userData.abis.map((a) => (
-          <AddressText key={a.address} address={a.address} />
+          <AddressText key={a.address} address={a.address} as="contract" />
         ))}
       </Card>
     </Screen>

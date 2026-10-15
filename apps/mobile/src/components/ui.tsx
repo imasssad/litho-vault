@@ -1,10 +1,22 @@
 import * as Clipboard from "expo-clipboard";
-import { getAddress, isAddress } from "ethers";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useColorScheme, type TextStyle, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useApp } from "@litho-vault/app-core";
-import { PROPOSAL_STATE_LABEL, SIGNER_TYPE_LABEL, identiconPattern, shortAddress, type ProposalState, type SignerType, type Warning } from "@litho-vault/sdk";
+import {
+  PROPOSAL_STATE_LABEL,
+  SIGNER_TYPE_LABEL,
+  identiconPattern,
+  isLithoAddress,
+  parseAddress,
+  shortAccount,
+  shortAddress,
+  toLithoAddress,
+  usesLithoAddresses,
+  type ProposalState,
+  type SignerType,
+  type Warning,
+} from "@litho-vault/sdk";
 
 // The Thanos palette, the same values as the web app's stylesheet.
 const LIGHT = {
@@ -169,19 +181,23 @@ export function Field({
   );
 }
 
+/** Takes litho1… or 0x… (the same account) and shows the other form; parse the value with `parseAddress`. */
 export function AddressField(props: { label: string; value: string; onChangeText: (v: string) => void; testID?: string }) {
-  const { registry } = useApp();
+  const { registry, config } = useApp();
   const t = useTheme();
+  const litho = usesLithoAddresses(config.chain.id);
   const v = props.value.trim();
-  const valid = isAddress(v);
+  const parsed = parseAddress(v);
+  const other = parsed ? (isLithoAddress(v) ? parsed : litho ? toLithoAddress(parsed) : parsed) : null;
+  const label = parsed ? registry.lookup(parsed)?.label : null;
   return (
     <View>
-      <Field {...props} mono placeholder="0x…" />
-      {v !== "" && !valid && <Text style={{ color: t.danger, fontSize: 12, marginTop: -6, marginBottom: 6 }}>Not a valid address</Text>}
-      {valid && (
+      <Field {...props} mono placeholder={litho ? "litho1… or 0x…" : "0x…"} />
+      {v !== "" && !parsed && <Text style={{ color: t.danger, fontSize: 12, marginTop: -6, marginBottom: 6 }}>Not a valid address</Text>}
+      {other && (
         <Text style={[styles.mono, { color: t.muted, fontSize: 11, marginTop: -6, marginBottom: 6 }]}>
-          {getAddress(v)}
-          {registry.lookup(v)?.label ? ` · ${registry.lookup(v)!.label}` : ""}
+          {other}
+          {label ? ` · ${label}` : ""}
         </Text>
       )}
     </View>
@@ -201,17 +217,22 @@ export function Identicon({ address, size = 18 }: { address: string; size?: numb
   );
 }
 
-export function AddressText({ address, full, noIcon }: { address: string; full?: boolean; noIcon?: boolean }) {
-  const { registry } = useApp();
+/** On Lithosphere, accounts show as litho1… (as in Thanos Wallet); contracts, vaults and tokens stay 0x…. */
+export function AddressText({ address, full, noIcon, as = "auto" }: { address: string; full?: boolean; noIcon?: boolean; as?: "auto" | "account" | "contract" }) {
+  const { registry, config } = useApp();
   const t = useTheme();
-  if (!isAddress(address)) return <T mono>{address}</T>;
-  const label = registry.lookup(address)?.label;
+  const a = parseAddress(address);
+  if (!a) return <T mono>{address}</T>;
+  const known = registry.lookup(a);
+  const contract = as === "contract" || (as === "auto" && !!known && known.kind !== "eoa");
+  const litho = !contract && usesLithoAddresses(config.chain.id);
+  const shown = litho ? toLithoAddress(a) : a;
   return (
-    <Pressable onLongPress={() => void Clipboard.setStringAsync(getAddress(address))} accessibilityHint="Long-press to copy" style={styles.address}>
-      {noIcon ? null : <Identicon address={address} />}
+    <Pressable onLongPress={() => void Clipboard.setStringAsync(shown)} accessibilityHint="Long-press to copy" style={styles.address}>
+      {noIcon ? null : <Identicon address={a} />}
       <Text style={{ color: t.text, flexShrink: 1 }}>
-        {label ? <Text style={{ fontWeight: "600" }}>{label} </Text> : null}
-        <Text style={styles.mono}>{full ? getAddress(address) : shortAddress(address, 6)}</Text>
+        {known?.label ? <Text style={{ fontWeight: "600" }}>{known.label} </Text> : null}
+        <Text style={styles.mono}>{full ? shown : litho ? shortAccount(a, config.chain.id, 6) : shortAddress(a, 6)}</Text>
       </Text>
     </Pressable>
   );

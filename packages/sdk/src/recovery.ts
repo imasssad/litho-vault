@@ -1,4 +1,5 @@
 import { Contract, getAddress, type ContractTransactionResponse, type Provider, type Signer } from "ethers";
+import { requireAddress } from "./address";
 import { RecoveryGuardAbi, recoveryGuardInterface } from "./abi";
 import type { Address, RecoveryConfig, RecoveryRequest } from "./types";
 
@@ -26,7 +27,7 @@ export class RecoveryGuardClient {
     private readonly provider: Provider,
     private readonly signer?: Signer,
   ) {
-    this.address = getAddress(address);
+    this.address = requireAddress(address, "recovery guard");
     this.read = new Contract(this.address, RecoveryGuardAbi as unknown as string, provider);
   }
 
@@ -80,7 +81,7 @@ export class RecoveryGuardClient {
   }
 
   async propose(vault: string, oldSigner: string, newSigner: string): Promise<ContractTransactionResponse> {
-    return this.write().getFunction("proposeRecovery")(vault, oldSigner, newSigner);
+    return this.write().getFunction("proposeRecovery")(requireAddress(vault, "vault"), requireAddress(oldSigner, "lost signer"), requireAddress(newSigner, "new signer"));
   }
 
   async approve(vault: string, id: bigint): Promise<ContractTransactionResponse> {

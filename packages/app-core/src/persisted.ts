@@ -1,4 +1,5 @@
-import { Interface, getAddress, isAddress } from "ethers";
+import { Interface } from "ethers";
+import { parseAddress } from "@litho-vault/sdk";
 import type { KeyValueStore } from "./storage";
 
 export interface SavedVault {
@@ -47,18 +48,19 @@ const list = <T>(value: unknown, max: number): T[] => (Array.isArray(value) ? (v
 export function sanitizeUserData(raw: unknown): UserData {
   const data = (raw ?? {}) as Partial<UserData>;
   const vaults = list<SavedVault>(data.vaults, USER_DATA_LIMITS.vaults)
-    .filter((v) => v && isAddress(v.address) && Number.isSafeInteger(v.chainId))
-    .map((v) => ({ address: getAddress(v.address), name: cleanLabel(v.name) || "Vault", chainId: v.chainId, addedAt: Number(v.addedAt) || 0 }));
+    // Either address form is read (an imported file may hold litho1…); 0x is what is stored.
+    .filter((v) => v && typeof v.address === "string" && parseAddress(v.address) && Number.isSafeInteger(v.chainId))
+    .map((v) => ({ address: parseAddress(v.address)!, name: cleanLabel(v.name) || "Vault", chainId: v.chainId, addedAt: Number(v.addedAt) || 0 }));
   const contacts = list<Contact>(data.contacts, USER_DATA_LIMITS.contacts)
-    .filter((c) => c && isAddress(c.address) && cleanLabel(c.label))
+    .filter((c) => c && typeof c.address === "string" && parseAddress(c.address) && cleanLabel(c.label))
     .map((c) => {
       const kind = c.kind === "person" || c.kind === "contract" ? c.kind : undefined;
       const note = cleanLabel(c.note, 200);
-      return { address: getAddress(c.address), label: cleanLabel(c.label), ...(kind ? { kind } : {}), ...(note ? { note } : {}) };
+      return { address: parseAddress(c.address)!, label: cleanLabel(c.label), ...(kind ? { kind } : {}), ...(note ? { note } : {}) };
     });
   const abis = list<SavedAbi>(data.abis, USER_DATA_LIMITS.abis)
     .filter((a) => {
-      if (!a || !isAddress(a.address) || typeof a.abi !== "string" || a.abi.length > 200_000) return false;
+      if (!a || typeof a.address !== "string" || !parseAddress(a.address) || typeof a.abi !== "string" || a.abi.length > 200_000) return false;
       try {
         new Interface(a.abi);
         return true;
@@ -66,7 +68,7 @@ export function sanitizeUserData(raw: unknown): UserData {
         return false;
       }
     })
-    .map((a) => ({ address: getAddress(a.address), abi: a.abi }));
+    .map((a) => ({ address: parseAddress(a.address)!, abi: a.abi }));
   const unique = <T extends { address: string }>(list: T[], extra: (x: T) => string = () => "") => {
     const seen = new Set<string>();
     return list.filter((x) => {

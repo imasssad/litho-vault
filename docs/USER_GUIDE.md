@@ -26,6 +26,12 @@ the switch to Lithosphere (chain 9005) in your wallet.
 
 You can also open any vault **watch-only**, without a wallet, to see its state.
 
+**Addresses.** On Lithosphere, an account has two forms, `litho1…` and `0x…`, for the same 20
+bytes. Like Thanos Wallet, Litho Vault shows people's addresses (your wallet, signers, recipients,
+contacts) as `litho1…`, with the `0x` form on hover; contracts, vaults and tokens stay `0x…`. Every
+address field accepts either form and shows the other one as you type, so you can check it before
+proposing. What is signed and sent on-chain is the same either way.
+
 ## 2. Create a vault
 
 **Create vault** → add the signers' addresses (wallets, hardware wallets, other vaults, or contract

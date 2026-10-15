@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isAddress, type ContractTransactionResponse, type Signer } from "ethers";
+import type { ContractTransactionResponse, Signer } from "ethers";
 import {
   LithoVault,
   RecoveryGuardClient,
   SignerType,
   describeError,
+  parseAddress,
   reviewDraft,
   reviewProposal,
   vaultHistory,
@@ -62,7 +63,7 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], pollMs?: 
 /** The vault at `address`, or null for a missing or malformed address (e.g. from a hand-edited link). */
 export function useVault(address: string | undefined): LithoVault | null {
   const { readProvider } = useApp();
-  return useMemo(() => (address && isAddress(address) ? new LithoVault(address, { provider: readProvider }) : null), [address, readProvider]);
+  return useMemo(() => (address && parseAddress(address) ? new LithoVault(address, { provider: readProvider }) : null), [address, readProvider]);
 }
 
 export function useSnapshot(address: string | undefined, pollMs = 15_000) {

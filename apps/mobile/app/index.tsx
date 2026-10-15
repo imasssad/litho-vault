@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { View } from "react-native";
 import { loadDashboard, saveLastWallet, useApp, useAsync } from "@litho-vault/app-core";
-import { formatAmount, shortAddress } from "@litho-vault/sdk";
+import { formatAmount, shortAccount, shortAddress } from "@litho-vault/sdk";
 import { AddressText, Badge, Button, Card, Identicon, Row, Screen, T } from "../src/components/ui";
 
 export default function Home() {
@@ -15,7 +15,7 @@ export default function Home() {
       <Card title="Wallet" right={<Badge tone={config.chain.testnet ? "warning" : "info"}>{config.chain.name}</Badge>}>
         {session ? (
           <Row>
-            <T>{session.address ? `${session.name} · ${shortAddress(session.address)}` : "Watch only"}</T>
+            <T>{session.address ? `${session.name} · ${shortAccount(session.address, config.chain.id)}` : "Watch only"}</T>
             <Button
               title="Disconnect"
               onPress={() => {
@@ -60,7 +60,7 @@ export default function Home() {
                 <Identicon address={v.address} size={36} />
                 <View style={{ flex: 1 }}>
                   <T bold>{v.name}</T>
-                  <AddressText address={v.address} noIcon />
+                  <AddressText address={v.address} noIcon as="contract" />
                 </View>
               </Row>
               <Button title="Open" kind="primary" onPress={() => router.push(`/vault/${v.address}`)} />

@@ -1,8 +1,7 @@
-import { isAddress } from "ethers";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { roleOf, useApp } from "@litho-vault/app-core";
-import { SignerType, adminCalls, isHumanSigner, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { isAnyAddress, SignerType, adminCalls, isHumanSigner, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { ProposeSheet } from "../../../src/components/review";
 import { AddressField, AddressText, Badge, Button, Card, Choice, Field, Row, T, TypeBadge } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
@@ -36,7 +35,7 @@ function SignersBody({ snapshot }: { snapshot: VaultSnapshot }) {
       <Card title="Signers">
         {snapshot.signers.map((s) => (
           <Row key={s.address}>
-            <AddressText address={s.address} />
+            <AddressText address={s.address} as={s.type === SignerType.CONTRACT ? "contract" : "auto"} />
             <TypeBadge type={s.type} />
             {s.type === SignerType.AGENT ? agentStatus(s.address) : null}
             {role === "signer" && (
@@ -71,12 +70,12 @@ function SignersBody({ snapshot }: { snapshot: VaultSnapshot }) {
               onChange={setType}
             />
             <Field label="New threshold" value={addThreshold} onChangeText={setAddThreshold} keyboardType="numeric" />
-            <Button title="Propose" kind="primary" disabled={!isAddress(addr.trim()) || !isCount(addThreshold)} onPress={() => setPending({ title: "Add signer", calls: [admin.addSigner(addr.trim(), type as SignerType, Number(addThreshold))] })} />
+            <Button title="Propose" kind="primary" disabled={!isAnyAddress(addr) || !isCount(addThreshold)} onPress={() => setPending({ title: "Add signer", calls: [admin.addSigner(addr.trim(), type as SignerType, Number(addThreshold))] })} />
           </Card>
           <Card title="Replace a signer">
             <Choice options={snapshot.signers.map((s) => ({ value: s.address, label: `${s.address.slice(0, 8)}…` }))} value={oldSigner} onChange={setOldSigner} />
             <AddressField label="New address" value={newSigner} onChangeText={setNewSigner} />
-            <Button title="Propose" kind="primary" disabled={!oldSigner || !isAddress(newSigner.trim())} onPress={() => setPending({ title: "Replace signer", calls: [admin.replaceSigner(oldSigner, newSigner.trim())] })} />
+            <Button title="Propose" kind="primary" disabled={!oldSigner || !isAnyAddress(newSigner)} onPress={() => setPending({ title: "Replace signer", calls: [admin.replaceSigner(oldSigner, newSigner.trim())] })} />
           </Card>
           <Card title="Change the threshold">
             <Field label={`Threshold (1–${humans})`} value={threshold} onChangeText={setThreshold} keyboardType="numeric" />

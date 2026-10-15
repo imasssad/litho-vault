@@ -1,4 +1,3 @@
-import { isAddress } from "ethers";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
@@ -6,6 +5,7 @@ import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
 import type { VaultSnapshot } from "@litho-vault/sdk";
 import { FrozenBanner } from "./freeze";
 import { AddressText, Badge, Button, ErrorText, Identicon, Loading, Screen, T } from "./ui";
+import { isAnyAddress } from "@litho-vault/sdk";
 
 const SECTIONS = [
   ["", "Overview"],
@@ -24,7 +24,7 @@ export function VaultScreen({ address, children }: { address: string; children: 
   const snapshot = useSnapshot(address);
   const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
   const role = roleOf(snapshot.data, session?.address);
-  if (!isAddress(address)) {
+  if (!isAnyAddress(address)) {
     return (
       <Screen>
         <ErrorText error="Invalid vault address" />
@@ -40,7 +40,7 @@ export function VaultScreen({ address, children }: { address: string; children: 
             <T bold style={{ fontSize: 20 }}>
               {saved?.name ?? "Vault"}
             </T>
-            <AddressText address={address} noIcon />
+            <AddressText address={address} noIcon as="contract" />
           </View>
         </View>
         {snapshot.data && (

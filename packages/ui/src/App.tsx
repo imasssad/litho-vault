@@ -1,7 +1,7 @@
 import { getAddress, isAddress } from "ethers";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { VaultAppProvider, saveLastWallet, useApp, type AppConfig, type KeyValueStore } from "@litho-vault/app-core";
-import { parseChainId, shortAddress } from "@litho-vault/sdk";
+import { parseChainId, shortAccount, toLithoAddress, usesLithoAddresses } from "@litho-vault/sdk";
 import { Button, TxLink } from "./components/common";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { ConnectDialog, useAutoReconnect } from "./connect/ConnectDialog";
@@ -61,8 +61,12 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
       {session?.flags.length ? <span className="badge badge-danger" title={session.flags.join("\n")}>Wallet warnings</span> : null}
       {session ? (
         <>
-          <span className="wallet-address" data-testid="wallet-address">
-            {session.address ? shortAddress(session.address) : "Watch only"}
+          <span
+            className="wallet-address"
+            data-testid="wallet-address"
+            title={session.address && usesLithoAddresses(config.chain.id) ? `${toLithoAddress(session.address)}\nEVM address: ${session.address}` : (session.address ?? undefined)}
+          >
+            {session.address ? shortAccount(session.address, config.chain.id) : "Watch only"}
           </span>
           <Button
             kind="ghost"

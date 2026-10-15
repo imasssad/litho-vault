@@ -39,7 +39,7 @@ export function VaultLayout({
           </span>
           <div>
             <h1>{saved?.name ?? "Vault"}</h1>
-            <AddressText address={address} full />
+            <AddressText address={address} full as="contract" />
           </div>
         </div>
         {snapshot.data && (

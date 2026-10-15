@@ -132,7 +132,7 @@ export function VaultList() {
             <ul className="vault-list">
               {found.data.map((c) => (
                 <li key={c.account} className="vault-row">
-                  <AddressText address={c.account} />
+                  <AddressText address={c.account} as="contract" />
                   <Button onClick={() => navigate(`/import?address=${c.account}`)}>Add</Button>
                 </li>
               ))}

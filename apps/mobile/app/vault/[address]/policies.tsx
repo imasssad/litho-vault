@@ -1,8 +1,8 @@
-import { isAddress } from "ethers";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { roleOf, useApp, useAsync, useVault } from "@litho-vault/app-core";
 import {
+  isAnyAddress,
   DELAYABLE_FUNCTIONS,
   NATIVE_ASSET,
   SECURITY_PRESETS,
@@ -43,7 +43,7 @@ function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
     return new Map(snapshot.limitedAssets.map((a, i) => [a.asset.toLowerCase(), infos[i]?.kind === "erc20" ? infos[i] : null]));
   }, [registry, snapshot.address, snapshot.configEpoch]);
   const status = useAsync(async () => {
-    if (!vault || !isAddress(target.trim())) return null;
+    if (!vault || !isAnyAddress(target)) return null;
     const [allowed, denied] = await Promise.all([vault.targetAllowed(target.trim()), vault.targetDenied(target.trim())]);
     return { allowed, denied };
   }, [vault, target, snapshot.configEpoch]);
@@ -102,7 +102,7 @@ function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
               onPress={() =>
                 void propose("Set spending limit", async () => {
                   const a = asset.trim() || NATIVE_ASSET;
-                  if (a !== NATIVE_ASSET && !isAddress(a)) throw new Error("Enter a token address or leave empty for LITHO");
+                  if (a !== NATIVE_ASSET && !isAnyAddress(a)) throw new Error("Enter a token address or leave empty for LITHO");
                   // Amounts are entered in whole tokens, so the token's own decimals must be known.
                   const info = a === NATIVE_ASSET ? null : await registry.tokenInfo(a);
                   if (a !== NATIVE_ASSET && (!info || info.kind !== "erc20")) throw new Error("This address is not an LEP100/ERC-20 token");
@@ -119,9 +119,9 @@ function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
         {status.data && <T>{`${status.data.denied ? "Blocked · " : ""}${status.data.allowed ? "Allowed" : "Not on allow list"}`}</T>}
         {canPropose && (
           <Row>
-            <Button title="Allow" disabled={!isAddress(target.trim())} onPress={() => propose("Allow contract", () => [admin.setTargetAllowed(target.trim(), true)])} />
-            <Button title="Block" kind="danger" disabled={!isAddress(target.trim())} onPress={() => propose("Block contract", () => [admin.setTargetDenied(target.trim(), true)])} />
-            <Button title="Unblock" disabled={!isAddress(target.trim())} onPress={() => propose("Unblock contract", () => [admin.setTargetDenied(target.trim(), false)])} />
+            <Button title="Allow" disabled={!isAnyAddress(target)} onPress={() => propose("Allow contract", () => [admin.setTargetAllowed(target.trim(), true)])} />
+            <Button title="Block" kind="danger" disabled={!isAnyAddress(target)} onPress={() => propose("Block contract", () => [admin.setTargetDenied(target.trim(), true)])} />
+            <Button title="Unblock" disabled={!isAnyAddress(target)} onPress={() => propose("Unblock contract", () => [admin.setTargetDenied(target.trim(), false)])} />
             <Button title={snapshot.targetAllowlistEnabled ? "Turn off list" : "Turn on list"} onPress={() => propose("Toggle allow list", () => [admin.setTargetAllowlistEnabled(!snapshot.targetAllowlistEnabled)])} />
           </Row>
         )}

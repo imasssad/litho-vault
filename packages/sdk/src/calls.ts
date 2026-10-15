@@ -1,4 +1,5 @@
-import { Interface, getAddress, isAddress, type InterfaceAbi } from "ethers";
+import { Interface, type InterfaceAbi } from "ethers";
+import { requireAddress } from "./address";
 import { accountInterface, erc1155Interface, erc20Interface, erc721Interface } from "./abi";
 import { NATIVE_ASSET, type SignerType } from "./constants";
 import type {
@@ -10,9 +11,9 @@ import type {
   RecoveryConfig,
 } from "./types";
 
+/** Builders take either address form (`litho1…` or `0x…`) and always encode `0x`. */
 function addr(value: string, label = "address"): Address {
-  if (!isAddress(value)) throw new Error(`Invalid ${label}: ${value}`);
-  return getAddress(value);
+  return requireAddress(value, label);
 }
 
 function amount(value: bigint, label = "amount"): bigint {
@@ -173,7 +174,7 @@ export function adminCalls(vault: string) {
         maxPerDay,
       ]),
     revokeAgent: (agent: string) => self("revokeAgent", [addr(agent, "agent")]),
-    setAIConfig: (config: AIConfig) => self("setAIConfig", [config]),
+    setAIConfig: (config: AIConfig) => self("setAIConfig", [{ ...config, attester: addr(config.attester, "attester") }]),
     configureRecovery: (config: RecoveryConfig) => self("configureRecovery", [config]),
     cancelRecovery: (requestId: bigint) => self("cancelRecovery", [requestId]),
     approveHash: (hash: Hex, approved: boolean) => self("approveHash", [hash, approved]),

@@ -1,7 +1,6 @@
-import { isAddress } from "ethers";
 import { useState } from "react";
 import { roleOf, useApp } from "@litho-vault/app-core";
-import { SIGNER_TYPE_DESCRIPTION, SignerType, adminCalls, formatTimestamp, isHumanSigner, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { isAnyAddress, SIGNER_TYPE_DESCRIPTION, SignerType, adminCalls, formatTimestamp, isHumanSigner, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressInput, AddressText, Badge, Button, Card, Field, Select, SignerTypeBadge } from "../components/common";
 import { ProposeModal } from "../components/ProposeModal";
 
@@ -52,7 +51,7 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
               return (
                 <tr key={s.address}>
                   <td>
-                    <AddressText address={s.address} /> {s.address.toLowerCase() === session?.address?.toLowerCase() && <Badge tone="info">You</Badge>}
+                    <AddressText address={s.address} as={s.type === SignerType.CONTRACT ? "contract" : "auto"} /> {s.address.toLowerCase() === session?.address?.toLowerCase() && <Badge tone="info">You</Badge>}
                   </td>
                   <td>
                     <SignerTypeBadge type={s.type} />
@@ -111,7 +110,7 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
             </div>
             <Button
               kind="primary"
-              disabled={!isAddress(addAddress.trim()) || !Number.isInteger(addThreshold) || addThreshold < 1 || addThreshold > addHumans}
+              disabled={!isAnyAddress(addAddress) || !Number.isInteger(addThreshold) || addThreshold < 1 || addThreshold > addHumans}
               onClick={() => propose("Add signer", [admin.addSigner(addAddress.trim(), addType, addThreshold)])}
               testId="propose-add-signer"
             >
@@ -129,7 +128,7 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
                 <AddressInput value={replaceNew} onChange={setReplaceNew} />
               </Field>
             </div>
-            <Button kind="primary" disabled={!replaceOld || !isAddress(replaceNew.trim())} onClick={() => propose("Replace signer", [admin.replaceSigner(replaceOld, replaceNew.trim())])}>
+            <Button kind="primary" disabled={!replaceOld || !isAnyAddress(replaceNew)} onClick={() => propose("Replace signer", [admin.replaceSigner(replaceOld, replaceNew.trim())])}>
               Propose
             </Button>
           </Card>

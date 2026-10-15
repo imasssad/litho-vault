@@ -1,7 +1,7 @@
-import { isAddress } from "ethers";
 import { useState } from "react";
 import { roleOf, useApp, useAsync, useVault } from "@litho-vault/app-core";
 import {
+  isAnyAddress,
   DELAYABLE_FUNCTIONS,
   NATIVE_ASSET,
   SECURITY_PRESETS,
@@ -53,7 +53,7 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
   const [target, setTarget] = useState("");
   const vault = useVault(snapshot.address);
   const targetStatus = useAsync(async () => {
-    if (!vault || !isAddress(target.trim())) return null;
+    if (!vault || !isAnyAddress(target)) return null;
     const [allowed, denied] = await Promise.all([vault.targetAllowed(target.trim()), vault.targetDenied(target.trim())]);
     return { allowed, denied };
   }, [vault, target, snapshot.configEpoch]);
@@ -150,7 +150,7 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
               return (
                 <tr key={a.asset}>
                   <td>
-                    <AddressText address={a.asset} />
+                    <AddressText address={a.asset} as="contract" />
                   </td>
                   <td>{show(a.limit.maxPerTx)}</td>
                   <td>{show(a.limit.maxPerDay)}</td>
@@ -177,7 +177,7 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
               onClick={() =>
                 void propose("Set spending limit", async () => {
                   const asset = limitAsset.trim() || NATIVE_ASSET;
-                  if (asset !== NATIVE_ASSET && !isAddress(asset)) throw new Error("Enter a token address or leave it empty for LITHO");
+                  if (asset !== NATIVE_ASSET && !isAnyAddress(asset)) throw new Error("Enter a token address or leave it empty for LITHO");
                   // Amounts are entered in whole tokens, so the token's own decimals must be known.
                   const info = asset === NATIVE_ASSET ? null : await registry.tokenInfo(asset);
                   if (asset !== NATIVE_ASSET && (!info || info.kind !== "erc20")) throw new Error("This address is not an LEP100/ERC-20 token");
@@ -207,16 +207,16 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
         )}
         {canPropose && (
           <div className="actions">
-            <Button disabled={!isAddress(target.trim())} onClick={() => propose("Allow contract", () => [admin.setTargetAllowed(target.trim(), true)])}>
+            <Button disabled={!isAnyAddress(target)} onClick={() => propose("Allow contract", () => [admin.setTargetAllowed(target.trim(), true)])}>
               Allow
             </Button>
-            <Button disabled={!isAddress(target.trim())} onClick={() => propose("Remove from allow list", () => [admin.setTargetAllowed(target.trim(), false)])}>
+            <Button disabled={!isAnyAddress(target)} onClick={() => propose("Remove from allow list", () => [admin.setTargetAllowed(target.trim(), false)])}>
               Un-allow
             </Button>
-            <Button kind="danger" disabled={!isAddress(target.trim())} onClick={() => propose("Block contract", () => [admin.setTargetDenied(target.trim(), true)])}>
+            <Button kind="danger" disabled={!isAnyAddress(target)} onClick={() => propose("Block contract", () => [admin.setTargetDenied(target.trim(), true)])}>
               Block
             </Button>
-            <Button disabled={!isAddress(target.trim())} onClick={() => propose("Unblock contract", () => [admin.setTargetDenied(target.trim(), false)])}>
+            <Button disabled={!isAnyAddress(target)} onClick={() => propose("Unblock contract", () => [admin.setTargetDenied(target.trim(), false)])}>
               Unblock
             </Button>
             <Button onClick={() => propose(snapshot.targetAllowlistEnabled ? "Turn off allow list" : "Turn on allow list", () => [admin.setTargetAllowlistEnabled(!snapshot.targetAllowlistEnabled)])}>

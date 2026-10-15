@@ -1,4 +1,4 @@
-import { getAddress, isAddress } from "ethers";
+import { isAnyAddress, parseAddress } from "@litho-vault/sdk";
 import { useState } from "react";
 import { useApp, type Contact } from "@litho-vault/app-core";
 import { AddressInput, AddressText, Badge, Button, Card, Empty, ErrorText, Field, Select, TextInput } from "../components/common";
@@ -36,9 +36,9 @@ export function AddressBook() {
 
   const save = () => {
     const a = address.trim();
-    if (!isAddress(a)) return setError("Enter a valid address");
+    if (!isAnyAddress(a)) return setError("Enter a valid address");
     if (!label.trim()) return setError("Give the contact a name");
-    const entry: Contact = { address: getAddress(a), label: label.trim(), kind, ...(note.trim() ? { note: note.trim() } : {}) };
+    const entry: Contact = { address: parseAddress(a)!, label: label.trim(), kind, ...(note.trim() ? { note: note.trim() } : {}) };
     void updateUserData((d) => ({
       ...d,
       contacts: [...d.contacts.filter((c) => c.address.toLowerCase() !== entry.address.toLowerCase() && c.address.toLowerCase() !== (editing ?? "").toLowerCase()), entry],

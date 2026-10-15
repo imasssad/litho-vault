@@ -1,9 +1,10 @@
-import { getAddress, isAddress } from "ethers";
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { useApp, useAsync, useTransaction } from "@litho-vault/app-core";
 import {
+  isAnyAddress,
+  parseAddress,
   LithoVault,
   SECURITY_PRESETS,
   SignerType,
@@ -37,9 +38,9 @@ export default function Create() {
   const [applyPreset, setApplyPreset] = useState(true);
   const [attester, setAttester] = useState("");
   const [salt] = useState(randomSalt);
-  const signers = rows.filter((r) => isAddress(r.address.trim())).map((r) => ({ address: getAddress(r.address.trim()), type: r.type as SignerType }));
+  const signers = rows.filter((r) => isAnyAddress(r.address)).map((r) => ({ address: parseAddress(r.address)!, type: r.type as SignerType }));
   const cfg = { signers, threshold: Number(threshold) || 0, minHumanApprovals: Number(minHuman) || 0, salt };
-  const errors = rows.some((r) => r.address.trim() && !isAddress(r.address.trim())) ? ["Fix the invalid addresses"] : validateVaultConfig(cfg);
+  const errors = rows.some((r) => r.address.trim() && !isAnyAddress(r.address)) ? ["Fix the invalid addresses"] : validateVaultConfig(cfg);
   const humans = signers.filter((s) => isHumanSigner(s.type)).length;
   const predicted = useAsync(async () => (factory && session?.address && errors.length === 0 ? factory.predictAddress(session.address, cfg) : null), [factory, session?.address, JSON.stringify(cfg), errors.length]);
   const presetInfo = preset === "none" ? null : SECURITY_PRESETS[preset];
@@ -51,7 +52,7 @@ export default function Create() {
     if (!created) return;
     await updateUserData((d) => ({ ...d, vaults: [...d.vaults, { address: created.account, name: name || "Vault", chainId: config.chain.id, addedAt: Date.now() }] }));
     if (presetInfo && applyPreset) {
-      const calls = presetSetupCalls(created.account, presetInfo, signers, { aiAttester: isAddress(attester) ? attester : undefined });
+      const calls = presetSetupCalls(created.account, presetInfo, signers, { aiAttester: isAnyAddress(attester) ? attester : undefined });
       const id = await tx.run(`Propose ${presetInfo.name} settings`, (s) => new LithoVault(created.account, { provider: readProvider, signer: s }).propose(calls), (r) => proposalIdFromReceipt(r));
       if (id !== undefined) return router.replace(`/vault/${created.account}/proposal/${id}`);
     }
@@ -102,7 +103,7 @@ export default function Create() {
         {predicted.data && (
           <View>
             <T muted>Vault address</T>
-            <AddressText address={predicted.data} full />
+            <AddressText address={predicted.data} full as="contract" />
           </View>
         )}
         {errors.map((e) => (
@@ -111,7 +112,7 @@ export default function Create() {
         <Button
           title={tx.pending ?? "Create vault"}
           kind="primary"
-          disabled={errors.length > 0 || !session?.address || tx.pending !== null || Boolean(presetInfo && presetInfo.aiMode !== 0 && applyPreset && !isAddress(attester))}
+          disabled={errors.length > 0 || !session?.address || tx.pending !== null || Boolean(presetInfo && presetInfo.aiMode !== 0 && applyPreset && !isAnyAddress(attester))}
           onPress={() => void create()}
         />
         {!session?.address && <T muted>Connect a wallet to create a vault.</T>}

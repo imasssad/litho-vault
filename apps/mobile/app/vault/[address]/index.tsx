@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { useHistory, useOpenProposals } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, describeFreeze, formatAmount, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { SignerType, AI_MODE_LABEL, describeFreeze, formatAmount, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { EventRow } from "../../../src/components/events";
 import { AddressText, Button, Card, Loading, Row, StateBadge, T, TypeBadge } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
@@ -56,7 +56,7 @@ export default function Overview() {
           <Card title="Signers" right={<Button title="Manage" onPress={() => router.replace(`/vault/${address}/signers`)} />}>
             {s.signers.map((signer) => (
               <Row key={signer.address} style={{ justifyContent: "space-between" }}>
-                <AddressText address={signer.address} />
+                <AddressText address={signer.address} as={signer.type === SignerType.CONTRACT ? "contract" : "auto"} />
                 <TypeBadge type={signer.type} />
               </Row>
             ))}

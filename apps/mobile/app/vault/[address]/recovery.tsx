@@ -1,9 +1,8 @@
-import { isAddress } from "ethers";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { durationInput, roleOf, useApp, useRecoveryRequests, useTransaction } from "@litho-vault/app-core";
-import { RecoveryGuardClient, SignerType, adminCalls, formatDuration, formatTimestamp, isHumanSigner, parseDuration, recoveryRequestState, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { isAnyAddress, RecoveryGuardClient, SignerType, adminCalls, formatDuration, formatTimestamp, isHumanSigner, parseDuration, recoveryRequestState, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { ProposeSheet } from "../../../src/components/review";
 import { AddressField, AddressText, Badge, Button, Card, Choice, ErrorText, Field, Row, T, Toggle } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
@@ -75,7 +74,7 @@ function RecoveryBody({ snapshot }: { snapshot: VaultSnapshot }) {
         <Card title="Start a recovery">
           <Choice options={snapshot.signers.filter((s) => isHumanSigner(s.type)).map((s) => ({ value: s.address, label: `${s.address.slice(0, 8)}…` }))} value={oldSigner} onChange={setOldSigner} />
           <AddressField label="New address" value={newSigner} onChangeText={setNewSigner} />
-          <Button title="Propose recovery" kind="primary" disabled={!oldSigner || !isAddress(newSigner.trim())} onPress={() => void run("Propose recovery", (s) => guard(s).propose(snapshot.address, oldSigner, newSigner.trim()))} />
+          <Button title="Propose recovery" kind="primary" disabled={!oldSigner || !isAnyAddress(newSigner)} onPress={() => void run("Propose recovery", (s) => guard(s).propose(snapshot.address, oldSigner, newSigner.trim()))} />
         </Card>
       )}
       <Card title="Requests">

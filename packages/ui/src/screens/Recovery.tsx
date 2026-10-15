@@ -1,7 +1,7 @@
-import { isAddress } from "ethers";
 import { useState } from "react";
 import { durationInput, roleOf, useApp, useRecoveryRequests, useTransaction } from "@litho-vault/app-core";
 import {
+  isAnyAddress,
   RecoveryGuardClient,
   SignerType,
   adminCalls,
@@ -122,7 +122,7 @@ export function Recovery({ snapshot }: { snapshot: VaultSnapshot }) {
               <AddressInput value={newSigner} onChange={setNewSigner} />
             </Field>
           </div>
-          <Button kind="primary" disabled={!oldSigner || !isAddress(newSigner.trim()) || tx.pending !== null} onClick={() => void tx.run("Propose recovery", (s) => guard(s).propose(snapshot.address, oldSigner, newSigner.trim()))}>
+          <Button kind="primary" disabled={!oldSigner || !isAnyAddress(newSigner) || tx.pending !== null} onClick={() => void tx.run("Propose recovery", (s) => guard(s).propose(snapshot.address, oldSigner, newSigner.trim()))}>
             Propose recovery
           </Button>
         </Card>

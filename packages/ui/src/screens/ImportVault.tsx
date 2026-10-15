@@ -1,7 +1,6 @@
-import { getAddress, isAddress } from "ethers";
 import { useState } from "react";
 import { useApp } from "@litho-vault/app-core";
-import { LithoVault, describeError } from "@litho-vault/sdk";
+import { isAnyAddress, parseAddress, LithoVault, describeError } from "@litho-vault/sdk";
 import { AddressInput, Button, Card, ErrorText, Field, TextInput } from "../components/common";
 import { currentPath, navigate } from "../router";
 
@@ -15,7 +14,7 @@ export function ImportVault() {
   // A vault the official factory did not create is only added after the user saw the warning.
   const [unofficial, setUnofficial] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const typed = isAddress(address.trim()) ? getAddress(address.trim()) : null;
+  const typed = isAnyAddress(address) ? parseAddress(address)! : null;
   const confirming = unofficial !== null && unofficial === typed;
 
   const changeAddress = (value: string) => {

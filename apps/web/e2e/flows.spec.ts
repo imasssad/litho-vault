@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { Wallet, formatEther, parseEther } from "ethers";
+// The address module alone: the SDK index also loads JSON token lists, which Node needs import attributes for.
+import { toLithoAddress } from "../../../packages/sdk/src/address";
 import { addressOf, createVaultViaUi, fund, increaseTime, injectWallet, provider, signerPage, state } from "./fixtures";
 
 const ALICE = 1;
@@ -299,6 +301,30 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("review-simulation")).toContainText("succeeded");
     await alice.getByTestId("propose").click();
     await alice.waitForURL(/\/proposals\/\d+/);
+  });
+
+  test("litho1 addresses (as Thanos Wallet shows them) are accepted wherever an address is typed", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
+    await fund(vault, "1");
+    const payee = Wallet.createRandom().address;
+    const lithoPayee = toLithoAddress(payee);
+
+    await alice.goto(`/#/v/${vault}/new`);
+    await alice.getByTestId("draft-to").fill(lithoPayee);
+    await expect(alice.getByTestId("draft-to-hint")).toContainText(payee); // the other form is shown before proposing
+    await alice.getByTestId("draft-amount").fill("0.25");
+    await expect(alice.getByTestId("review-action")).toHaveText("LITHO transfer");
+    await expect(alice.getByTestId("review-simulation")).toContainText("succeeded");
+    await alice.getByTestId("draft-to").fill(`${lithoPayee.slice(0, -1)}${lithoPayee.endsWith("q") ? "p" : "q"}`);
+    await expect(alice.getByText("Not a valid address")).toBeVisible();
+
+    await alice.goto("/#/contacts");
+    await alice.getByTestId("book-address").fill(lithoPayee);
+    await alice.getByTestId("book-label").fill("Litho payee");
+    await alice.getByTestId("book-save").click();
+    await expect(alice.getByTestId("book-list")).toContainText("Litho payee");
+    expect(await alice.evaluate(() => window.localStorage.getItem("litho-vault:user-data:v1") ?? "")).toContain(payee);
   });
 
   test("watch-only: anyone can view a vault but cannot act", async ({ browser }) => {

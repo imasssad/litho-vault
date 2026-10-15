@@ -1,7 +1,7 @@
-import { isAddress } from "ethers";
 import { useState } from "react";
 import { roleOf, useApp, useAsync, useVault } from "@litho-vault/app-core";
 import {
+  isAnyAddress,
   AIFailMode,
   AIMode,
   AI_MODE_LABEL,
@@ -59,10 +59,10 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
   };
 
   const lookup = useAsync(async () => {
-    if (!vault || !isAddress(agent)) return null;
-    const target = isAddress(checkTarget.trim()) ? await vault.agentTargetAllowed(agent, checkTarget.trim()) : null;
+    if (!vault || !isAnyAddress(agent)) return null;
+    const target = isAnyAddress(checkTarget) ? await vault.agentTargetAllowed(agent, checkTarget.trim()) : null;
     const sel = /^0x[0-9a-fA-F]{8}$/.test(selector.trim()) ? await vault.agentSelectorAllowed(agent, selector.trim()) : null;
-    const asset = limitAsset.trim() === "" || isAddress(limitAsset.trim()) ? await vault.agentAssetLimit(agent, limitAsset.trim() || NATIVE_ASSET) : null;
+    const asset = limitAsset.trim() === "" || isAnyAddress(limitAsset) ? await vault.agentAssetLimit(agent, limitAsset.trim() || NATIVE_ASSET) : null;
     return { target, sel, asset };
   }, [vault, agent, checkTarget, selector, limitAsset, snapshot.configEpoch]);
 
@@ -133,10 +133,10 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
           {canPropose && (
             <>
               <div className="actions">
-                <Button disabled={!isAddress(checkTarget.trim())} onClick={() => propose("Allow agent contract", () => [admin.setAgentTarget(agent, checkTarget.trim(), true)])}>
+                <Button disabled={!isAnyAddress(checkTarget)} onClick={() => propose("Allow agent contract", () => [admin.setAgentTarget(agent, checkTarget.trim(), true)])}>
                   Allow contract
                 </Button>
-                <Button disabled={!isAddress(checkTarget.trim())} onClick={() => propose("Remove agent contract", () => [admin.setAgentTarget(agent, checkTarget.trim(), false)])}>
+                <Button disabled={!isAnyAddress(checkTarget)} onClick={() => propose("Remove agent contract", () => [admin.setAgentTarget(agent, checkTarget.trim(), false)])}>
                   Remove contract
                 </Button>
                 <Button disabled={!/^0x[0-9a-fA-F]{8}$/.test(selector.trim())} onClick={() => propose("Allow agent function", () => [admin.setAgentSelector(agent, selector.trim(), true)])}>
@@ -244,7 +244,7 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
             </div>
             <Button
               kind="primary"
-              disabled={ai.mode !== AIMode.OFF && !isAddress(ai.attester)}
+              disabled={ai.mode !== AIMode.OFF && !isAnyAddress(ai.attester)}
               onClick={() => propose("Change AI guard settings", () => [admin.setAIConfig(ai)])}
             >
               Propose

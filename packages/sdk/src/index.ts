@@ -1,4 +1,5 @@
 export * from "./abi";
+export * from "./address";
 export * from "./ai";
 export * from "./calls";
 export * from "./chains";

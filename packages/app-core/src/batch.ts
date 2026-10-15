@@ -1,5 +1,5 @@
-import { Interface, isAddress, getAddress, type ParamType } from "ethers";
-import { MAX_CALLS, callBuilders, parseAmount, shortAddress, type Call, type Registry } from "@litho-vault/sdk";
+import { Interface, type ParamType } from "ethers";
+import { MAX_CALLS, callBuilders, parseAddress, parseAmount, shortAddress, type Call, type Registry } from "@litho-vault/sdk";
 
 export type DraftCall =
   | { id: string; kind: "native"; to: string; amount: string }
@@ -18,8 +18,9 @@ export function draftId(): string {
 
 function address(value: string, label: string): string {
   const v = value.trim();
-  if (!isAddress(v)) throw new Error(`${label}: enter a valid 0x address`);
-  return getAddress(v);
+  const a = parseAddress(v);
+  if (!a) throw new Error(`${label}: enter a valid address (litho1… or 0x…)`);
+  return a;
 }
 
 function integer(value: string, label: string): bigint {
@@ -146,7 +147,7 @@ export function parseCallBatch(text: string, vault: string): { title: string | n
   }
   const obj = (Array.isArray(json) ? { calls: json } : json) as { vault?: unknown; title?: unknown; calls?: unknown };
   if (!obj || typeof obj !== "object" || !Array.isArray(obj.calls)) throw new Error("The batch has no list of calls");
-  if (obj.vault !== undefined && (typeof obj.vault !== "string" || !isAddress(obj.vault) || getAddress(obj.vault) !== getAddress(vault))) {
+  if (obj.vault !== undefined && (typeof obj.vault !== "string" || parseAddress(obj.vault) !== parseAddress(vault))) {
     throw new Error(`This batch is for vault ${typeof obj.vault === "string" ? obj.vault : "?"}, not this one`);
   }
   if (obj.calls.length === 0 || obj.calls.length > MAX_CALLS) throw new Error(`A batch holds 1 to ${MAX_CALLS} calls`);

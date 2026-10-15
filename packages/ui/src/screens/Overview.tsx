@@ -1,5 +1,5 @@
 import { useApp, useAsync, useHistory, useOpenProposals } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, NATIVE_ASSET, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { AI_MODE_LABEL, NATIVE_ASSET, SignerType, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, Button, Card, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
 import { Link, navigate } from "../router";
@@ -81,7 +81,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
           <ul className="signer-list" data-testid="overview-signers">
             {snapshot.signers.map((s) => (
               <li key={s.address}>
-                <AddressText address={s.address} />
+                <AddressText address={s.address} as={s.type === SignerType.CONTRACT ? "contract" : "auto"} />
                 <SignerTypeBadge type={s.type} />
               </li>
             ))}
@@ -113,7 +113,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
             <tbody>
               {(tokens.data ?? snapshot.limitedAssets.map((a) => ({ ...a, info: null }))).map((a) => (
                 <tr key={a.asset}>
-                  <td>{a.asset === NATIVE_ASSET ? "LITHO" : <AddressText address={a.asset} />}</td>
+                  <td>{a.asset === NATIVE_ASSET ? "LITHO" : <AddressText address={a.asset} as="contract" />}</td>
                   <td>{a.limit.maxPerTx === 0n ? "—" : <Amount value={a.limit.maxPerTx} decimals={a.info?.decimals ?? 18} symbol={a.info?.symbol ?? ""} />}</td>
                   <td>{a.limit.maxPerDay === 0n ? "—" : <Amount value={a.limit.maxPerDay} decimals={a.info?.decimals ?? 18} symbol={a.info?.symbol ?? ""} />}</td>
                   <td>

@@ -1,8 +1,8 @@
-import { getAddress, isAddress } from "ethers";
 import { useState } from "react";
 import { View } from "react-native";
 import { useApp, type Contact } from "@litho-vault/app-core";
 import { AddressField, AddressText, Badge, Button, Card, Choice, ErrorText, Field, Row, Screen, T } from "../src/components/ui";
+import { isAnyAddress, parseAddress } from "@litho-vault/sdk";
 
 /** Saved contacts and labels (additional scope #14), the same data as the web app's address book. */
 export default function Contacts() {
@@ -20,9 +20,9 @@ export default function Contacts() {
 
   const save = () => {
     const a = address.trim();
-    if (!isAddress(a)) return setError("Enter a valid address");
+    if (!isAnyAddress(a)) return setError("Enter a valid address");
     if (!label.trim()) return setError("Give the contact a name");
-    const entry: Contact = { address: getAddress(a), label: label.trim(), kind, ...(note.trim() ? { note: note.trim() } : {}) };
+    const entry: Contact = { address: parseAddress(a)!, label: label.trim(), kind, ...(note.trim() ? { note: note.trim() } : {}) };
     void updateUserData((d) => ({ ...d, contacts: [...d.contacts.filter((c) => c.address.toLowerCase() !== entry.address.toLowerCase()), entry] }));
     setAddress("");
     setLabel("");

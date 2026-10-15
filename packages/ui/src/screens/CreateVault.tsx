@@ -1,7 +1,8 @@
-import { getAddress, isAddress } from "ethers";
 import { useState } from "react";
 import { useApp, useAsync, useTransaction } from "@litho-vault/app-core";
 import {
+  isAnyAddress,
+  parseAddress,
   LithoVault,
   SECURITY_PRESETS,
   SIGNER_TYPE_DESCRIPTION,
@@ -44,11 +45,11 @@ export function CreateVault() {
   const tx = useTransaction();
 
   const signers: SignerInfo[] = rows
-    .filter((r) => isAddress(r.address.trim()))
-    .map((r) => ({ address: getAddress(r.address.trim()), type: r.type }));
+    .filter((r) => isAnyAddress(r.address))
+    .map((r) => ({ address: parseAddress(r.address)!, type: r.type }));
   const humans = signers.filter((s) => isHumanSigner(s.type)).length;
   const config_ = { signers, threshold, minHumanApprovals: minHuman, salt };
-  const errors = rows.some((r) => r.address.trim() && !isAddress(r.address.trim())) ? ["Fix the invalid addresses"] : validateVaultConfig(config_);
+  const errors = rows.some((r) => r.address.trim() && !isAnyAddress(r.address)) ? ["Fix the invalid addresses"] : validateVaultConfig(config_);
 
   const predicted = useAsync<string | null>(
     async () => (factory && session?.address && errors.length === 0 ? factory.predictAddress(session.address, config_) : null),
@@ -74,7 +75,7 @@ export function CreateVault() {
     await updateUserData((d) => ({ ...d, vaults: [...d.vaults, { address: created.account, name: name || "Vault", chainId: config.chain.id, addedAt: Date.now() }] }));
     if (presetInfo && applyPreset) {
       // Self-calls for the vault that was actually created, not the address shown while typing.
-      const setupCalls = presetSetupCalls(created.account, presetInfo, signers, { aiAttester: isAddress(attester) ? attester : undefined });
+      const setupCalls = presetSetupCalls(created.account, presetInfo, signers, { aiAttester: isAnyAddress(attester) ? attester : undefined });
       const id = await tx.run(
         `Propose ${presetInfo.name} settings`,
         (signer) => new LithoVault(created.account, { provider: readProvider, signer }).propose(setupCalls),
@@ -150,7 +151,7 @@ export function CreateVault() {
         </div>
         {predicted.data && (
           <p>
-            Vault address: <AddressText address={predicted.data} full />
+            Vault address: <AddressText address={predicted.data} full as="contract" />
           </p>
         )}
         {errors.map((e) => (
@@ -159,7 +160,7 @@ export function CreateVault() {
           </p>
         ))}
         <div className="actions">
-          <Button kind="primary" onClick={() => void create()} disabled={errors.length > 0 || !session?.address || tx.pending !== null || Boolean(needsAttester && applyPreset && !isAddress(attester))} testId="create-vault">
+          <Button kind="primary" onClick={() => void create()} disabled={errors.length > 0 || !session?.address || tx.pending !== null || Boolean(needsAttester && applyPreset && !isAnyAddress(attester))} testId="create-vault">
             {tx.pending ?? "Create vault"}
           </Button>
         </div>

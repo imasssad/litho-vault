@@ -1,4 +1,3 @@
-import { getAddress, isAddress } from "ethers";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useApp } from "@litho-vault/app-core";
@@ -10,7 +9,12 @@ import {
   explorerTxUrl,
   formatAmount,
   identiconPattern,
+  isLithoAddress,
+  parseAddress,
+  shortAccount,
   shortAddress,
+  toLithoAddress,
+  usesLithoAddresses,
   type SignerType,
   type Warning,
 } from "@litho-vault/sdk";
@@ -89,11 +93,14 @@ export function TextInput(props: {
   );
 }
 
-/** Address input that shows the checksum form and the address-book label as you type. */
+/**
+ * Address input: takes litho1… or 0x… (the same account), shows the other form and the address-book
+ * label as you type. Consumers parse the value with `parseAddress`.
+ */
 export function AddressInput({
   value,
   onChange,
-  placeholder = "0x…",
+  placeholder,
   testId,
   picks = "book",
 }: {
@@ -105,20 +112,24 @@ export function AddressInput({
   picks?: "book" | "tokens";
 }) {
   const { registry, userData, config } = useApp();
+  const litho = usesLithoAddresses(config.chain.id);
   const v = value.trim();
-  const valid = isAddress(v);
-  const label = valid ? registry.lookup(v)?.label : null;
+  const parsed = parseAddress(v);
+  const label = parsed ? registry.lookup(parsed)?.label : null;
+  // The form the user did not type, so both are visible before anything is proposed.
+  const other = parsed ? (isLithoAddress(v) ? parsed : litho ? toLithoAddress(parsed) : parsed) : null;
   // Picked rather than pasted: a recipient from the address book, a token from the known list.
   const book =
     picks === "tokens"
       ? config.knownTokens.map((t) => ({ address: t.address, label: t.name && t.name !== t.symbol ? `${t.symbol} (${t.name})` : t.symbol }))
       : [
-          ...userData.contacts.map((c) => ({ address: c.address, label: c.label })),
+          // People are filled in as litho1… on Lithosphere, as in Thanos Wallet; contracts and vaults as 0x….
+          ...userData.contacts.map((c) => ({ address: litho && c.kind !== "contract" ? toLithoAddress(c.address) : c.address, label: c.label })),
           ...userData.vaults.filter((x) => x.chainId === config.chain.id).map((x) => ({ address: x.address, label: `${x.name} (vault)` })),
         ];
   return (
     <div className="address-input">
-      <TextInput value={value} onChange={onChange} placeholder={placeholder} testId={testId} mono />
+      <TextInput value={value} onChange={onChange} placeholder={placeholder ?? (litho ? "litho1… or 0x…" : "0x…")} testId={testId} mono />
       {book.length > 0 && (
         <select
           className="input book-pick"
@@ -130,13 +141,13 @@ export function AddressInput({
           <option value="">{picks === "tokens" ? "Pick a known token…" : "Pick from the address book…"}</option>
           {book.map((b) => (
             <option key={b.address} value={b.address}>
-              {b.label} · {shortAddress(b.address, 4)}
+              {b.label} · {b.address.startsWith("0x") ? shortAddress(b.address, 4) : shortAccount(b.address, config.chain.id)}
             </option>
           ))}
         </select>
       )}
-      {v && !valid && <span className="field-error">Not a valid address</span>}
-      {valid && <span className="field-hint mono">{getAddress(v)}{label ? ` · ${label}` : ""}</span>}
+      {v && !parsed && <span className="field-error">Not a valid address</span>}
+      {other && <span className="field-hint mono" data-testid={testId ? `${testId}-hint` : undefined}>{other}{label ? ` · ${label}` : ""}</span>}
     </div>
   );
 }
@@ -175,19 +186,27 @@ export function Identicon({ address, size = 20 }: { address: string; size?: numb
   );
 }
 
-/** An address with its trusted label (if any), the full checksummed value on hover, and copy. */
-export function AddressText({ address, full }: { address: string; full?: boolean }) {
+/**
+ * An address with its trusted label (if any), both forms on hover, and copy. On Lithosphere,
+ * accounts show as litho1… (as in Thanos Wallet); contracts, vaults and tokens stay 0x….
+ * `as` overrides the guess, which is based on the trusted registry.
+ */
+export function AddressText({ address, full, as = "auto" }: { address: string; full?: boolean; as?: "auto" | "account" | "contract" }) {
   const { registry, config } = useApp();
-  if (!isAddress(address)) return <span className="mono">{address}</span>;
-  const a = getAddress(address);
-  const label = registry.lookup(a)?.label;
+  const a = parseAddress(address);
+  if (!a) return <span className="mono">{address}</span>;
+  const known = registry.lookup(a);
+  const label = known?.label;
+  const contract = as === "contract" || (as === "auto" && !!known && known.kind !== "eoa");
+  const litho = !contract && usesLithoAddresses(config.chain.id);
+  const shown = litho ? toLithoAddress(a) : a;
   const url = explorerAddressUrl(config.chain, a);
   return (
-    <span className="address" title={a}>
+    <span className="address" title={litho ? `${shown}\nEVM address: ${a}` : a}>
       <Identicon address={a} size={18} />
       {label && <span className="address-label">{label}</span>}
-      <span className="mono">{full ? a : shortAddress(a, 6)}</span>
-      <CopyButton text={a} label="⧉" />
+      <span className="mono">{full ? shown : litho ? shortAccount(a, config.chain.id, 6) : shortAddress(a, 6)}</span>
+      <CopyButton text={shown} label="⧉" />
       {url && (
         <a className="explorer-link" href={url} target="_blank" rel="noreferrer noopener" title="View on the explorer">
           ↗

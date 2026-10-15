@@ -9,6 +9,7 @@ import {
   type Signer,
 } from "ethers";
 import { LithoVaultFactoryAbi, factoryInterface } from "./abi";
+import { parseAddress, requireAddress } from "./address";
 import { MAX_SIGNERS, SignerType, isHumanSigner } from "./constants";
 import type { Address, CreateVaultConfig, Hex, SignerInfo } from "./types";
 
@@ -32,7 +33,10 @@ export function validateVaultConfig(config: CreateVaultConfig): string[] {
   if (config.signers.length === 0) errors.push("Add at least one signer");
   if (config.signers.length > MAX_SIGNERS) errors.push(`At most ${MAX_SIGNERS} signers`);
   for (const s of config.signers) {
-    const key = s.address.toLowerCase();
+    // The same account typed as litho1… and as 0x… is still one signer.
+    const parsed = parseAddress(s.address);
+    if (!parsed) errors.push(`${s.address} is not a valid address`);
+    const key = (parsed ?? s.address).toLowerCase();
     if (seen.has(key)) errors.push(`${s.address} is listed twice`);
     seen.add(key);
     if (s.type === SignerType.NONE) errors.push(`${s.address} has no signer type`);
@@ -85,7 +89,7 @@ export class VaultFactory {
     private readonly provider: Provider,
     private readonly signer?: Signer,
   ) {
-    this.address = getAddress(address);
+    this.address = requireAddress(address, "factory");
     this.read = new Contract(this.address, LithoVaultFactoryAbi as unknown as string, provider);
   }
 
@@ -98,15 +102,15 @@ export class VaultFactory {
   }
 
   async isAccount(address: string): Promise<boolean> {
-    return Boolean(await this.read.getFunction("isAccount").staticCall(address));
+    return Boolean(await this.read.getFunction("isAccount").staticCall(requireAddress(address)));
   }
 
   /** The address a vault will have, before it is created (CREATE2). */
   async predictAddress(creator: string, config: CreateVaultConfig): Promise<Address> {
     return getAddress(
       await this.read.getFunction("predictAddress").staticCall(
-        creator,
-        config.signers.map((s) => s.address),
+        requireAddress(creator, "creator"),
+        config.signers.map((s) => requireAddress(s.address, "signer")),
         config.signers.map((s) => s.type),
         config.threshold,
         config.minHumanApprovals,
@@ -121,7 +125,7 @@ export class VaultFactory {
     if (errors.length) throw new Error(errors.join("; "));
     const factory = new Contract(this.address, LithoVaultFactoryAbi as unknown as string, this.signer);
     return factory.getFunction("createAccount")(
-      config.signers.map((s) => s.address),
+      config.signers.map((s) => requireAddress(s.address, "signer")),
       config.signers.map((s) => s.type),
       config.threshold,
       config.minHumanApprovals,

@@ -3,6 +3,7 @@ import { accountInterface, erc1155Interface, erc20Interface, erc721Interface, fr
 import { adminFunctionForSelector, selectorOf, type AdminFunction } from "./calls";
 import { AI_MODE_LABEL, NATIVE_ASSET, SIGNER_TYPE_LABEL, type AIMode, type SignerType } from "./constants";
 import { formatDuration, formatTokenUnits, shortAddress } from "./format";
+import { shortAccount } from "./address";
 import { NATIVE_TOKEN, type AddressLabel, type Registry, type TokenInfo } from "./registry";
 import type { Address, Call, Hex } from "./types";
 
@@ -68,6 +69,8 @@ export interface DecodeContext {
   nativeSymbol?: string;
   /** The vault's FreezeGuard: its settings, lifting and votes are decoded as configuration. */
   freezeGuard?: Address;
+  /** The chain: on Lithosphere, recipients are written as litho1… (as Thanos Wallet shows them). */
+  chainId?: number | bigint;
 }
 
 const UNLIMITED = MaxUint256 / 2n;
@@ -107,6 +110,14 @@ function amountText(amount: bigint, token: TokenInfo | null) {
 function label(ctx: DecodeContext, address: string) {
   const known = ctx.registry.lookup(address);
   return known ? `${known.label} (${shortAddress(address)})` : shortAddress(address);
+}
+
+/** A recipient account: litho1… on Lithosphere, unless it is a known contract or vault. */
+function recipient(ctx: DecodeContext, address: string) {
+  const known = ctx.registry.lookup(address);
+  if (ctx.chainId === undefined || (known && known.kind !== "eoa")) return label(ctx, address);
+  const short = shortAccount(address, ctx.chainId);
+  return known ? `${known.label} (${short})` : short;
 }
 
 const TOKEN_SELECTORS = new Set([
@@ -209,7 +220,7 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
       return base;
     }
     Object.assign(base, { kind: "native-transfer", asset: NATIVE_TOKEN, amount: call.value, recipient: target });
-    base.summary = `Send ${amountText(call.value, NATIVE_TOKEN)} to ${label(ctx, target)}`;
+    base.summary = `Send ${amountText(call.value, NATIVE_TOKEN)} to ${recipient(ctx, target)}`;
     if (targetIsContract) {
       base.unknownContract = !ctx.registry.isTrusted(target);
       warn(
@@ -338,7 +349,7 @@ function decodeTokenCall(token: TokenInfo, data: Hex, ctx: DecodeContext) {
         }
         return {
           fields: { ...fields, kind: "token-transfer" as const, amount, recipient: to },
-          summary: `Send ${amountText(amount, token)} to ${label(ctx, to)}`,
+          summary: `Send ${amountText(amount, token)} to ${recipient(ctx, to)}`,
           warnings,
         };
       }
@@ -353,7 +364,7 @@ function decodeTokenCall(token: TokenInfo, data: Hex, ctx: DecodeContext) {
         }
         return {
           fields: { ...fields, kind: "token-transfer" as const, amount, recipient: to },
-          summary: `Transfer ${amountText(amount, token)} from ${label(ctx, from)} to ${label(ctx, to)}`,
+          summary: `Transfer ${amountText(amount, token)} from ${recipient(ctx, from)} to ${recipient(ctx, to)}`,
           warnings,
         };
       }
@@ -431,7 +442,7 @@ function decodeTokenCall(token: TokenInfo, data: Hex, ctx: DecodeContext) {
     }
     return {
       fields: { ...fields, kind: "nft-transfer" as const, recipient: to, tokenId, amount },
-      summary: `Send ${token.kind === "erc1155" ? `${amount} × ` : ""}${token.symbol} #${tokenId} to ${label(ctx, to)}`,
+      summary: `Send ${token.kind === "erc1155" ? `${amount} × ` : ""}${token.symbol} #${tokenId} to ${recipient(ctx, to)}`,
       warnings,
     };
   }
@@ -440,7 +451,7 @@ function decodeTokenCall(token: TokenInfo, data: Hex, ctx: DecodeContext) {
     const ids = (v[2] as Result).toArray() as bigint[];
     return {
       fields: { ...fields, kind: "nft-transfer" as const, recipient: to },
-      summary: `Send ${ids.length} kinds of ${token.symbol} to ${label(ctx, to)}`,
+      summary: `Send ${ids.length} kinds of ${token.symbol} to ${recipient(ctx, to)}`,
       warnings,
     };
   }

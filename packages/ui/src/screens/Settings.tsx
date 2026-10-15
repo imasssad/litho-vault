@@ -1,4 +1,5 @@
-import { Interface, isAddress } from "ethers";
+import { isAnyAddress } from "@litho-vault/sdk";
+import { Interface } from "ethers";
 import { useState } from "react";
 import { parseAbi, sanitizeUserData, useApp, type UserData } from "@litho-vault/app-core";
 import { AddressInput, AddressText, Badge, Button, Card, Empty, ErrorText, Field, TextInput } from "../components/common";
@@ -80,7 +81,7 @@ export function Settings() {
           </Field>
         </div>
         <Button
-          disabled={!isAddress(contactAddress.trim()) || !contactLabel.trim()}
+          disabled={!isAnyAddress(contactAddress) || !contactLabel.trim()}
           onClick={() => {
             void updateUserData((d) => ({ ...d, contacts: [...d.contacts.filter((x) => x.address.toLowerCase() !== contactAddress.trim().toLowerCase()), { address: contactAddress.trim(), label: contactLabel.trim() }] }));
             setContactAddress("");
@@ -97,7 +98,7 @@ export function Settings() {
         <ul className="plain">
           {userData.abis.map((a) => (
             <li key={a.address}>
-              <AddressText address={a.address} /> <span className="muted">{new Interface(a.abi).fragments.length} entries</span>{" "}
+              <AddressText address={a.address} as="contract" /> <span className="muted">{new Interface(a.abi).fragments.length} entries</span>{" "}
               <Button kind="ghost" onClick={() => void updateUserData((d) => ({ ...d, abis: d.abis.filter((x) => x.address !== a.address) }))}>
                 Remove
               </Button>
@@ -111,7 +112,7 @@ export function Settings() {
           <TextInput value={abiText} onChange={setAbiText} multiline mono />
         </Field>
         <Button
-          disabled={!isAddress(abiAddress.trim()) || !abiText.trim()}
+          disabled={!isAnyAddress(abiAddress) || !abiText.trim()}
           onClick={() => {
             setError(null);
             try {

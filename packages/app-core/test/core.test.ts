@@ -233,3 +233,23 @@ describe("prepared batches", () => {
     expect(() => parseCallBatch(JSON.stringify([{ target: B, value: "1", data: "0xabc" }]), A)).toThrow(/Call #1/);
   });
 });
+
+describe("litho1 addresses", () => {
+  const evm = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+  const litho = "litho1wzvhjux9rqfdcwspp37srdgwp5tac7wgm9n203";
+
+  it("stored data and imported files may hold litho1; 0x is what is kept", () => {
+    const data = sanitizeUserData({ contacts: [{ address: litho, label: "Payroll" }, { address: evm, label: "Same account" }], vaults: [{ address: litho, name: "V", chainId: 9005 }] });
+    expect(data.contacts).toEqual([{ address: evm, label: "Payroll" }]);
+    expect(data.vaults[0]!.address).toBe(evm);
+  });
+
+  it("drafts and prepared batches take litho1", async () => {
+    const registry = new Registry({} as never);
+    const call = await buildCall({ id: "1", kind: "native", to: litho, amount: "1" }, { vault: A, registry });
+    expect(call.target).toBe(evm);
+    const batch = parseCallBatch(JSON.stringify({ vault: A, calls: [{ target: litho, value: "1", data: "0x" }] }), A);
+    expect(batch.drafts[0]).toMatchObject({ call: { target: evm } });
+    await expect(buildCall({ id: "2", kind: "native", to: "litho1notvalid", amount: "1" }, { vault: A, registry })).rejects.toThrow(/litho1… or 0x…/);
+  });
+});

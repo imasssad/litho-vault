@@ -127,6 +127,7 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
     registry: input.registry,
     userAbis: input.userAbis,
     freezeGuard: snapshot.freezeGuard,
+    chainId: snapshot.chainId,
   });
   const decimals = new Map<string, number>();
   for (const d of decodedCalls) if (d.asset) decimals.set(d.asset.address.toLowerCase(), d.asset.decimals);
