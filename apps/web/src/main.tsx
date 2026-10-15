@@ -15,9 +15,7 @@ try {
 } catch (error) {
   root.render(
     <div className="boot failed" role="alert">
-      <div className="boot-mark" aria-hidden="true">
-        ◆
-      </div>
+      <div className="boot-mark" aria-hidden="true" />
       <div className="boot-name">Litho Vault</div>
       <p className="boot-error">
         <strong>This deployment is misconfigured. </strong>

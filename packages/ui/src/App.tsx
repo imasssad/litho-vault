@@ -183,9 +183,7 @@ function Shell({ platform }: { platform: PlatformOptions }) {
     <div className={`app app-${platform.name}`}>
       <aside className="sidebar">
         <Link to="/" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            ◆
-          </span>
+          <span className="brand-mark" aria-hidden="true" />
           <span className="brand-text">
             <span className="brand-name">{config.appName}</span>
             <span className="brand-sub">Multisig vaults · LEP100-15</span>

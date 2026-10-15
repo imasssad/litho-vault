@@ -215,16 +215,11 @@ h3 {
   color: #fff;
 }
 
+/* The LithoVault mark (docs/brand). Its globe and centre are cut-outs: they take the sidebar colour. */
 .brand-mark {
-  display: grid;
-  place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  background: var(--hero);
-  color: #fff;
-  font-size: 18px;
-  box-shadow: 0 6px 18px rgba(59, 122, 247, 0.45);
+  background: url("./brand/lithovault-mark.png") center / contain no-repeat;
   flex: none;
 }
 

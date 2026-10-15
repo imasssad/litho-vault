@@ -12,7 +12,8 @@ let signClient: Promise<SignClientLike> | null = null;
 /** The dApp identity wallets show. The client is shared, so a reconnect must announce the same origin. */
 function walletConnectMetadata(appName: string) {
   const url = window.location.origin.startsWith("http") ? window.location.origin : "https://thanos.fi";
-  return { name: appName, description: "Multi-signature vaults on Lithosphere", url, icons: [] };
+  const icons = window.location.origin.startsWith("https://") ? [`${window.location.origin}/icon-192.png`] : [];
+  return { name: appName, description: "Multi-signature vaults on Lithosphere", url, icons };
 }
 
 function wcSession(provider: WalletConnectProvider): WalletSession {
