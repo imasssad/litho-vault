@@ -1,18 +1,30 @@
 # The public entry point of the staging stack (the `proxy` service in docker-compose.yml).
 #
 # - https://SITE_DOMAIN (default lithovault.ai): Caddy obtains and renews a Let's Encrypt
-#   certificate by itself as soon as the domain's DNS points at this server (A record → the
-#   server's IP). Until then it keeps retrying in the background and the IP keeps working.
+#   certificate by itself as soon as the domain's DNS points at this server (directly, or through
+#   Cloudflare). Until then it keeps retrying in the background and the IP keeps working.
 # - http://<server IP> (any other name on port 80): the same app over plain http.
 #
 # On both, the indexer API is served from the same origin under /indexer, so the browser never
 # mixes http and https and needs no CORS. The web container's own headers (CSP and the rest) pass
 # through; HSTS and COOP are added here, for the https site only.
 
+{
+	servers {
+		# Cloudflare's edge (https://www.cloudflare.com/ips/) may front the domain: only from those
+		# addresses is CF-Connecting-IP believed, so {client_ip} is the visitor, never a spoofed value.
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
 (app) {
 	encode zstd gzip
 	handle_path /indexer/* {
-		reverse_proxy indexer:8080
+		reverse_proxy indexer:8080 {
+			# Exactly one address, the visitor's: the indexer rate-limits by it (TRUST_PROXY_HOPS=1).
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 	handle {
 		reverse_proxy web:8080
@@ -25,7 +37,25 @@
 	import app
 }
 
-www.{$SITE_DOMAIN:lithovault.ai} {
+# Plain http on the domain redirects to https, except when Cloudflare already terminated https for
+# the visitor and talks to this server over http ("Flexible" SSL): redirecting that would loop.
+# (ACME http-01 challenges are answered before this block.)
+http://{$SITE_DOMAIN:lithovault.ai} {
+	@cloudflare_https {
+		remote_ip 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		header X-Forwarded-Proto https
+	}
+	handle @cloudflare_https {
+		header Strict-Transport-Security "max-age=63072000"
+		header Cross-Origin-Opener-Policy "same-origin"
+		import app
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}
+
+www.{$SITE_DOMAIN:lithovault.ai}, http://www.{$SITE_DOMAIN:lithovault.ai} {
 	redir https://{$SITE_DOMAIN:lithovault.ai}{uri} permanent
 }
 

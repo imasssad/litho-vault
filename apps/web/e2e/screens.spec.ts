@@ -15,6 +15,8 @@ test("screenshots of every screen", async ({ browser }) => {
   await alice.emulateMedia({ colorScheme: "dark" });
   const shot = async (name: string) => {
     await alice.waitForTimeout(1200);
+    // Full-page captures of a scrolled page draw the sticky header and sidebar mid-page.
+    await alice.evaluate(() => window.scrollTo(0, 0));
     await alice.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
   };
   await shot("01-vaults-empty");
@@ -41,10 +43,12 @@ test("screenshots of every screen", async ({ browser }) => {
   await bob.getByTestId("approve").click();
   await expect(bob.getByTestId("state-badge").first()).toHaveText("Ready to execute");
   await bob.waitForTimeout(1200);
+  await bob.evaluate(() => window.scrollTo(0, 0));
   await bob.screenshot({ path: `${OUT}/05b-approved-ready.png`, fullPage: true });
   await bob.getByTestId("execute").click();
   await expect(bob.getByTestId("state-badge").first()).toHaveText("Executed");
   await bob.waitForTimeout(1200);
+  await bob.evaluate(() => window.scrollTo(0, 0));
   await bob.screenshot({ path: `${OUT}/05c-executed.png`, fullPage: true });
   await bob.close();
   for (const [n, p] of [["06-proposals", "proposals"], ["07-signers", "signers"], ["08-policies", "policies"], ["09-recovery", "recovery"], ["10-agents-ai", "agents"], ["11-history", "history"]]) {

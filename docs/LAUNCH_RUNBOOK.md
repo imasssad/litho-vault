@@ -90,7 +90,11 @@ origin. The certificate comes from Let's Encrypt by itself once the domain's DNS
 | CNAME | `www` | `lithovault.ai` |
 
 Until then the proxy keeps retrying in the background and the IP keeps working; each deploy prints
-whether the domain is live and, if not, which record is missing. The API is reachable only through
+whether the domain is live and, if not, which record is missing, and checks the public URLs from the
+CI runner. Behind Cloudflare (proxied DNS) any SSL mode works; prefer **Full (strict)**. The proxy
+takes the visitor's address from `CF-Connecting-IP` only when the request comes from Cloudflare's
+published ranges, and in Flexible mode it serves Cloudflare's http requests instead of redirecting
+them (which would loop). The API is reachable only through
 the proxy, which replaces any client-sent `X-Forwarded-For`, so the indexer trusts exactly one hop.
 Trigger a few alerts from the rehearsal vault (signer change, threshold change, recovery) and confirm
 they arrive on every channel.

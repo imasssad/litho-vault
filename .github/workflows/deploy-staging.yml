@@ -67,6 +67,31 @@ jobs:
         run: |
           ssh -i ~/.ssh/id_staging -o StrictHostKeyChecking=yes -o BatchMode=yes "$USER_NAME@$HOST" \
             "APP_DIR='$APP_DIR' DEPLOY_SHA='$SHA' bash -s" < deploy/staging/update.sh
+      # From outside the server (this runner), through DNS and any CDN in front: what visitors get.
+      # Informational: DNS and the CDN are configured outside this repository.
+      - name: Check the public addresses
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          HOST: ${{ vars.STAGING_HOST }}
+          DOMAIN: ${{ vars.SITE_DOMAIN || 'lithovault.ai' }}
+        run: |
+          {
+            echo "### Public addresses (checked from the runner)"
+            echo "| URL | Result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          check() {
+            local result
+            result="$(curl -sS -o /dev/null --max-time 20 --max-redirs 5 -L -w '%{http_code} after %{num_redirects} redirect(s), ends at %{url_effective}' "$1" 2>&1)" || result="unreachable: $result"
+            printf '%-42s %s\n' "$1" "$result"
+            echo "| $1 | $result |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          check "http://$HOST/"
+          check "http://$HOST/indexer/health"
+          check "https://$DOMAIN/"
+          check "https://$DOMAIN/indexer/health"
+          check "http://$DOMAIN/"
+          check "https://www.$DOMAIN/"
       - name: Summary
         if: steps.cfg.outputs.skip != 'true'
         run: echo "Staging updated to ${{ github.event.workflow_run.head_sha || github.sha }} → http://${{ vars.STAGING_HOST }}/ (and https://lithovault.ai once its DNS points at the server; the log's last lines say whether it is live)" >> "$GITHUB_STEP_SUMMARY"
