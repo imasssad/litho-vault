@@ -9,6 +9,10 @@
 # CI runs it over SSH by piping this file: ssh host "APP_DIR=… bash -s -- KEY=VAL …" < update.sh
 set -euo pipefail
 
+# CI pipes this script to `bash -s` over SSH: the braces make bash read all of it before running
+# any of it, so no command that reads stdin can swallow the rest of the script.
+{
+
 APP_DIR="${APP_DIR:-/var/www/litho-vault}"
 ENV_FILE="deploy/staging/.env"
 COMPOSE=(docker compose -f deploy/staging/docker-compose.yml --env-file "$ENV_FILE")
@@ -85,7 +89,7 @@ docker image prune -f >/dev/null
 
 # The Caddyfile is a bind mount: a pulled change replaces the file, which a running container keeps
 # not seeing. Recreate the proxy whenever the config it runs differs from the checkout.
-running="$( ("${COMPOSE[@]}" exec -T proxy sha256sum /etc/caddy/Caddyfile 2>/dev/null || true) | cut -d' ' -f1)"
+running="$( ("${COMPOSE[@]}" exec -T proxy sha256sum /etc/caddy/Caddyfile </dev/null 2>/dev/null || true) | cut -d' ' -f1)"
 wanted="$(sha256sum deploy/staging/Caddyfile | cut -d' ' -f1)"
 if [ "$running" != "$wanted" ]; then
   echo "    proxy config changed: recreating the proxy"
@@ -123,9 +127,10 @@ if curl -fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/in
 elif [ -z "$DNS_IPS" ]; then
   echo "    not live yet: $DOMAIN has no A record. Add: $DOMAIN A ${SERVER_IP:-<the server IP>} (and www CNAME $DOMAIN)"
 elif [ -n "$SERVER_IP" ] && ! printf ' %s ' "$DNS_IPS" | grep -q " $SERVER_IP "; then
-  echo "    not live yet: $DOMAIN points to $DNS_IPS, not to this server ($SERVER_IP). Change its A record to $SERVER_IP"
+  echo "    not live yet: $DOMAIN resolves to $DNS_IPS, not to this server ($SERVER_IP). Point its A record here, or, behind a CDN such as Cloudflare, set the CDN's origin to $SERVER_IP"
 else
   echo "    not live yet: DNS gives $DNS_IPS (this server: ${SERVER_IP:-unknown}); no valid certificate yet. Recent proxy log:"
   redacted_logs proxy | tail -15
 fi
 exit 0
+}
