@@ -94,4 +94,4 @@ jobs:
           check "https://www.$DOMAIN/"
       - name: Summary
         if: steps.cfg.outputs.skip != 'true'
-        run: echo "Staging updated to ${{ github.event.workflow_run.head_sha || github.sha }} → http://${{ vars.STAGING_HOST }}/ (and https://lithovault.ai once its DNS points at the server; the log's last lines say whether it is live)" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Staging updated to ${{ github.event.workflow_run.head_sha || github.sha }} → https://${{ vars.SITE_DOMAIN || 'lithovault.ai' }}/ and http://${{ vars.STAGING_HOST }}/" >> "$GITHUB_STEP_SUMMARY"

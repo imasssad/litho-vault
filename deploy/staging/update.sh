@@ -83,6 +83,15 @@ if ! "${COMPOSE[@]}" up -d --build --remove-orphans; then
 fi
 docker image prune -f >/dev/null
 
+# The Caddyfile is a bind mount: a pulled change replaces the file, which a running container keeps
+# not seeing. Recreate the proxy whenever the config it runs differs from the checkout.
+running="$( ("${COMPOSE[@]}" exec -T proxy sha256sum /etc/caddy/Caddyfile 2>/dev/null || true) | cut -d' ' -f1)"
+wanted="$(sha256sum deploy/staging/Caddyfile | cut -d' ' -f1)"
+if [ "$running" != "$wanted" ]; then
+  echo "    proxy config changed: recreating the proxy"
+  "${COMPOSE[@]}" up -d --force-recreate --no-deps proxy
+fi
+
 echo "==> Health (through the proxy)"
 healthy=false
 for i in $(seq 1 30); do
