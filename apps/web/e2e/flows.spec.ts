@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { Wallet, formatEther, parseEther } from "ethers";
 // The address module alone: the SDK index also loads JSON token lists, which Node needs import attributes for.
-import { toLithoAddress } from "../../../packages/sdk/src/address";
+import { shortAccount, shortEvmAddress, toLithoAddress } from "../../../packages/sdk/src/address";
 import { addressOf, createVaultViaUi, fund, increaseTime, injectWallet, provider, signerPage, state } from "./fixtures";
 
 const ALICE = 1;
@@ -62,7 +62,7 @@ test.describe("Litho Vault main flows", () => {
     await bob.getByTestId("device-hashes").locator("summary").click();
     await expect(bob.getByTestId("device-hashes")).toContainText(/Domain hash\s*0x[0-9a-f]{64}/);
     await bob.getByTestId("sign-offchain").click();
-    await expect(bob.getByTestId("collected-signatures")).toContainText(addressOf(BOB).slice(0, 8));
+    await expect(bob.getByTestId("collected-signatures")).toContainText(shortAccount(addressOf(BOB), 6));
     await bob.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await bob.getByRole("button", { name: "Copy link" }).click();
     const link = await bob.evaluate(() => navigator.clipboard.readText());
@@ -71,7 +71,7 @@ test.describe("Litho Vault main flows", () => {
     // Carol opens the shared link, adds her own signature and executes with both (no on-chain approvals).
     const carol = await signerPage(browser, CAROL);
     await carol.goto(link);
-    await expect(carol.getByTestId("collected-signatures")).toContainText(addressOf(BOB).slice(0, 8));
+    await expect(carol.getByTestId("collected-signatures")).toContainText(shortAccount(addressOf(BOB), 6));
     // Alice (proposer) + Bob = 2 of 3: executing is not offered yet.
     await expect(carol.getByTestId("execute-with-signatures")).toBeDisabled();
     await carol.getByTestId("sign-offchain").click();
@@ -146,7 +146,7 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
 
     await alice.goto(`/#/v/${vault}/signers`);
-    await expect(alice.getByTestId("signer-table")).toContainText(addressOf(CAROL).slice(0, 8));
+    await expect(alice.getByTestId("signer-table")).toContainText(shortAccount(addressOf(CAROL), 6));
     await alice.getByTestId("change-threshold").fill("2");
     await alice.getByTestId("propose-threshold").click();
     await alice.getByTestId("confirm-propose").click();
@@ -240,10 +240,10 @@ test.describe("Litho Vault main flows", () => {
     await alice.getByTestId("book-search").fill("payroll");
     await expect(alice.getByTestId("book-list")).toContainText("Payroll wallet");
 
-    // Pick the recipient from the address book instead of pasting it.
+    // Pick the recipient from the address book instead of pasting it: filled in as litho1….
     await alice.goto(`/#/v/${vault}/new`);
-    await alice.getByTestId("draft-to-book").selectOption(payee);
-    await expect(alice.getByTestId("draft-to")).toHaveValue(payee);
+    await alice.getByTestId("draft-to-book").selectOption(toLithoAddress(payee));
+    await expect(alice.getByTestId("draft-to")).toHaveValue(toLithoAddress(payee));
     await alice.getByTestId("draft-amount").fill("0.5");
     await expect(alice.getByTestId("review")).toContainText("Payroll wallet");
     await alice.getByTestId("propose").click();
@@ -276,8 +276,8 @@ test.describe("Litho Vault main flows", () => {
     await alice.getByTestId("add-kind").selectOption("token");
     await alice.getByTestId("add-call").click();
     await alice.locator('[data-testid="draft"]').first().getByRole("button", { name: "Remove" }).click();
-    await alice.getByTestId("draft-token-book").selectOption(state.token);
-    await expect(alice.getByTestId("draft-token")).toHaveValue(state.token);
+    await alice.getByTestId("draft-token-book").selectOption(toLithoAddress(state.token));
+    await expect(alice.getByTestId("draft-token")).toHaveValue(toLithoAddress(state.token));
     await alice.getByTestId("draft-to").fill(Wallet.createRandom().address);
     await alice.getByTestId("draft-amount").fill("1");
     await expect(alice.getByTestId("review")).toContainText("MLEP");
@@ -325,6 +325,29 @@ test.describe("Litho Vault main flows", () => {
     await alice.getByTestId("book-save").click();
     await expect(alice.getByTestId("book-list")).toContainText("Litho payee");
     expect(await alice.evaluate(() => window.localStorage.getItem("litho-vault:user-data:v1") ?? "")).toContain(payee);
+  });
+
+  test("every address shows as litho1 first, with 0x as the secondary form", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    await expect(alice.getByTestId("wallet-address")).toHaveText(shortAccount(addressOf(ALICE)));
+
+    // Full view (Settings): the contract's litho1 address, and its 0x form under it.
+    await alice.goto("/#/settings");
+    const factory = alice.getByTestId("contract-Vault factory");
+    await expect(factory.getByTestId("address-litho")).toHaveText(toLithoAddress(state.factory));
+    await expect(factory.getByTestId("address-evm")).toHaveText(state.factory);
+
+    // Compact view: litho1, and the 0x switch shows the other form.
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 1);
+    await expect(alice.getByTestId("vault-header")).toContainText(toLithoAddress(vault));
+    await alice.goto(`/#/v/${vault}/signers`);
+    // Signers are listed in vault order: Alice, then Bob.
+    const bob = alice.getByTestId("signer-table").locator("tbody tr").nth(1).locator(".address");
+    await expect(bob.locator(".mono")).toHaveText(shortAccount(addressOf(BOB), 6));
+    await bob.getByRole("button", { name: "0x", exact: true }).click();
+    await expect(bob.locator(".mono")).toHaveText(shortEvmAddress(addressOf(BOB), 6));
+    await bob.getByRole("button", { name: "litho1", exact: true }).click();
+    await expect(bob.locator(".mono")).toHaveText(shortAccount(addressOf(BOB), 6));
   });
 
   test("watch-only: anyone can view a vault but cannot act", async ({ browser }) => {

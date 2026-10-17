@@ -1,9 +1,9 @@
-import { formatUnits, getAddress, isAddress, parseUnits } from "ethers";
+import { formatUnits, parseUnits } from "ethers";
+import { shortAccount } from "./address";
 
+/** Shortened address for text (summaries, warnings, history): `litho1abcd…wxyz`, as shown everywhere. */
 export function shortAddress(address: string, chars = 4): string {
-  if (!isAddress(address)) return address;
-  const a = getAddress(address);
-  return `${a.slice(0, 2 + chars)}…${a.slice(-chars)}`;
+  return shortAccount(address, chars);
 }
 
 export function formatAmount(value: bigint, decimals = 18, maxFraction = 6): string {

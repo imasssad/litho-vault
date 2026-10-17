@@ -1,5 +1,6 @@
 import { formatUnits } from "ethers";
 import type { Store } from "@litho-vault/indexer";
+import { shortAccount } from "@litho-vault/sdk";
 
 export type Severity = "info" | "warning" | "high" | "critical";
 export const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, high: 2, critical: 3 };
@@ -94,9 +95,9 @@ function word(data: string, i: number): bigint | null {
   return data.length >= start + 64 ? BigInt(`0x${data.slice(start, start + 64)}`) : null;
 }
 
+/** Addresses in alert text are litho1…, as in the apps. */
 function short(a: unknown) {
-  const s = String(a);
-  return /^0x[0-9a-fA-F]{40}$/.test(s) ? `${s.slice(0, 8)}…${s.slice(-6)}` : s;
+  return shortAccount(String(a), 6);
 }
 
 function amount(v: bigint, decimals = 18) {

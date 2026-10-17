@@ -5,6 +5,7 @@ import {
   PROPOSAL_STATE_LABEL,
   ProposalState,
   SIGNER_TYPE_LABEL,
+  displayAccount,
   explorerAddressUrl,
   explorerTxUrl,
   formatAmount,
@@ -12,9 +13,8 @@ import {
   isLithoAddress,
   parseAddress,
   shortAccount,
-  shortAddress,
+  shortEvmAddress,
   toLithoAddress,
-  usesLithoAddresses,
   type SignerType,
   type Warning,
 } from "@litho-vault/sdk";
@@ -94,8 +94,8 @@ export function TextInput(props: {
 }
 
 /**
- * Address input: takes litho1… or 0x… (the same account), shows the other form and the address-book
- * label as you type. Consumers parse the value with `parseAddress`.
+ * Address input: takes litho1… or 0x… (the same address), shows the other form and the address-book
+ * label as you type. Picks fill in litho1…. Consumers parse the value with `parseAddress`.
  */
 export function AddressInput({
   value,
@@ -112,24 +112,22 @@ export function AddressInput({
   picks?: "book" | "tokens";
 }) {
   const { registry, userData, config } = useApp();
-  const litho = usesLithoAddresses(config.chain.id);
   const v = value.trim();
   const parsed = parseAddress(v);
   const label = parsed ? registry.lookup(parsed)?.label : null;
   // The form the user did not type, so both are visible before anything is proposed.
-  const other = parsed ? (isLithoAddress(v) ? parsed : litho ? toLithoAddress(parsed) : parsed) : null;
+  const other = parsed ? (isLithoAddress(v) ? parsed : toLithoAddress(parsed)) : null;
   // Picked rather than pasted: a recipient from the address book, a token from the known list.
   const book =
     picks === "tokens"
-      ? config.knownTokens.map((t) => ({ address: t.address, label: t.name && t.name !== t.symbol ? `${t.symbol} (${t.name})` : t.symbol }))
+      ? config.knownTokens.map((t) => ({ address: displayAccount(t.address), label: t.name && t.name !== t.symbol ? `${t.symbol} (${t.name})` : t.symbol }))
       : [
-          // People are filled in as litho1… on Lithosphere, as in Thanos Wallet; contracts and vaults as 0x….
-          ...userData.contacts.map((c) => ({ address: litho && c.kind !== "contract" ? toLithoAddress(c.address) : c.address, label: c.label })),
-          ...userData.vaults.filter((x) => x.chainId === config.chain.id).map((x) => ({ address: x.address, label: `${x.name} (vault)` })),
+          ...userData.contacts.map((c) => ({ address: displayAccount(c.address), label: c.label })),
+          ...userData.vaults.filter((x) => x.chainId === config.chain.id).map((x) => ({ address: displayAccount(x.address), label: `${x.name} (vault)` })),
         ];
   return (
     <div className="address-input">
-      <TextInput value={value} onChange={onChange} placeholder={placeholder ?? (litho ? "litho1… or 0x…" : "0x…")} testId={testId} mono />
+      <TextInput value={value} onChange={onChange} placeholder={placeholder ?? "litho1… or 0x…"} testId={testId} mono />
       {book.length > 0 && (
         <select
           className="input book-pick"
@@ -141,7 +139,7 @@ export function AddressInput({
           <option value="">{picks === "tokens" ? "Pick a known token…" : "Pick from the address book…"}</option>
           {book.map((b) => (
             <option key={b.address} value={b.address}>
-              {b.label} · {b.address.startsWith("0x") ? shortAddress(b.address, 4) : shortAccount(b.address, config.chain.id)}
+              {b.label} · {shortAccount(b.address)}
             </option>
           ))}
         </select>
@@ -173,11 +171,15 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   );
 }
 
+/** Sizes given in components are scaled like the stylesheet's (10% larger than the Thanos base). */
+export const UI_SCALE = 1.1;
+
 /** The address's identicon (pattern from the SDK, identical on every platform). */
 export function Identicon({ address, size = 20 }: { address: string; size?: number }) {
   const { fg, bg, cells } = identiconPattern(address);
+  const px = Math.round(size * UI_SCALE);
   return (
-    <svg className="identicon" width={size} height={size} viewBox="0 0 5 5" aria-hidden="true" shapeRendering="crispEdges">
+    <svg className="identicon" width={px} height={px} viewBox="0 0 5 5" aria-hidden="true" shapeRendering="crispEdges">
       <rect width="5" height="5" fill={bg} />
       {cells.map(([x, y]) => (
         <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={fg} />
@@ -187,32 +189,77 @@ export function Identicon({ address, size = 20 }: { address: string; size?: numb
 }
 
 /**
- * An address with its trusted label (if any), both forms on hover, and copy. On Lithosphere,
- * accounts show as litho1… (as in Thanos Wallet); contracts, vaults and tokens stay 0x….
- * `as` overrides the guess, which is based on the trusted registry.
+ * An address with its trusted label (if any), copy and the explorer link. Every address (people,
+ * vaults, contracts, tokens) shows as litho1…, as in Thanos Wallet. 0x… is the secondary form: its
+ * own line under the litho1 address in full views, and the "0x" switch in compact ones.
  */
-export function AddressText({ address, full, as = "auto" }: { address: string; full?: boolean; as?: "auto" | "account" | "contract" }) {
+export function AddressText({ address, full }: { address: string; full?: boolean }) {
   const { registry, config } = useApp();
+  const [showEvm, setShowEvm] = useState(false);
   const a = parseAddress(address);
   if (!a) return <span className="mono">{address}</span>;
-  const known = registry.lookup(a);
-  const label = known?.label;
-  const contract = as === "contract" || (as === "auto" && !!known && known.kind !== "eoa");
-  const litho = !contract && usesLithoAddresses(config.chain.id);
-  const shown = litho ? toLithoAddress(a) : a;
+  const label = registry.lookup(a)?.label;
+  const litho = toLithoAddress(a);
   const url = explorerAddressUrl(config.chain, a);
+  const explorer = url && (
+    <a className="explorer-link" href={url} target="_blank" rel="noreferrer noopener" title="View on the explorer">
+      ↗
+    </a>
+  );
+  if (full) {
+    return (
+      <span className="address address-full" title={`${litho}\n${a}`}>
+        <Identicon address={a} size={18} />
+        {label && <span className="address-label">{label}</span>}
+        <span className="address-forms">
+          <span className="address-form">
+            <span className="mono" data-testid="address-litho">{litho}</span>
+            <CopyButton text={litho} label="⧉" />
+            {explorer}
+          </span>
+          <span className="address-form address-secondary">
+            <span className="mono" data-testid="address-evm">{a}</span>
+            <CopyButton text={a} label="⧉" />
+          </span>
+        </span>
+      </span>
+    );
+  }
+  const shown = showEvm ? a : litho;
   return (
-    <span className="address" title={litho ? `${shown}\nEVM address: ${a}` : a}>
+    <span className="address" title={`${litho}\n${a}`}>
       <Identicon address={a} size={18} />
       {label && <span className="address-label">{label}</span>}
-      <span className="mono">{full ? shown : litho ? shortAccount(a, config.chain.id, 6) : shortAddress(a, 6)}</span>
+      <span className="mono">{showEvm ? shortEvmAddress(a, 6) : shortAccount(a, 6)}</span>
       <CopyButton text={shown} label="⧉" />
-      {url && (
-        <a className="explorer-link" href={url} target="_blank" rel="noreferrer noopener" title="View on the explorer">
-          ↗
-        </a>
-      )}
+      <button
+        type="button"
+        className="address-switch"
+        aria-pressed={showEvm}
+        title={showEvm ? "Show the litho1 address" : "Show the 0x address"}
+        onClick={() => setShowEvm((x) => !x)}
+      >
+        {showEvm ? "litho1" : "0x"}
+      </button>
+      {explorer}
     </span>
+  );
+}
+
+/**
+ * Until the vault factory is deployed on this chain, nothing can be created or found: say so
+ * plainly instead of showing an empty app.
+ */
+export function NotDeployedNotice() {
+  const { config } = useApp();
+  return (
+    <div className="deploy-banner" role="status" data-testid="not-deployed">
+      <strong>Not deployed on {config.chain.name} yet</strong>
+      <p>
+        Litho Vault's contracts are built and tested, but they have not been deployed on this network (chain {config.chain.id}) yet, so vaults cannot be
+        created, imported or found here. Deployment follows the launch approval; this page then shows the published contract addresses.
+      </p>
+    </div>
   );
 }
 

@@ -29,7 +29,7 @@ export default function Layout() {
       return e as Error;
     }
   }, []);
-  if (config instanceof Error) return <Text style={{ padding: 40 }}>Configuration error: {config.message}</Text>;
+  if (config instanceof Error) return <Text style={{ padding: 44 }}>Configuration error: {config.message}</Text>;
   return (
     <SafeAreaProvider>
       <VaultAppProvider config={config} store={asyncStore}>

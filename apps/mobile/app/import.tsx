@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useApp } from "@litho-vault/app-core";
 import { isAnyAddress, parseAddress, LithoVault, describeError } from "@litho-vault/sdk";
-import { AddressField, Button, Card, ErrorText, Field, Screen, T, Warnings } from "../src/components/ui";
+import { AddressField, Button, Card, ErrorText, Field, NotDeployedNotice, Screen, T, Warnings } from "../src/components/ui";
 
 export default function Import() {
   const params = useLocalSearchParams<{ address?: string }>();
@@ -42,6 +42,7 @@ export default function Import() {
   };
   return (
     <Screen>
+      {!factory && <NotDeployedNotice />}
       <Card title="Import or watch a vault">
         <T muted>If you are a signer you can act on it; otherwise it is watch-only.</T>
         <AddressField label="Vault address" value={address} onChangeText={changeAddress} />

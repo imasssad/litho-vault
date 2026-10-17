@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useColorScheme, type TextStyle, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useApp } from "@litho-vault/app-core";
@@ -10,13 +10,15 @@ import {
   isLithoAddress,
   parseAddress,
   shortAccount,
-  shortAddress,
+  shortEvmAddress,
   toLithoAddress,
-  usesLithoAddresses,
   type ProposalState,
   type SignerType,
   type Warning,
 } from "@litho-vault/sdk";
+
+/** Every size is 10% larger than the Thanos base, as in the web app's stylesheet (client request, 2026-10-17). */
+export const UI_SCALE = 1.1;
 
 // The Thanos palette, the same values as the web app's stylesheet.
 const LIGHT = {
@@ -99,7 +101,7 @@ export function Card({ title, children, right }: { title?: string; children: Rea
 export function T({ children, muted, mono, bold, style, selectable }: { children: ReactNode; muted?: boolean; mono?: boolean; bold?: boolean; style?: TextStyle; selectable?: boolean }) {
   const t = useTheme();
   return (
-    <Text selectable={selectable} style={[{ color: muted ? t.muted : t.text, fontSize: 15, fontFamily: BRAND }, mono && styles.mono, bold && { fontWeight: "600" }, style]}>
+    <Text selectable={selectable} style={[{ color: muted ? t.muted : t.text, fontSize: 16.5, fontFamily: BRAND }, mono && styles.mono, bold && { fontWeight: "600" }, style]}>
       {children}
     </Text>
   );
@@ -129,7 +131,7 @@ export function Button({
       onPress={disabled ? undefined : onPress}
       style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}
     >
-      <Text style={{ color, fontWeight: "600", fontSize: 14, fontFamily: BRAND }}>{title}</Text>
+      <Text style={{ color, fontWeight: "600", fontSize: 15.4, fontFamily: BRAND }}>{title}</Text>
     </Pressable>
   );
 }
@@ -174,28 +176,27 @@ export function Field({
         multiline={multiline}
         keyboardType={keyboardType}
         testID={testID}
-        style={[styles.input, { color: t.text, borderColor: t.border, backgroundColor: t.bg }, mono && styles.mono, multiline && { minHeight: 90, textAlignVertical: "top" }]}
+        style={[styles.input, { color: t.text, borderColor: t.border, backgroundColor: t.bg }, mono && styles.mono, multiline && { minHeight: 99, textAlignVertical: "top" }]}
       />
-      {hint ? <Text style={{ color: t.muted, fontSize: 12 }}>{hint}</Text> : null}
+      {hint ? <Text style={{ color: t.muted, fontSize: 13.2 }}>{hint}</Text> : null}
     </View>
   );
 }
 
-/** Takes litho1… or 0x… (the same account) and shows the other form; parse the value with `parseAddress`. */
+/** Takes litho1… or 0x… (the same address) and shows the other form; parse the value with `parseAddress`. */
 export function AddressField(props: { label: string; value: string; onChangeText: (v: string) => void; testID?: string }) {
-  const { registry, config } = useApp();
+  const { registry } = useApp();
   const t = useTheme();
-  const litho = usesLithoAddresses(config.chain.id);
   const v = props.value.trim();
   const parsed = parseAddress(v);
-  const other = parsed ? (isLithoAddress(v) ? parsed : litho ? toLithoAddress(parsed) : parsed) : null;
+  const other = parsed ? (isLithoAddress(v) ? parsed : toLithoAddress(parsed)) : null;
   const label = parsed ? registry.lookup(parsed)?.label : null;
   return (
     <View>
-      <Field {...props} mono placeholder={litho ? "litho1… or 0x…" : "0x…"} />
-      {v !== "" && !parsed && <Text style={{ color: t.danger, fontSize: 12, marginTop: -6, marginBottom: 6 }}>Not a valid address</Text>}
+      <Field {...props} mono placeholder="litho1… or 0x…" />
+      {v !== "" && !parsed && <Text style={{ color: t.danger, fontSize: 13.2, marginTop: -6.6, marginBottom: 6.6 }}>Not a valid address</Text>}
       {other && (
-        <Text style={[styles.mono, { color: t.muted, fontSize: 11, marginTop: -6, marginBottom: 6 }]}>
+        <Text style={[styles.mono, { color: t.muted, fontSize: 12.1, marginTop: -6.6, marginBottom: 6.6 }]}>
           {other}
           {label ? ` · ${label}` : ""}
         </Text>
@@ -205,8 +206,9 @@ export function AddressField(props: { label: string; value: string; onChangeText
 }
 
 /** The address's identicon: the same pattern as on the web, drawn with plain views. */
-export function Identicon({ address, size = 18 }: { address: string; size?: number }) {
+export function Identicon({ address, size: base = 18 }: { address: string; size?: number }) {
   const { fg, bg, cells } = identiconPattern(address);
+  const size = Math.round(base * UI_SCALE);
   const cell = size / 5;
   return (
     <View style={{ width: size, height: size, backgroundColor: bg, borderRadius: Math.max(3, size / 5), overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -217,22 +219,49 @@ export function Identicon({ address, size = 18 }: { address: string; size?: numb
   );
 }
 
-/** On Lithosphere, accounts show as litho1… (as in Thanos Wallet); contracts, vaults and tokens stay 0x…. */
-export function AddressText({ address, full, noIcon, as = "auto" }: { address: string; full?: boolean; noIcon?: boolean; as?: "auto" | "account" | "contract" }) {
-  const { registry, config } = useApp();
+/**
+ * Every address (people, vaults, contracts, tokens) shows as litho1…, as in Thanos Wallet. 0x… is
+ * the secondary form: a second line in full views; tap a compact address to switch it to 0x….
+ * Long-press copies the form shown.
+ */
+export function AddressText({ address, full, noIcon }: { address: string; full?: boolean; noIcon?: boolean }) {
+  const { registry } = useApp();
   const t = useTheme();
+  const [showEvm, setShowEvm] = useState(false);
   const a = parseAddress(address);
   if (!a) return <T mono>{address}</T>;
   const known = registry.lookup(a);
-  const contract = as === "contract" || (as === "auto" && !!known && known.kind !== "eoa");
-  const litho = !contract && usesLithoAddresses(config.chain.id);
-  const shown = litho ? toLithoAddress(a) : a;
+  const litho = toLithoAddress(a);
+  if (full) {
+    return (
+      <View style={styles.address}>
+        {noIcon ? null : <Identicon address={a} />}
+        <View style={{ flexShrink: 1 }}>
+          <Pressable onLongPress={() => void Clipboard.setStringAsync(litho)} accessibilityHint="Long-press to copy the litho1 address">
+            <Text style={{ color: t.text }}>
+              {known?.label ? <Text style={{ fontWeight: "600" }}>{known.label} </Text> : null}
+              <Text style={styles.mono}>{litho}</Text>
+            </Text>
+          </Pressable>
+          <Pressable onLongPress={() => void Clipboard.setStringAsync(a)} accessibilityHint="Long-press to copy the 0x address">
+            <Text style={[styles.mono, { color: t.faint, fontSize: 12.1 }]}>{a}</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+  const shown = showEvm ? a : litho;
   return (
-    <Pressable onLongPress={() => void Clipboard.setStringAsync(shown)} accessibilityHint="Long-press to copy" style={styles.address}>
+    <Pressable
+      onPress={() => setShowEvm((x) => !x)}
+      onLongPress={() => void Clipboard.setStringAsync(shown)}
+      accessibilityHint={showEvm ? "Tap for the litho1 address; long-press to copy" : "Tap for the 0x address; long-press to copy"}
+      style={styles.address}
+    >
       {noIcon ? null : <Identicon address={a} />}
       <Text style={{ color: t.text, flexShrink: 1 }}>
         {known?.label ? <Text style={{ fontWeight: "600" }}>{known.label} </Text> : null}
-        <Text style={styles.mono}>{full ? shown : litho ? shortAccount(a, config.chain.id, 6) : shortAddress(a, 6)}</Text>
+        <Text style={styles.mono}>{showEvm ? shortEvmAddress(a, 6) : shortAccount(a, 6)}</Text>
       </Text>
     </Pressable>
   );
@@ -249,7 +278,7 @@ export function Badge({ children, tone = "muted", testID }: { children: ReactNod
   }[tone];
   return (
     <View style={[styles.badge, { backgroundColor: colors[0] }]} testID={testID}>
-      <Text style={{ color: colors[1], fontSize: 12, fontWeight: "600", fontFamily: BRAND }}>{children}</Text>
+      <Text style={{ color: colors[1], fontSize: 13.2, fontWeight: "600", fontFamily: BRAND }}>{children}</Text>
     </View>
   );
 }
@@ -272,11 +301,11 @@ export function Warnings({ warnings }: { warnings: Warning[] }) {
   const t = useTheme();
   if (!warnings.length) return null;
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 6.6 }}>
       {warnings.map((w, i) => {
         const [bg, fg] = w.level === "danger" ? [t.dangerBg, t.danger] : w.level === "warning" ? [t.warningBg, t.warning] : [t.infoBg, t.info];
         return (
-          <View key={`${w.code}-${i}`} style={{ backgroundColor: bg, borderRadius: 8, padding: 8 }}>
+          <View key={`${w.code}-${i}`} style={{ backgroundColor: bg, borderRadius: 8.8, padding: 8.8 }}>
             <Text style={{ color: fg }}>{w.message}</Text>
           </View>
         );
@@ -287,7 +316,7 @@ export function Warnings({ warnings }: { warnings: Warning[] }) {
 
 export function Toggle({ label, value, onValueChange, testID }: { label: string; value: boolean; onValueChange: (v: boolean) => void; testID?: string }) {
   return (
-    <View style={[styles.row, { marginVertical: 4 }]}>
+    <View style={[styles.row, { marginVertical: 4.4 }]}>
       <T style={{ flex: 1 }}>{label}</T>
       <Switch value={value} onValueChange={onValueChange} testID={testID} />
     </View>
@@ -304,16 +333,31 @@ export function Choice<V extends string | number>({ options, value, onChange }: 
           onPress={() => onChange(o.value)}
           style={[styles.chip, { borderColor: o.value === value ? t.primary : t.border, backgroundColor: o.value === value ? t.primary : "transparent" }]}
         >
-          <Text style={{ color: o.value === value ? "#fff" : t.text, fontSize: 13 }}>{o.label}</Text>
+          <Text style={{ color: o.value === value ? "#fff" : t.text, fontSize: 14.3 }}>{o.label}</Text>
         </Pressable>
       ))}
     </View>
   );
 }
 
+/** Until the vault factory is deployed on this chain, nothing can be created or found: say so plainly. */
+export function NotDeployedNotice() {
+  const { config } = useApp();
+  const t = useTheme();
+  return (
+    <View testID="not-deployed" style={[styles.card, { backgroundColor: t.infoBg, borderColor: t.info }]}>
+      <Text style={{ color: t.info, fontWeight: "700", fontSize: 16.5, fontFamily: BRAND }}>Not deployed on {config.chain.name} yet</Text>
+      <Text style={{ color: t.text, fontSize: 15.4, fontFamily: BRAND }}>
+        Litho Vault's contracts are built and tested, but they have not been deployed on this network (chain {config.chain.id}) yet, so vaults cannot be created,
+        imported or found here. Deployment follows the launch approval; the app then shows the published contract addresses.
+      </Text>
+    </View>
+  );
+}
+
 export function ErrorText({ error }: { error: string | null | undefined }) {
   const t = useTheme();
-  return error ? <Text style={{ color: t.danger, marginVertical: 4 }}>{error}</Text> : null;
+  return error ? <Text style={{ color: t.danger, marginVertical: 4.4 }}>{error}</Text> : null;
 }
 
 export function Loading({ what = "Loading" }: { what?: string }) {
@@ -327,8 +371,8 @@ export function Loading({ what = "Loading" }: { what?: string }) {
 
 export function KeyValue({ k, v }: { k: string; v: ReactNode }) {
   return (
-    <View style={{ marginBottom: 8 }}>
-      <T muted style={{ fontSize: 12 }}>
+    <View style={{ marginBottom: 8.8 }}>
+      <T muted style={{ fontSize: 13.2 }}>
         {k}
       </T>
       {typeof v === "string" ? <T selectable>{v}</T> : v}
@@ -337,17 +381,17 @@ export function KeyValue({ k, v }: { k: string; v: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 14, gap: 12 },
-  card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
-  h2: { fontSize: 16, fontWeight: "700", fontFamily: BRAND },
-  mono: { fontFamily: "monospace", fontSize: 13 },
-  button: { borderWidth: 1, borderRadius: 12, minHeight: 40, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
-  field: { gap: 4, marginBottom: 8 },
-  label: { fontWeight: "600", fontSize: 13, fontFamily: BRAND },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, fontFamily: BRAND },
-  badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, alignSelf: "flex-start" },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  address: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+  screen: { padding: 15.4, gap: 13.2 },
+  card: { borderWidth: 1, borderRadius: 17.6, padding: 17.6, gap: 11 },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8.8 },
+  rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8.8, alignItems: "center" },
+  h2: { fontSize: 17.6, fontWeight: "700", fontFamily: BRAND },
+  mono: { fontFamily: "monospace", fontSize: 14.3 },
+  button: { borderWidth: 1, borderRadius: 13.2, minHeight: 44, paddingHorizontal: 19.8, alignItems: "center", justifyContent: "center" },
+  field: { gap: 4.4, marginBottom: 8.8 },
+  label: { fontWeight: "600", fontSize: 14.3, fontFamily: BRAND },
+  input: { borderWidth: 1, borderRadius: 13.2, paddingHorizontal: 13.2, paddingVertical: 11, fontSize: 16.5, fontFamily: BRAND },
+  badge: { borderRadius: 1098.9, paddingHorizontal: 8.8, paddingVertical: 2.2, alignSelf: "flex-start" },
+  chip: { borderWidth: 1, borderRadius: 1098.9, paddingHorizontal: 11, paddingVertical: 5.5 },
+  address: { flexDirection: "row", alignItems: "center", gap: 6.6, flexShrink: 1 },
 });

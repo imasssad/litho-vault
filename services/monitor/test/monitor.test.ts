@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { MemoryState, Store } from "@litho-vault/indexer";
+import { shortAccount } from "@litho-vault/sdk";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Monitor } from "../src/monitor";
 import { clean, emailNotifier, formatAlert, slackNotifier, telegramNotifier, webhookNotifier, type Alert, type Notifier } from "../src/notifiers";
@@ -109,7 +110,7 @@ describe("alert rules", () => {
     event("SignerAdded", { signer: TOKEN, signerType: "0" });
     const alerts = (await run()).filter((a) => a.rule === "signer-change");
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]!.detail).toContain(TOKEN.slice(0, 8));
+    expect(alerts[0]!.detail).toContain(shortAccount(TOKEN, 6));
   });
 
   it("2. threshold changes, critical when lowered", async () => {

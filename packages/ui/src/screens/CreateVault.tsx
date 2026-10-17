@@ -17,7 +17,7 @@ import {
   type PresetId,
   type SignerInfo,
 } from "@litho-vault/sdk";
-import { AddressInput, AddressText, Button, Card, ErrorText, Field, Select, TextInput, Checkbox } from "../components/common";
+import { AddressInput, AddressText, Button, Card, Checkbox, ErrorText, Field, NotDeployedNotice, Select, TextInput } from "../components/common";
 import { navigate } from "../router";
 
 interface Row {
@@ -86,13 +86,7 @@ export function CreateVault() {
     navigate(`/v/${created.account}`);
   };
 
-  if (!factory) {
-    return (
-      <Card title="Create vault">
-        <ErrorText error="No vault factory is configured for this network." />
-      </Card>
-    );
-  }
+  if (!factory) return <NotDeployedNotice />;
 
   return (
     <div className="stack">
@@ -151,7 +145,7 @@ export function CreateVault() {
         </div>
         {predicted.data && (
           <p>
-            Vault address: <AddressText address={predicted.data} full as="contract" />
+            Vault address: <AddressText address={predicted.data} full />
           </p>
         )}
         {errors.map((e) => (

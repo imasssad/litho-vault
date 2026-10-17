@@ -29,7 +29,7 @@ export default function Overview() {
       {(s) => (
         <>
           <Card title="Balance">
-            <T bold style={{ fontSize: 22 }}>
+            <T bold style={{ fontSize: 24.2 }}>
               {formatAmount(s.balance)} LITHO
             </T>
             {s.nativeLimit.maxPerDay > 0n && <T muted>{`Daily budget: ${formatAmount(s.nativeSpentToday)} of ${formatAmount(s.nativeLimit.maxPerDay)} used`}</T>}
@@ -45,7 +45,7 @@ export default function Overview() {
               <T muted>Nothing waiting for approval.</T>
             ) : (
               open.map((p) => (
-                <View key={p.proposal.id.toString()} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+                <View key={p.proposal.id.toString()} style={{ flexDirection: "row", gap: 8.8, alignItems: "center" }}>
                   <Button title={`#${p.proposal.id}`} onPress={() => router.push(`/vault/${address}/proposal/${p.proposal.id}`)} />
                   <StateBadge state={p.state} />
                   <T muted>{`${p.status.humanApprovals + p.status.agentApprovals} of ${p.status.requiredApprovals}`}</T>
@@ -56,7 +56,7 @@ export default function Overview() {
           <Card title="Signers" right={<Button title="Manage" onPress={() => router.replace(`/vault/${address}/signers`)} />}>
             {s.signers.map((signer) => (
               <Row key={signer.address} style={{ justifyContent: "space-between" }}>
-                <AddressText address={signer.address} as={signer.type === SignerType.CONTRACT ? "contract" : "auto"} />
+                <AddressText address={signer.address} />
                 <TypeBadge type={signer.type} />
               </Row>
             ))}

@@ -3,6 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, expect, test, type BrowserContext } from "@playwright/test";
 import { HDNodeWallet, JsonRpcProvider, Wallet, parseEther } from "ethers";
+// The address module alone: the SDK index also loads JSON token lists, which Node needs import attributes for.
+import { shortAccount } from "../../../packages/sdk/src/address";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(here, "../dist");
@@ -63,7 +65,7 @@ test("the extension signs through Thanos Wallet in the app tab: create a vault, 
 
   await page.getByTestId("connect").click();
   await page.getByTestId("connector-thanos-tab").click();
-  await expect(page.getByTestId("wallet-address")).toContainText(alice.address.slice(0, 6));
+  await expect(page.getByTestId("wallet-address")).toHaveText(shortAccount(alice.address));
 
   await page.goto(`chrome-extension://${extensionId}/app.html#/create`);
   await page.getByTestId("signer-0").fill(alice.address);

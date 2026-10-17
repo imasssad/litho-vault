@@ -2,7 +2,8 @@ name: deploy-staging
 
 # Keeps the staging server on main: after CI passes on a main commit (or on demand), it runs
 # deploy/staging/update.sh on the server over SSH, which fast-forwards the checkout to that commit,
-# rebuilds the Docker Compose stack and checks that the web app and indexer answer.
+# rebuilds the Docker Compose stack (web, indexer, monitor, TLS proxy), checks that the web app and
+# indexer answer through the proxy, and reports whether https://SITE_DOMAIN is live.
 #
 # One-time setup, Settings → Environments → "staging":
 #   secrets  STAGING_SSH_KEY          private key of a deploy key allowed on the server (ed25519)
@@ -68,4 +69,4 @@ jobs:
             "APP_DIR='$APP_DIR' DEPLOY_SHA='$SHA' bash -s" < deploy/staging/update.sh
       - name: Summary
         if: steps.cfg.outputs.skip != 'true'
-        run: echo "Staging updated to ${{ github.event.workflow_run.head_sha || github.sha }} → http://${{ vars.STAGING_HOST }}/" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Staging updated to ${{ github.event.workflow_run.head_sha || github.sha }} → http://${{ vars.STAGING_HOST }}/ (and https://lithovault.ai once its DNS points at the server; the log's last lines say whether it is live)" >> "$GITHUB_STEP_SUMMARY"

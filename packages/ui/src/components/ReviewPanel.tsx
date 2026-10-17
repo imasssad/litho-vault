@@ -32,7 +32,7 @@ export function ReviewPanel({ review, compact }: { review: TransactionReview; co
           {review.contracts.length
             ? review.contracts.map((c, i) => (
                 <div key={`${c.address}-${i}`}>
-                  <AddressText address={c.address} full as="contract" /> {c.known ? null : <span className="badge badge-danger">Unknown</span>}
+                  <AddressText address={c.address} full /> {c.known ? null : <span className="badge badge-danger">Unknown</span>}
                 </div>
               ))
             : "None"}

@@ -33,18 +33,18 @@ export function VaultScreen({ address, children }: { address: string; children: 
   }
   return (
     <Screen>
-      <View style={{ gap: 6 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <View style={{ gap: 6.6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 13.2 }}>
           <Identicon address={address} size={44} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <T bold style={{ fontSize: 20 }}>
+          <View style={{ flex: 1, gap: 2.2 }}>
+            <T bold style={{ fontSize: 22 }}>
               {saved?.name ?? "Vault"}
             </T>
-            <AddressText address={address} noIcon as="contract" />
+            <AddressText address={address} noIcon />
           </View>
         </View>
         {snapshot.data && (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6.6 }}>
             <Badge tone={config.chain.testnet ? "warning" : "muted"}>{config.chain.name}</Badge>
             <Badge tone="info">
               {`${snapshot.data.threshold} of ${snapshot.data.counts.humans} humans`}
@@ -53,7 +53,7 @@ export function VaultScreen({ address, children }: { address: string; children: 
           </View>
         )}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6.6 }}>
         {SECTIONS.map(([suffix, label]) => (
           <Button key={suffix} title={label} onPress={() => router.replace(`/vault/${address}${suffix}`)} />
         ))}

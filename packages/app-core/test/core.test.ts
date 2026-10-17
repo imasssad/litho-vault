@@ -55,6 +55,10 @@ describe("configuration", () => {
   it("rejects malformed values instead of silently continuing", () => {
     expect(() => configFromEnv({ VITE_KNOWN_TOKENS: "0x12:X:6" }, "VITE_")).toThrow(/KNOWN_TOKENS/);
     expect(() => configFromEnv({ VITE_INDEXER_URL: "ftp://x" }, "VITE_")).toThrow(/indexer/);
+    // A path on the app's own origin (the proxy serves the API there); never protocol-relative.
+    expect(configFromEnv({ VITE_INDEXER_URL: "/indexer" }, "VITE_").indexerUrl).toBe("/indexer");
+    expect(() => configFromEnv({ VITE_INDEXER_URL: "//evil.example" }, "VITE_")).toThrow(/indexer/);
+    expect(() => configFromEnv({ VITE_INDEXER_URL: "indexer" }, "VITE_")).toThrow(/indexer/);
     expect(() => configFromEnv({ VITE_KNOWN_CONTRACTS: `${A}` }, "VITE_")).toThrow(/KNOWN_CONTRACTS/);
     expect(() => configFromEnv({ VITE_KNOWN_CONTRACTS: `${A}:Pay\u202eroll` }, "VITE_")).toThrow(/KNOWN_CONTRACTS/);
   });

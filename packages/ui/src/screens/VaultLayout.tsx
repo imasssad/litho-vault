@@ -32,14 +32,14 @@ export function VaultLayout({
   const base = `/v/${address}`;
   return (
     <div className="vault-layout">
-      <header className="vault-header">
+      <header className="vault-header" data-testid="vault-header">
         <div className="vault-identity">
           <span className="vault-avatar">
             <Identicon address={address} size={52} />
           </span>
           <div>
             <h1>{saved?.name ?? "Vault"}</h1>
-            <AddressText address={address} full as="contract" />
+            <AddressText address={address} full />
           </div>
         </div>
         {snapshot.data && (

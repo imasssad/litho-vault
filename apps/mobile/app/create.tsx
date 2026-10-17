@@ -17,7 +17,7 @@ import {
   validateVaultConfig,
   type PresetId,
 } from "@litho-vault/sdk";
-import { AddressField, AddressText, Button, Card, Choice, ErrorText, Field, Screen, T, Toggle } from "../src/components/ui";
+import { AddressField, AddressText, Button, Card, Choice, ErrorText, Field, NotDeployedNotice, Screen, T, Toggle } from "../src/components/ui";
 import { openWalletApp } from "../src/wallet";
 
 const TYPES = [
@@ -59,7 +59,7 @@ export default function Create() {
     router.replace(`/vault/${created.account}`);
   };
 
-  if (!factory) return <Screen><ErrorText error="No vault factory is configured for this network." /></Screen>;
+  if (!factory) return <Screen><NotDeployedNotice /></Screen>;
   return (
     <Screen>
       <Card title="Vault">
@@ -68,7 +68,7 @@ export default function Create() {
       <Card title="Signers">
         <T muted>The threshold counts human signers (Key and Contract). Agents and guardians never approve configuration changes.</T>
         {rows.map((r, i) => (
-          <View key={i} style={{ gap: 4 }}>
+          <View key={i} style={{ gap: 4.4 }}>
             <AddressField label={`Signer ${i + 1}`} value={r.address} onChangeText={(v) => setRows((x) => x.map((y, j) => (j === i ? { ...y, address: v } : y)))} />
             <Choice options={TYPES} value={r.type} onChange={(v) => setRows((x) => x.map((y, j) => (j === i ? { ...y, type: v } : y)))} />
             {rows.length > 1 && <Button title="Remove" onPress={() => setRows((x) => x.filter((_, j) => j !== i))} />}
@@ -103,7 +103,7 @@ export default function Create() {
         {predicted.data && (
           <View>
             <T muted>Vault address</T>
-            <AddressText address={predicted.data} full as="contract" />
+            <AddressText address={predicted.data} full />
           </View>
         )}
         {errors.map((e) => (

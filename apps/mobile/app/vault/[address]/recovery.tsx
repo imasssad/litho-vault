@@ -2,7 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { durationInput, roleOf, useApp, useRecoveryRequests, useTransaction } from "@litho-vault/app-core";
-import { isAnyAddress, RecoveryGuardClient, SignerType, adminCalls, formatDuration, formatTimestamp, isHumanSigner, parseDuration, recoveryRequestState, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { isAnyAddress, RecoveryGuardClient, SignerType, adminCalls, formatDuration, formatTimestamp, isHumanSigner, parseDuration, recoveryRequestState, shortAccount, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { ProposeSheet } from "../../../src/components/review";
 import { AddressField, AddressText, Badge, Button, Card, Choice, ErrorText, Field, Row, T, Toggle } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
@@ -72,7 +72,7 @@ function RecoveryBody({ snapshot }: { snapshot: VaultSnapshot }) {
       </Card>
       {role === "guardian" && cfg.enabled && (
         <Card title="Start a recovery">
-          <Choice options={snapshot.signers.filter((s) => isHumanSigner(s.type)).map((s) => ({ value: s.address, label: `${s.address.slice(0, 8)}…` }))} value={oldSigner} onChange={setOldSigner} />
+          <Choice options={snapshot.signers.filter((s) => isHumanSigner(s.type)).map((s) => ({ value: s.address, label: shortAccount(s.address) }))} value={oldSigner} onChange={setOldSigner} />
           <AddressField label="New address" value={newSigner} onChangeText={setNewSigner} />
           <Button title="Propose recovery" kind="primary" disabled={!oldSigner || !isAnyAddress(newSigner)} onPress={() => void run("Propose recovery", (s) => guard(s).propose(snapshot.address, oldSigner, newSigner.trim()))} />
         </Card>
@@ -83,7 +83,7 @@ function RecoveryBody({ snapshot }: { snapshot: VaultSnapshot }) {
           const state = recoveryRequestState(r, snapshot.configEpoch, cfg.threshold, snapshot.blockTimestamp);
           const open = state === "pending" || state === "ready";
           return (
-            <View key={r.id.toString()} style={{ gap: 4, paddingVertical: 6 }}>
+            <View key={r.id.toString()} style={{ gap: 4.4, paddingVertical: 6.6 }}>
               <Row>
                 <T bold>{`#${r.id}`}</T>
                 <Badge tone={state === "ready" ? "success" : state === "pending" ? "warning" : "muted"}>{state}</Badge>

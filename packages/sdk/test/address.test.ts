@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   bech32DecodeWords,
   displayAccount,
+  evmAddress,
   fromLithoAddress,
   isAnyAddress,
   isLithoAddress,
   parseAddress,
   shortAccount,
+  shortAddress,
+  shortEvmAddress,
   toLithoAddress,
-  usesLithoAddresses,
 } from "../src";
 
 // Computed with @scure/base's bech32 (cross-checked on 500 random addresses).
@@ -59,16 +61,17 @@ describe("litho1 addresses", () => {
     }
   });
 
-  it("shows accounts as litho1 on Lithosphere chains only", () => {
+  it("shows every address as litho1, with 0x as the secondary form", () => {
     const [evm, litho] = VECTORS[3]!;
-    for (const id of [9005, 700777, 900523]) expect(usesLithoAddresses(id)).toBe(true);
-    expect(usesLithoAddresses(31337)).toBe(false);
-    expect(displayAccount(evm, 9005)).toBe(litho);
-    expect(displayAccount(litho, 31337)).toBe(evm);
-    expect(shortAccount(evm, 9005)).toBe("litho1wzvh…n203");
-    expect(shortAccount(evm, 9005, 6)).toBe("litho1wzvhju…m9n203");
-    expect(shortAccount(evm, 1)).toBe("0x7099…79C8");
-    expect(displayAccount("not an address", 9005)).toBe("not an address");
+    expect(displayAccount(evm)).toBe(litho);
+    expect(displayAccount(litho)).toBe(litho);
+    expect(shortAccount(evm)).toBe("litho1wzvh…n203");
+    expect(shortAccount(litho, 6)).toBe("litho1wzvhju…m9n203");
+    expect(shortAddress(evm)).toBe("litho1wzvh…n203");
+    expect(evmAddress(litho)).toBe(evm);
+    expect(shortEvmAddress(litho)).toBe("0x7099…79C8");
+    expect(displayAccount("not an address")).toBe("not an address");
+    expect(shortEvmAddress("not an address")).toBe("not an address");
   });
 });
 
@@ -90,12 +93,12 @@ describe("litho1 in builders, vault creation and summaries", async () => {
     expect(errors.some((e) => /listed twice/.test(e))).toBe(true);
   });
 
-  it("summaries name recipients as litho1 on Lithosphere and 0x elsewhere", async () => {
+  it("summaries name recipients as litho1 on every chain", async () => {
     const registry = new Registry(provider);
     const vault = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
     const send = callBuilders.native(evm, 10n ** 18n);
     expect((await decodeCall(send, 0, { vault, registry, chainId: 9005 })).summary).toBe("Send 1.0 LITHO to litho1wzvh…n203");
-    expect((await decodeCall(send, 0, { vault, registry, chainId: 31337 })).summary).toBe("Send 1.0 LITHO to 0x7099…79C8");
+    expect((await decodeCall(send, 0, { vault, registry, chainId: 31337 })).summary).toBe("Send 1.0 LITHO to litho1wzvh…n203");
     registry.label(evm, "Treasury desk", "eoa");
     expect((await decodeCall(send, 0, { vault, registry, chainId: 9005 })).summary).toBe("Send 1.0 LITHO to Treasury desk (litho1wzvh…n203)");
   });

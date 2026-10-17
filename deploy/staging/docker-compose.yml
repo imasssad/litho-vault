@@ -1,11 +1,29 @@
-# Testnet / staging stack: web app, indexer + read API, and the alert monitor.
+# Staging stack: web app, indexer + read API, the alert monitor, and the TLS proxy in front.
 #   cp deploy/staging/.env.example deploy/staging/.env   # then fill it in
 #   docker compose -f deploy/staging/docker-compose.yml --env-file deploy/staging/.env up -d --build
-# Put a TLS-terminating proxy (the client's hosting) in front of ports 8080 and 8081 (then see
-# TRUST_PROXY_HOPS in .env.example).
+# Only the proxy is published (ports 80 and 443): https://SITE_DOMAIN once its DNS points here,
+# and http://<server IP>. The indexer API is under /indexer on the same origin (see Caddyfile).
 name: litho-vault-staging
 
 services:
+  proxy:
+    image: caddy:2.10.2-alpine
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-lithovault.ai}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and ACME account: kept across rebuilds (Let's Encrypt rate-limits re-issuing).
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [web, indexer]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
   web:
     build:
       context: ../..
@@ -25,7 +43,8 @@ services:
         VITE_INDEXER_URL: ${PUBLIC_INDEXER_URL}
         VITE_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-}
         VITE_PUBLIC_URL: ${PUBLIC_WEB_URL}
-    ports: ["${WEB_PORT:-8080}:8080"]
+    # Reached only through the proxy.
+    expose: ["8080"]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -66,13 +85,14 @@ services:
       CONFIRMATIONS: ${CONFIRMATIONS:-3}
       CORS_ORIGINS: ${PUBLIC_WEB_URL}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      # The API port is published on all interfaces, so clients can reach it without a proxy and
-      # set X-Forwarded-For themselves: trust it only when told to (see .env.example).
-      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      # Only the proxy reaches the API (it is not published), and Caddy replaces any
+      # X-Forwarded-For a client sends with the client's address: trust exactly that one hop.
+      TRUST_PROXY_HOPS: "1"
     volumes: [index-data:/data]
     depends_on:
       redis: { condition: service_healthy }
-    ports: ["${INDEXER_PORT:-8081}:8080"]
+    # Reached only through the proxy, at /indexer.
+    expose: ["8080"]
     read_only: true
     # SQLite may spill large sorts to a temp file: give it somewhere writable.
     tmpfs: [/tmp]
@@ -113,3 +133,5 @@ services:
 volumes:
   index-data:
   redis-data:
+  caddy-data:
+  caddy-config:

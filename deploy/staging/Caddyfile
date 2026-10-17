@@ -1,0 +1,34 @@
+# The public entry point of the staging stack (the `proxy` service in docker-compose.yml).
+#
+# - https://SITE_DOMAIN (default lithovault.ai): Caddy obtains and renews a Let's Encrypt
+#   certificate by itself as soon as the domain's DNS points at this server (A record → the
+#   server's IP). Until then it keeps retrying in the background and the IP keeps working.
+# - http://<server IP> (any other name on port 80): the same app over plain http.
+#
+# On both, the indexer API is served from the same origin under /indexer, so the browser never
+# mixes http and https and needs no CORS. The web container's own headers (CSP and the rest) pass
+# through; HSTS and COOP are added here, for the https site only.
+
+(app) {
+	encode zstd gzip
+	handle_path /indexer/* {
+		reverse_proxy indexer:8080
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+}
+
+{$SITE_DOMAIN:lithovault.ai} {
+	header Strict-Transport-Security "max-age=63072000"
+	header Cross-Origin-Opener-Policy "same-origin"
+	import app
+}
+
+www.{$SITE_DOMAIN:lithovault.ai} {
+	redir https://{$SITE_DOMAIN:lithovault.ai}{uri} permanent
+}
+
+http:// {
+	import app
+}

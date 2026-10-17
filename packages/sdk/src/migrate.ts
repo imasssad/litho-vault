@@ -1,5 +1,6 @@
 import { Contract, formatEther, getAddress, hexlify, randomBytes, type Provider } from "ethers";
 import { ERC1155_ABI, ERC20_ABI, ERC721_ABI } from "./abi";
+import { displayAccount } from "./address";
 import { DELAYABLE_FUNCTIONS, adminCalls, callBuilders, type AdminFunction } from "./calls";
 import { AIMode, MAX_CALLS, NATIVE_ASSET, SIGNER_TYPE_LABEL, SignerType } from "./constants";
 import type { VaultFactory } from "./factory";
@@ -242,7 +243,7 @@ export async function planMigration(source: LithoVault, provider: Provider, opti
 
   if (snapshot.freeze.frozen) blockers.push("The old vault is frozen: nothing can leave it until the freeze ends or is lifted.");
   if (lower(target) === lower(snapshot.address)) blockers.push("The new vault would have the old vault's address: use another salt or factory.");
-  if ((await provider.getCode(target)) !== "0x") blockers.push(`A contract already exists at ${target}: use another salt.`);
+  if ((await provider.getCode(target)) !== "0x") blockers.push(`A contract already exists at ${displayAccount(target)}: use another salt.`);
   if (snapshot.freeze.config.enabled && !newFreezeGuard) notes.push("The new version has no emergency freeze guard: the freeze settings are not copied.");
   if (lower(await options.factory.implementation()) === lower(cloneImplementation(await provider.getCode(snapshot.address)) ?? "")) {
     notes.push("The new factory uses the same implementation as the old vault: this copies the vault, it does not upgrade it.");
@@ -349,7 +350,7 @@ export function compareSettings(a: VaultSnapshot, b: VaultSnapshot, la?: PolicyL
  * prepare and retire steps change the old vault on purpose), and nothing the plan moves is left.
  */
 export async function verifyMigration(source: LithoVault, target: LithoVault, provider: Provider, plan: MigrationPlan) {
-  if ((await provider.getCode(target.address)) === "0x") throw new Error(`The new vault ${target.address} has not been created yet`);
+  if ((await provider.getCode(target.address)) === "0x") throw new Error(`The new vault ${displayAccount(target.address)} has not been created yet`);
   const [a, b] = await Promise.all([source.snapshot(), target.snapshot()]);
   const lb = await readPolicyLists(target, b, provider, plan.block);
   const differences = compareSettings(plan.settings.snapshot, b, plan.settings.lists, lb);
@@ -373,7 +374,7 @@ export function describeMigration(plan: MigrationPlan): string {
   if (plan.blockers.length) lines.push("## Blockers", ...plan.blockers.map((b) => `- ${b}`), "");
   lines.push(
     "## 1. Create the new vault",
-    `- Signers: ${plan.create.signers.map((s) => `${s.address} (${SIGNER_TYPE_LABEL[s.type]})`).join(", ")}`,
+    `- Signers: ${plan.create.signers.map((s) => `${displayAccount(s.address)} (${SIGNER_TYPE_LABEL[s.type]})`).join(", ")}`,
     `- Threshold ${plan.create.threshold}, minimum human approvals ${plan.create.minHumanApprovals}, salt ${plan.create.salt}`,
     `- Expected address: ${plan.target}`,
     "",

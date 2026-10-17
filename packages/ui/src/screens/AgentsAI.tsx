@@ -9,6 +9,7 @@ import {
   adminCalls,
   formatTimestamp,
   parseAmount,
+  shortAccount,
   type AgentPermission,
   type Call,
   type VaultSnapshot,
@@ -92,7 +93,7 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
                 <AddressText address={a.address} /> <Badge tone={a.permission.enabled ? "success" : "danger"}>{a.permission.enabled ? "Enabled" : "Disabled"}</Badge>
                 <PermissionSummary p={a.permission} />
                 {canPropose && a.permission.enabled && (
-                  <Button kind="danger" onClick={() => propose(`Revoke agent ${a.address}`, () => [admin.revokeAgent(a.address)])}>
+                  <Button kind="danger" onClick={() => propose(`Revoke agent ${shortAccount(a.address)}`, () => [admin.revokeAgent(a.address)])}>
                     Revoke now
                   </Button>
                 )}

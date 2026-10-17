@@ -119,7 +119,7 @@ function Builder({ snapshot }: { snapshot: VaultSnapshot }) {
       <Card title={`Batch (${drafts.length}/${MAX_CALLS})`}>
         <T muted>All calls run together or not at all.</T>
         {drafts.map((d, i) => (
-          <View key={d.id} style={{ gap: 4, borderTopWidth: i ? 1 : 0, borderColor: "#8884", paddingTop: i ? 8 : 0 }}>
+          <View key={d.id} style={{ gap: 4.4, borderTopWidth: i ? 1 : 0, borderColor: "#8884", paddingTop: i ? 8 : 0 }}>
             <T bold>{`#${i + 1} ${KINDS.find((k) => k.value === d.kind)?.label ?? d.kind}`}</T>
             <Editor d={d} set={(p) => setDrafts((list) => list.map((x) => (x.id === d.id ? ({ ...x, ...p } as DraftCall) : x)))} />
             {drafts.length > 1 && <Button title="Remove" onPress={() => setDrafts((list) => list.filter((x) => x.id !== d.id))} />}

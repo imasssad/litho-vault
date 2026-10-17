@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { roleOf, useApp } from "@litho-vault/app-core";
-import { isAnyAddress, SignerType, adminCalls, isHumanSigner, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { isAnyAddress, SignerType, adminCalls, isHumanSigner, shortAccount, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { ProposeSheet } from "../../../src/components/review";
 import { AddressField, AddressText, Badge, Button, Card, Choice, Field, Row, T, TypeBadge } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
@@ -35,7 +35,7 @@ function SignersBody({ snapshot }: { snapshot: VaultSnapshot }) {
       <Card title="Signers">
         {snapshot.signers.map((s) => (
           <Row key={s.address}>
-            <AddressText address={s.address} as={s.type === SignerType.CONTRACT ? "contract" : "auto"} />
+            <AddressText address={s.address} />
             <TypeBadge type={s.type} />
             {s.type === SignerType.AGENT ? agentStatus(s.address) : null}
             {role === "signer" && (
@@ -73,7 +73,7 @@ function SignersBody({ snapshot }: { snapshot: VaultSnapshot }) {
             <Button title="Propose" kind="primary" disabled={!isAnyAddress(addr) || !isCount(addThreshold)} onPress={() => setPending({ title: "Add signer", calls: [admin.addSigner(addr.trim(), type as SignerType, Number(addThreshold))] })} />
           </Card>
           <Card title="Replace a signer">
-            <Choice options={snapshot.signers.map((s) => ({ value: s.address, label: `${s.address.slice(0, 8)}…` }))} value={oldSigner} onChange={setOldSigner} />
+            <Choice options={snapshot.signers.map((s) => ({ value: s.address, label: shortAccount(s.address) }))} value={oldSigner} onChange={setOldSigner} />
             <AddressField label="New address" value={newSigner} onChangeText={setNewSigner} />
             <Button title="Propose" kind="primary" disabled={!oldSigner || !isAnyAddress(newSigner)} onPress={() => setPending({ title: "Replace signer", calls: [admin.replaceSigner(oldSigner, newSigner.trim())] })} />
           </Card>

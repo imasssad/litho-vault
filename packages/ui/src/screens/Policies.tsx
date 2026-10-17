@@ -150,7 +150,7 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
               return (
                 <tr key={a.asset}>
                   <td>
-                    <AddressText address={a.asset} as="contract" />
+                    <AddressText address={a.asset} />
                   </td>
                   <td>{show(a.limit.maxPerTx)}</td>
                   <td>{show(a.limit.maxPerDay)}</td>

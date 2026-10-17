@@ -3,7 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useApp } from "@litho-vault/app-core";
 import { AddressField, AddressText, Button, Card, ErrorText, Field, KeyValue, Screen, T } from "../src/components/ui";
-import { isAnyAddress } from "@litho-vault/sdk";
+import { displayAccount, isAnyAddress } from "@litho-vault/sdk";
 
 export default function Settings() {
   const { config, userData, updateUserData, session } = useApp();
@@ -18,29 +18,31 @@ export default function Settings() {
       <Card title="Network">
         <KeyValue k="Network" v={`${config.chain.name} (chain ${config.chain.id})`} />
         <KeyValue k="RPC endpoint" v={config.chain.rpcUrl} />
-        {c.factory && <KeyValue k="Vault factory" v={<AddressText address={c.factory} full />} />}
+        <KeyValue k="Vault factory" v={c.factory ? <AddressText address={c.factory} full /> : "Not deployed yet"} />
+        <KeyValue k="AI Transaction Guard" v={c.aiGuard ? <AddressText address={c.aiGuard} full /> : "Not deployed yet"} />
+        <KeyValue k="Recovery Guard" v={c.recoveryGuard ? <AddressText address={c.recoveryGuard} full /> : "Not deployed yet"} />
         <KeyValue k="Indexer" v={config.indexerUrl ?? "Not configured"} />
-        <KeyValue k="Wallet" v={session ? `${session.name}${session.address ? ` · ${session.address}` : ""}` : "Not connected"} />
+        <KeyValue k="Wallet" v={session ? `${session.name}${session.address ? ` · ${displayAccount(session.address)}` : ""}` : "Not connected"} />
       </Card>
       <Card title={`Known contracts and tokens (${config.knownContracts.length + config.knownTokens.length})`}>
         <T muted>Shown by name and not flagged as unknown. Built-in list: {config.ecosystemSource}.</T>
         {config.knownContracts.map((k) => (
-          <View key={`c-${k.address}`} style={{ gap: 2 }}>
+          <View key={`c-${k.address}`} style={{ gap: 2.2 }}>
             <T bold>{k.label}</T>
-            <AddressText address={k.address} as="contract" />
+            <AddressText address={k.address} />
           </View>
         ))}
         {config.knownTokens.map((tk) => (
-          <View key={`t-${tk.address}`} style={{ gap: 2 }}>
+          <View key={`t-${tk.address}`} style={{ gap: 2.2 }}>
             <T bold>{tk.name && tk.name !== tk.symbol ? `${tk.symbol} · ${tk.name}` : tk.symbol}</T>
-            <AddressText address={tk.address} as="contract" />
+            <AddressText address={tk.address} />
           </View>
         ))}
       </Card>
       <Card title="Address book">
         <T muted>Calls to contracts in your address book are not flagged as unknown.</T>
         {userData.contacts.map((ct) => (
-          <View key={ct.address} style={{ gap: 2 }}>
+          <View key={ct.address} style={{ gap: 2.2 }}>
             <T bold>{ct.label}</T>
             <AddressText address={ct.address} />
             <Button title="Remove" onPress={() => void updateUserData((d) => ({ ...d, contacts: d.contacts.filter((x) => x.address !== ct.address) }))} />
@@ -77,7 +79,7 @@ export default function Settings() {
         />
         <ErrorText error={error} />
         {userData.abis.map((a) => (
-          <AddressText key={a.address} address={a.address} as="contract" />
+          <AddressText key={a.address} address={a.address} />
         ))}
       </Card>
     </Screen>

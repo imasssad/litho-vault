@@ -155,8 +155,10 @@ decimal strings. `limit` is at most 500 (default 100). Rate limit: `RATE_LIMIT_P
 
 Configuration (environment): `RPC_URL`, `CHAIN_ID`, `FACTORY`, `AI_GUARD`, `RECOVERY_GUARD`,
 `START_BLOCK` (factory deploy block), `CONFIRMATIONS` (default 3), `BATCH_SIZE`, `DB_PATH`, `PORT`,
-`HOST`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HOPS` (default 0; 1 behind one TLS proxy that is the only way to reach the API),
+`HOST`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HOPS` (default 0; 1 behind one TLS proxy that is the only way to reach the API, as in the staging stack),
 `POLL_INTERVAL_MS`, `RECONCILE_EVERY`, `REDIS_URL`, `REDIS_PREFIX`, `API_CACHE_SECONDS` (default 15).
+Before the contracts are deployed, leave `FACTORY`, `AI_GUARD` and `RECOVERY_GUARD` all empty: the API
+still serves, `/health` reports `"contracts": "not deployed"`, and nothing is indexed.
 
 **Redis (optional, used in staging and production).** With `REDIS_URL` set, the API keeps its
 rate-limit buckets in Redis (atomic token bucket; limits hold across restarts and across several API

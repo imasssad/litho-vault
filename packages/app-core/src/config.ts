@@ -12,7 +12,8 @@ export interface AppConfig {
   appName: string;
   chain: ChainConfig;
   walletConnectProjectId?: string;
-  /** Optional indexer API for history, vault discovery and signature relay. */
+  /** Optional indexer API for history, vault discovery and signature relay: an http(s) URL, or a
+   *  path on the app's own origin (`/indexer`, behind the same proxy as the web app). */
   indexerUrl?: string;
   /** Contracts and tokens the deployment vouches for (not the user's own address book). */
   knownContracts: KnownContract[];
@@ -30,7 +31,7 @@ export function configFromEnv(env: Record<string, string | undefined>, prefix: s
   const chain = chainFromEnv(env, prefix);
   const get = (key: string) => env[`${prefix}${key}`]?.trim() || undefined;
   const indexerUrl = get("INDEXER_URL");
-  if (indexerUrl && !/^https?:\/\//.test(indexerUrl)) throw new Error("Invalid indexer URL");
+  if (indexerUrl && !/^https?:\/\/[^\s"'<>]+$/.test(indexerUrl) && !/^\/(?!\/)[A-Za-z0-9._~/-]*$/.test(indexerUrl)) throw new Error("Invalid indexer URL");
   const c = chain.contracts ?? {};
   const system: [string | undefined, string][] = [
     [c.factory, "Litho Vault factory"],

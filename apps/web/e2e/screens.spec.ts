@@ -33,6 +33,20 @@ test("screenshots of every screen", async ({ browser }) => {
   await alice.getByTestId("propose").click();
   await alice.waitForURL(/\/proposals\/\d+/);
   await shot("05-proposal-detail");
+  // The second signer approves and executes: the transfer goes through on the chain.
+  const proposalPath = alice.url().split("#")[1]!;
+  const bob = await signerPage(browser, 2, proposalPath);
+  await bob.setViewportSize({ width: 1360, height: 900 });
+  await bob.emulateMedia({ colorScheme: "dark" });
+  await bob.getByTestId("approve").click();
+  await expect(bob.getByTestId("state-badge").first()).toHaveText("Ready to execute");
+  await bob.waitForTimeout(1200);
+  await bob.screenshot({ path: `${OUT}/05b-approved-ready.png`, fullPage: true });
+  await bob.getByTestId("execute").click();
+  await expect(bob.getByTestId("state-badge").first()).toHaveText("Executed");
+  await bob.waitForTimeout(1200);
+  await bob.screenshot({ path: `${OUT}/05c-executed.png`, fullPage: true });
+  await bob.close();
   for (const [n, p] of [["06-proposals", "proposals"], ["07-signers", "signers"], ["08-policies", "policies"], ["09-recovery", "recovery"], ["10-agents-ai", "agents"], ["11-history", "history"]]) {
     await alice.goto(`/#/v/${vault}/${p}`);
     await shot(n!);

@@ -71,17 +71,27 @@ PLATFORM_RESULTS=web=pass,extension=pass,windows=pass,macos=pass,ios=pass,androi
 
 ## 3. Staging stack
 
-`deploy/staging/docker-compose.yml` runs the web app, the indexer/API and the monitor against the
-testnet deployment. Copy `deploy/staging/.env.example` to `.env`, fill in the addresses from the
-record and the alert channels, then:
+`deploy/staging/docker-compose.yml` runs the web app, the indexer/API, the monitor and a TLS proxy
+(Caddy, `deploy/staging/Caddyfile`). Copy `deploy/staging/.env.example` to `.env`, fill in the
+addresses from the record (leave them empty until the contracts are deployed: the apps then say
+"not deployed yet") and the alert channels, then:
 
 ```bash
 docker compose -f deploy/staging/docker-compose.yml --env-file deploy/staging/.env up -d --build
 ```
 
-Put your TLS proxy in front of ports 8080 (web) and 8081 (API). Set `TRUST_PROXY_HOPS=1` only once
-port 8081 is reachable through the proxy alone; while clients can reach it directly, keep the default 0
-so nobody can dodge the rate limit with their own `X-Forwarded-For`.
+Only the proxy is published, on ports 80 and 443. It serves the app on `http://<server IP>` and on
+`https://SITE_DOMAIN` (default `lithovault.ai`), with the indexer API under `/indexer` on the same
+origin. The certificate comes from Let's Encrypt by itself once the domain's DNS points at the server:
+
+| Record | Name | Value |
+|---|---|---|
+| A | `lithovault.ai` | the server's IP |
+| CNAME | `www` | `lithovault.ai` |
+
+Until then the proxy keeps retrying in the background and the IP keeps working; each deploy prints
+whether the domain is live and, if not, which record is missing. The API is reachable only through
+the proxy, which replaces any client-sent `X-Forwarded-For`, so the indexer trusts exactly one hop.
 Trigger a few alerts from the rehearsal vault (signer change, threshold change, recovery) and confirm
 they arrive on every channel.
 
@@ -96,8 +106,9 @@ and the indexer answer. One-time setup:
 2. GitHub → Settings → Environments → `staging`: secret `STAGING_SSH_KEY` (contents of
    `~/.ssh/litho_ci`), secret `STAGING_SSH_KNOWN_HOSTS` (output of `ssh-keyscan -t ed25519 <host>`),
    variables `STAGING_HOST`, `STAGING_USER`, `STAGING_APP_DIR`.
-3. In the server's `deploy/staging/.env` set `WEB_PORT=80` to serve on the bare IP, and
-   `PUBLIC_WEB_URL=http://<ip>` (https only once TLS is in front).
+3. In the server's `deploy/staging/.env` set `PUBLIC_WEB_URL=http://<ip>` and, if the domain is not
+   `lithovault.ai`, `SITE_DOMAIN`. The script itself keeps `PUBLIC_INDEXER_URL=/indexer` and clears
+   placeholder contract addresses.
 
 When the **deploy** workflow runs with *update_staging* ticked, it also writes the new contract
 addresses into the server's `.env` and rebuilds. Every deploy opens a pull request with the deployment

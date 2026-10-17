@@ -9,7 +9,7 @@ import {
   type Signer,
 } from "ethers";
 import { LithoVaultFactoryAbi, factoryInterface } from "./abi";
-import { parseAddress, requireAddress } from "./address";
+import { displayAccount, parseAddress, requireAddress } from "./address";
 import { MAX_SIGNERS, SignerType, isHumanSigner } from "./constants";
 import type { Address, CreateVaultConfig, Hex, SignerInfo } from "./types";
 
@@ -37,9 +37,9 @@ export function validateVaultConfig(config: CreateVaultConfig): string[] {
     const parsed = parseAddress(s.address);
     if (!parsed) errors.push(`${s.address} is not a valid address`);
     const key = (parsed ?? s.address).toLowerCase();
-    if (seen.has(key)) errors.push(`${s.address} is listed twice`);
+    if (seen.has(key)) errors.push(`${displayAccount(s.address)} is listed twice`);
     seen.add(key);
-    if (s.type === SignerType.NONE) errors.push(`${s.address} has no signer type`);
+    if (s.type === SignerType.NONE) errors.push(`${displayAccount(s.address)} has no signer type`);
     if (isHumanSigner(s.type)) humans++;
     if (s.type === SignerType.RECOVERY) guardians++;
   }

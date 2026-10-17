@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { roleOf, useApp } from "@litho-vault/app-core";
-import { isAnyAddress, SIGNER_TYPE_DESCRIPTION, SignerType, adminCalls, formatTimestamp, isHumanSigner, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { isAnyAddress, SIGNER_TYPE_DESCRIPTION, SignerType, adminCalls, formatTimestamp, isHumanSigner, shortAccount, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressInput, AddressText, Badge, Button, Card, Field, Select, SignerTypeBadge } from "../components/common";
 import { ProposeModal } from "../components/ProposeModal";
 
@@ -51,7 +51,7 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
               return (
                 <tr key={s.address}>
                   <td>
-                    <AddressText address={s.address} as={s.type === SignerType.CONTRACT ? "contract" : "auto"} /> {s.address.toLowerCase() === session?.address?.toLowerCase() && <Badge tone="info">You</Badge>}
+                    <AddressText address={s.address} /> {s.address.toLowerCase() === session?.address?.toLowerCase() && <Badge tone="info">You</Badge>}
                   </td>
                   <td>
                     <SignerTypeBadge type={s.type} />
@@ -64,7 +64,7 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
                         onClick={() =>
                           // The vault requires minimum human approvals ≤ threshold after every call, so
                           // a lowered threshold first needs a matching minimum.
-                          propose(`Remove signer ${s.address}`, [
+                          propose(`Remove signer ${shortAccount(s.address)}`, [
                             ...(snapshot.minHumanApprovals > BigInt(newThreshold) ? [admin.setMinHumanApprovals(newThreshold)] : []),
                             admin.removeSigner(s.address, newThreshold),
                           ])

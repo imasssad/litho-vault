@@ -16,6 +16,13 @@ function address(name: string): string {
   return v;
 }
 
+/** The system contracts are deployed when FACTORY, AI_GUARD and RECOVERY_GUARD are all set. */
+function contractsConfigured(): boolean {
+  const set = ["FACTORY", "AI_GUARD", "RECOVERY_GUARD"].filter((k) => process.env[k]?.trim());
+  if (set.length > 0 && set.length < 3) throw new Error("Set FACTORY, AI_GUARD and RECOVERY_GUARD together (or none, before the contracts are deployed)");
+  return set.length === 3;
+}
+
 const log = (m: string) => console.log(new Date().toISOString(), m);
 
 /**
@@ -43,6 +50,7 @@ async function main() {
   // The chain is given, not detected: detection fails (and would stop startup) while the RPC is down.
   const provider = new JsonRpcProvider(env("RPC_URL", "https://rpc-mainnet.litho.ai"), Number(chainId), { staticNetwork: true, cacheTimeout: -1 });
   const store = new Store(env("DB_PATH", "./data/index.sqlite"));
+  const deployed = contractsConfigured();
   const status: { rpc: "connecting" | "ok" | "unreachable"; lastSyncError: string | null } = { rpc: "connecting", lastSyncError: null };
   const port = Number(env("PORT", "8080"));
   const shared = await connectShared(process.env.REDIS_URL?.trim() || undefined, env("REDIS_PREFIX", "litho-vault:"), log);
@@ -57,7 +65,7 @@ async function main() {
     corsOrigins: env("CORS_ORIGINS", "").split(",").map((s) => s.trim()).filter(Boolean),
     rateLimit: Number(env("RATE_LIMIT_PER_MINUTE", "300")),
     trustProxyHops: Number(env("TRUST_PROXY_HOPS", "0")),
-    health: () => ({ rpc: status.rpc, lastSyncError: status.lastSyncError }),
+    health: () => ({ rpc: status.rpc, lastSyncError: status.lastSyncError, contracts: deployed ? "deployed" : "not deployed" }),
   });
   api.listen(port, env("HOST", "0.0.0.0"), () => console.log(`Indexer API on :${port} (chain ${chainId})`));
 
@@ -73,6 +81,13 @@ async function main() {
   await waitForChain(provider, chainId, () => stopping);
   if (stopping) return store.close();
   status.rpc = "ok";
+  if (!deployed) {
+    // Before the system contracts are deployed there is nothing to index: the API stays up and
+    // /health says so. Restart with the addresses once they are published.
+    log("No contract addresses configured (not deployed yet): serving the API, indexing nothing");
+    await new Promise<void>((resolve) => process.once("SIGTERM", resolve).once("SIGINT", resolve));
+    return store.close();
+  }
   const aiGuard = address("AI_GUARD");
   // The emergency freeze guard is wired into the AI guard; older deployments have none.
   const freezeGuard = await new Contract(aiGuard, ["function freezeGuard() view returns (address)"], provider)

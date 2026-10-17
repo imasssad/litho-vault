@@ -1,6 +1,6 @@
-import { isAnyAddress } from "@litho-vault/sdk";
+import { displayAccount, isAnyAddress } from "@litho-vault/sdk";
 import { Interface } from "ethers";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { parseAbi, sanitizeUserData, useApp, type UserData } from "@litho-vault/app-core";
 import { AddressInput, AddressText, Badge, Button, Card, Empty, ErrorText, Field, TextInput } from "../components/common";
 
@@ -16,6 +16,12 @@ export function Settings() {
   // previewed and confirmed, never applied straight from pasted text.
   const [pending, setPending] = useState<UserData | null>(null);
   const c = config.chain.contracts ?? {};
+  const systemContracts: [string, string | undefined][] = [
+    ["Vault factory", c.factory],
+    ["AI Transaction Guard", c.aiGuard],
+    ["Recovery Guard", c.recoveryGuard],
+    ...(c.freezeGuard ? [["Emergency Freeze Guard", c.freezeGuard] as [string, string]] : []),
+  ];
 
   return (
     <div className="stack">
@@ -27,34 +33,26 @@ export function Settings() {
           </dd>
           <dt>RPC endpoint</dt>
           <dd className="mono">{config.chain.rpcUrl}</dd>
-          {c.factory && (
-            <>
-              <dt>Vault factory</dt>
-              <dd>
-                <AddressText address={c.factory} full />
-              </dd>
-            </>
-          )}
-          {c.aiGuard && (
-            <>
-              <dt>AI Transaction Guard</dt>
-              <dd>
-                <AddressText address={c.aiGuard} full />
-              </dd>
-            </>
-          )}
-          {c.recoveryGuard && (
-            <>
-              <dt>Recovery Guard</dt>
-              <dd>
-                <AddressText address={c.recoveryGuard} full />
-              </dd>
-            </>
-          )}
+          {systemContracts.map(([label, address]) => (
+            <Fragment key={label}>
+              <dt>{label}</dt>
+              <dd data-testid={`contract-${label}`}>{address ? <AddressText address={address} full /> : <span className="muted">Not deployed yet</span>}</dd>
+            </Fragment>
+          ))}
           <dt>Indexer</dt>
-          <dd>{config.indexerUrl ?? "Not configured (history is read from the chain)"}</dd>
+          <dd>{config.indexerUrl ? new URL(config.indexerUrl, window.location.href).href : "Not configured (history is read from the chain)"}</dd>
           <dt>Wallet</dt>
-          <dd>{session ? `${session.name}${session.address ? ` · ${session.address}` : ""}` : "Not connected"}</dd>
+          <dd>
+            {session?.address ? (
+              <>
+                {session.name} <AddressText address={session.address} full />
+              </>
+            ) : session ? (
+              session.name
+            ) : (
+              "Not connected"
+            )}
+          </dd>
         </dl>
       </Card>
 
@@ -98,7 +96,7 @@ export function Settings() {
         <ul className="plain">
           {userData.abis.map((a) => (
             <li key={a.address}>
-              <AddressText address={a.address} as="contract" /> <span className="muted">{new Interface(a.abi).fragments.length} entries</span>{" "}
+              <AddressText address={a.address} /> <span className="muted">{new Interface(a.abi).fragments.length} entries</span>{" "}
               <Button kind="ghost" onClick={() => void updateUserData((d) => ({ ...d, abis: d.abis.filter((x) => x.address !== a.address) }))}>
                 Remove
               </Button>
@@ -180,7 +178,7 @@ export function Settings() {
                 <ul className="plain">
                   {pending.vaults.map((v) => (
                     <li key={`${v.address}:${v.chainId}`}>
-                      {v.name} <span className="mono muted small">{v.address}</span>
+                      {v.name} <span className="mono muted small">{displayAccount(v.address)}</span>
                     </li>
                   ))}
                 </ul>
@@ -192,7 +190,7 @@ export function Settings() {
                 <ul className="plain">
                   {pending.contacts.map((c) => (
                     <li key={c.address}>
-                      {c.label} <span className="mono muted small">{c.address}</span>
+                      {c.label} <span className="mono muted small">{displayAccount(c.address)}</span>
                     </li>
                   ))}
                 </ul>
@@ -204,7 +202,7 @@ export function Settings() {
                 <ul className="plain">
                   {pending.abis.map((a) => (
                     <li key={a.address} className="mono small">
-                      {a.address}
+                      {displayAccount(a.address)}
                     </li>
                   ))}
                 </ul>

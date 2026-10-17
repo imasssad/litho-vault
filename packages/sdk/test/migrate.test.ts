@@ -14,6 +14,7 @@ import {
   freezeCalls,
   planMigration,
   proposalIdFromReceipt,
+  toLithoAddress,
   verifyMigration,
   type Call,
 } from "../src";
@@ -146,6 +147,6 @@ describe("migration to a new contract version", () => {
     expect(first.blockers).toEqual(["The old vault is frozen: nothing can leave it until the freeze ends or is lifted."]);
     await (await next.factory.create(first.create)).wait();
     const second = await planMigration(vault, provider, { factory: next.factory, creator: deployer.address, salt });
-    expect(second.blockers).toContain(`A contract already exists at ${first.target}: use another salt.`);
+    expect(second.blockers).toContain(`A contract already exists at ${toLithoAddress(first.target)}: use another salt.`);
   });
 });

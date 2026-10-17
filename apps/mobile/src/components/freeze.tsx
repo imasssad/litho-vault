@@ -24,9 +24,9 @@ export function FrozenBanner({ snapshot }: { snapshot: VaultSnapshot }) {
   const t = useTheme();
   if (!snapshot.freeze.frozen) return null;
   return (
-    <View testID="frozen-banner" style={{ borderWidth: 1, borderColor: t.danger, backgroundColor: t.dangerBg, borderRadius: 12, padding: 12 }}>
+    <View testID="frozen-banner" style={{ borderWidth: 1, borderColor: t.danger, backgroundColor: t.dangerBg, borderRadius: 13.2, padding: 13.2 }}>
       <T bold style={{ color: t.danger }}>{`Emergency freeze until ${formatTimestamp(snapshot.freeze.frozenUntil)}`}</T>
-      <T style={{ fontSize: 13 }}>Outgoing transfers and contract calls are blocked. Signers can still change the configuration and can lift the freeze early with an approved proposal.</T>
+      <T style={{ fontSize: 14.3 }}>Outgoing transfers and contract calls are blocked. Signers can still change the configuration and can lift the freeze early with an approved proposal.</T>
     </View>
   );
 }
@@ -58,7 +58,7 @@ export function FreezeCard({ snapshot }: { snapshot: VaultSnapshot }) {
   return (
     <Card title="Emergency freeze" right={<Badge tone={frozen ? "danger" : config.enabled ? "success" : "muted"}>{frozen ? "Frozen" : config.enabled ? "Ready" : "Off"}</Badge>}>
       <T>{describeFreeze(snapshot.freeze, snapshot.blockTimestamp)}</T>
-      <T muted style={{ fontSize: 13 }}>
+      <T muted style={{ fontSize: 14.3 }}>
         If a key may be compromised, signers can freeze the vault at once. While frozen nothing leaves the vault; configuration changes still work. A freeze ends by itself (at most 7 days) or earlier through an approved proposal.
       </T>
       {config.enabled && !frozen && isHuman && (

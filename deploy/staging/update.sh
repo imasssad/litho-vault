@@ -46,6 +46,23 @@ for kv in "$@"; do
   echo "    set $key=$value"
 done
 
+# Placeholder contract addresses (0x000…0001-style, used before the contracts existed) are not
+# deployments: clear them, so the apps say "not deployed yet" instead of listing fake contracts.
+for key in FACTORY LENS AI_GUARD RECOVERY_GUARD FREEZE_GUARD IMPLEMENTATION; do
+  if grep -qiE "^$key=0x0{36}[0-9a-f]{4}$" "$ENV_FILE"; then
+    sed -i "s|^$key=.*|$key=|" "$ENV_FILE"
+    echo "    cleared placeholder $key"
+  fi
+done
+
+# The proxy serves the indexer API under /indexer on the app's own origin (http on the IP, https
+# on SITE_DOMAIN), so the app is built to call it there.
+if ! grep -qE '^PUBLIC_INDEXER_URL=/indexer$' "$ENV_FILE"; then
+  sed -i '/^PUBLIC_INDEXER_URL=/d' "$ENV_FILE"
+  printf 'PUBLIC_INDEXER_URL=/indexer\n' >>"$ENV_FILE"
+  echo "    set PUBLIC_INDEXER_URL=/indexer"
+fi
+
 # Redis needs a password; create a strong one the first time (hex, URL-safe).
 if ! grep -qE '^REDIS_PASSWORD=[0-9a-f]{32,}$' "$ENV_FILE"; then
   sed -i '/^REDIS_PASSWORD=/d' "$ENV_FILE"
@@ -66,19 +83,40 @@ if ! "${COMPOSE[@]}" up -d --build --remove-orphans; then
 fi
 docker image prune -f >/dev/null
 
-echo "==> Health"
-# Keys may be missing from .env (compose defaults apply): a failed grep must not end the script.
-WEB_PORT="$(grep -E '^WEB_PORT=' "$ENV_FILE" | tail -1 | cut -d= -f2 || true)"
-INDEXER_PORT="$(grep -E '^INDEXER_PORT=' "$ENV_FILE" | tail -1 | cut -d= -f2 || true)"
+echo "==> Health (through the proxy)"
+healthy=false
 for i in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1:${INDEXER_PORT:-8081}/health" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1:${WEB_PORT:-8080}/" -o /dev/null 2>&1; then
-    echo "    web and indexer are up"
-    "${COMPOSE[@]}" ps
-    exit 0
+  if curl -fsS "http://127.0.0.1/indexer/health" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1/" -o /dev/null 2>&1; then
+    healthy=true
+    break
   fi
   sleep 2
 done
-echo "Services did not become healthy; recent logs:" >&2
-"${COMPOSE[@]}" ps >&2
-redacted_logs web indexer >&2
-exit 1
+if [ "$healthy" != true ]; then
+  echo "Services did not become healthy; recent logs:" >&2
+  "${COMPOSE[@]}" ps >&2
+  redacted_logs proxy web indexer >&2
+  exit 1
+fi
+echo "    web and indexer are up: $(curl -fsS http://127.0.0.1/indexer/health)"
+"${COMPOSE[@]}" ps
+
+# Report whether the domain is live. Not an error when it is not: the IP keeps working, and the
+# proxy obtains the certificate by itself once the DNS points here.
+DOMAIN="$(grep -E '^SITE_DOMAIN=' "$ENV_FILE" | tail -1 | cut -d= -f2 || true)"
+DOMAIN="${DOMAIN:-lithovault.ai}"
+# (getent exits 2 for a name without records; with pipefail that must not end the script.)
+SERVER_IP="$( (ip -4 route get 1.1.1.1 2>/dev/null || true) | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')"
+DNS_IPS="$( (getent ahostsv4 "$DOMAIN" 2>/dev/null || true) | awk '{print $1}' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+echo "==> https://$DOMAIN"
+if curl -fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/indexer/health" -o /dev/null 2>/dev/null; then
+  echo "    live: valid certificate, app and API answer (DNS: ${DNS_IPS:-none})"
+elif [ -z "$DNS_IPS" ]; then
+  echo "    not live yet: $DOMAIN has no A record. Add: $DOMAIN A ${SERVER_IP:-<the server IP>} (and www CNAME $DOMAIN)"
+elif [ -n "$SERVER_IP" ] && ! printf ' %s ' "$DNS_IPS" | grep -q " $SERVER_IP "; then
+  echo "    not live yet: $DOMAIN points to $DNS_IPS, not to this server ($SERVER_IP). Change its A record to $SERVER_IP"
+else
+  echo "    not live yet: DNS gives $DNS_IPS (this server: ${SERVER_IP:-unknown}); no valid certificate yet. Recent proxy log:"
+  redacted_logs proxy | tail -15
+fi
+exit 0

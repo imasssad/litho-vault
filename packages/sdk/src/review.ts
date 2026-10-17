@@ -1,4 +1,5 @@
 import type { Interface } from "ethers";
+import { displayAccount } from "./address";
 import { decodeCalls, type DecodedCall, type Warning } from "./decode";
 import { AIBlock, NATIVE_ASSET, PROPOSAL_STATE_LABEL, ProposalState } from "./constants";
 import type { FeeEstimate } from "./fees";
@@ -241,11 +242,11 @@ export function reviewFields(review: TransactionReview): ReviewField[] {
     { key: "actionType", label: "Action type", value: review.actionType },
     { key: "asset", label: "Asset", value: review.assets.join(", ") || "None" },
     { key: "amount", label: "Amount", value: review.amounts.join(", ") || "None" },
-    { key: "recipient", label: "Recipient", value: review.recipients.join(", ") || "None" },
+    { key: "recipient", label: "Recipient", value: review.recipients.map((r) => displayAccount(r)).join(", ") || "None" },
     {
       key: "contract",
       label: "Contract",
-      value: review.contracts.map((c) => `${c.label ? `${c.label} ` : ""}${c.address}${c.known ? "" : " (UNKNOWN)"}`).join(", ") || "None",
+      value: review.contracts.map((c) => `${c.label ? `${c.label} ` : ""}${displayAccount(c.address)}${c.known ? "" : " (UNKNOWN)"}`).join(", ") || "None",
     },
     { key: "function", label: "Function", value: review.functions.join(", ") },
     {
@@ -270,7 +271,7 @@ export function reviewFields(review: TransactionReview): ReviewField[] {
       key: "current",
       label: "Current approvals",
       value: approvals
-        ? `${approvals.total} (${approvals.humans} human, ${approvals.agents} agent)${approvals.approvers.length ? `: ${approvals.approvers.map((a) => a.signer).join(", ")}` : ""}`
+        ? `${approvals.total} (${approvals.humans} human, ${approvals.agents} agent)${approvals.approvers.length ? `: ${approvals.approvers.map((a) => displayAccount(a.signer)).join(", ")}` : ""}`
         : "Not proposed yet",
     },
     { key: "timing", label: "Expiration / timelock", value: review.timing.summary },

@@ -4,7 +4,7 @@ import { connectInjected, isThanosWalletName, reconnectInjected, loadLastWallet,
 import { describeError } from "@litho-vault/sdk";
 import { discoverWallets, isThanosWallet, walletScriptBlocked, watchWallets, type DiscoveredWallet } from "@litho-vault/sdk/browser";
 import { createSignClient, restoreSession, startPairing, type SignClientLike, type WalletConnectProvider } from "@litho-vault/walletconnect";
-import { Button, CopyButton, ErrorText, Modal } from "../components/common";
+import { Button, CopyButton, ErrorText, Modal, UI_SCALE } from "../components/common";
 import type { PlatformOptions } from "../platform";
 
 let signClient: Promise<SignClientLike> | null = null;
@@ -109,7 +109,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
         <div className="wc-pairing" data-testid="wc-pairing">
           <p>Scan with Thanos Wallet, then approve {config.chain.name}.</p>
           <div className="qr">
-            <QRCodeSVG value={wcUri} size={220} includeMargin />
+            <QRCodeSVG value={wcUri} size={Math.round(220 * UI_SCALE)} includeMargin />
           </div>
           <CopyButton text={wcUri} label="Copy pairing link" />
         </div>
@@ -149,7 +149,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
                 {wallets?.map((w) => (
                   <li key={w.info.uuid}>
                     <button type="button" className="wallet-option" onClick={() => void connectDiscovered(w)} disabled={busy !== null} data-testid={`wallet-${w.info.rdns}`}>
-                      {/^data:image\//.test(w.info.icon) && <img src={w.info.icon} alt="" width={28} height={28} />}
+                      {/^data:image\//.test(w.info.icon) && <img src={w.info.icon} alt="" width={Math.round(28 * UI_SCALE)} height={Math.round(28 * UI_SCALE)} />}
                       <span>
                         <strong>{w.info.name}</strong>
                         <span className="muted mono"> {w.source ?? w.info.rdns}</span>

@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import nodemailer from "nodemailer";
+import { displayAccount, shortAccount } from "@litho-vault/sdk";
 import { SEVERITY_RANK, type Severity } from "./rules";
 
 export interface Alert {
@@ -28,13 +29,13 @@ export function clean(text: string, max = 1_500): string {
 
 export function formatAlert(alert: Alert, links: { vault?: string; tx?: string }): { subject: string; text: string } {
   const icon = { info: "ℹ️", warning: "⚠️", high: "🔶", critical: "🚨" }[alert.severity];
-  const subject = clean(`${icon} [${alert.severity.toUpperCase()}] ${alert.title}${alert.vault ? ` — vault ${alert.vault.slice(0, 10)}…` : ""}`, 200);
+  const subject = clean(`${icon} [${alert.severity.toUpperCase()}] ${alert.title}${alert.vault ? ` — vault ${shortAccount(alert.vault, 6)}` : ""}`, 200);
   const lines = [
     subject,
     "",
     clean(alert.detail),
     "",
-    alert.vault ? `Vault: ${alert.vault}${links.vault ? ` (${links.vault})` : ""}` : "",
+    alert.vault ? `Vault: ${displayAccount(alert.vault)} (${alert.vault})${links.vault ? ` ${links.vault}` : ""}` : "",
     alert.tx ? `Transaction: ${alert.tx}${links.tx ? ` (${links.tx})` : ""}` : "",
     alert.block !== null ? `Block: ${alert.block}` : "",
     `Rule: ${alert.rule}`,

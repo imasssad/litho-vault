@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { loadDashboard, useApp, useAsync, type VaultSummary } from "@litho-vault/app-core";
-import { formatAmount, shortAddress, type VaultCreatedEvent } from "@litho-vault/sdk";
-import { AddressText, Badge, Button, Card, Empty, ErrorText, Identicon, Loading } from "../components/common";
+import { displayAccount, formatAmount, shortAccount, type VaultCreatedEvent } from "@litho-vault/sdk";
+import { AddressText, Badge, Button, Card, Empty, ErrorText, Identicon, Loading, NotDeployedNotice } from "../components/common";
 import { Link, navigate } from "../router";
 
 export function VaultList() {
@@ -31,6 +31,7 @@ export function VaultList() {
 
   return (
     <div className="stack">
+      {!factory && <NotDeployedNotice />}
       {vaults.length > 0 && (
         <div className="stat-row" data-testid="dashboard">
           <div className="stat-tile">
@@ -101,7 +102,7 @@ export function VaultList() {
                   <Link to={`/v/${v.address}`} className="vault-link">
                     {v.name}
                   </Link>
-                  <span className="mono muted small" title={v.address}>{shortAddress(v.address, 8)}</span>
+                  <span className="mono muted small" title={`${displayAccount(v.address)}\n${v.address}`}>{shortAccount(v.address, 8)}</span>
                 </div>
                 <VaultRowStats summary={summary.get(v.address.toLowerCase())} loading={dashboard.loading && !dashboard.data} />
                 <Link to={`/v/${v.address}`} className="btn btn-secondary btn-small">
@@ -127,12 +128,12 @@ export function VaultList() {
             Search
           </Button>
           <ErrorText error={found.error} />
-          {found.data && found.data.length === 0 && <Empty>No vaults found for {session.address}.</Empty>}
+          {found.data && found.data.length === 0 && <Empty>No vaults found for {displayAccount(session.address)}.</Empty>}
           {found.data && found.data.length > 0 && (
             <ul className="vault-list">
               {found.data.map((c) => (
                 <li key={c.account} className="vault-row">
-                  <AddressText address={c.account} as="contract" />
+                  <AddressText address={c.account} />
                   <Button onClick={() => navigate(`/import?address=${c.account}`)}>Add</Button>
                 </li>
               ))}

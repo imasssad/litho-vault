@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp } from "@litho-vault/app-core";
 import { isAnyAddress, parseAddress, LithoVault, describeError } from "@litho-vault/sdk";
-import { AddressInput, Button, Card, ErrorText, Field, TextInput } from "../components/common";
+import { AddressInput, Button, Card, ErrorText, Field, NotDeployedNotice, TextInput } from "../components/common";
 import { currentPath, navigate } from "../router";
 
 export function ImportVault() {
@@ -47,21 +47,24 @@ export function ImportVault() {
   };
 
   return (
-    <Card title="Import or watch a vault">
-      <p className="field-hint">Add any Litho Vault by its address. If you are a signer, you can act on it; otherwise it is watch-only.</p>
-      <Field label="Vault address">
-        <AddressInput value={address} onChange={changeAddress} testId="import-address" />
-      </Field>
-      <Field label="Name (only stored on this device)">
-        <TextInput value={name} onChange={setName} testId="import-name" />
-      </Field>
-      {warning && <p className="warning warning-warning">{warning}</p>}
-      <div className="actions">
-        <Button kind={confirming ? "danger" : "primary"} onClick={() => void add()} disabled={busy} testId="import-submit">
-          {confirming ? "Add anyway" : "Add vault"}
-        </Button>
-      </div>
-      <ErrorText error={error} />
-    </Card>
+    <div className="stack">
+      {!factory && <NotDeployedNotice />}
+      <Card title="Import or watch a vault">
+        <p className="field-hint">Add any Litho Vault by its address. If you are a signer, you can act on it; otherwise it is watch-only.</p>
+        <Field label="Vault address">
+          <AddressInput value={address} onChange={changeAddress} testId="import-address" />
+        </Field>
+        <Field label="Name (only stored on this device)">
+          <TextInput value={name} onChange={setName} testId="import-name" />
+        </Field>
+        {warning && <p className="warning warning-warning">{warning}</p>}
+        <div className="actions">
+          <Button kind={confirming ? "danger" : "primary"} onClick={() => void add()} disabled={busy} testId="import-submit">
+            {confirming ? "Add anyway" : "Add vault"}
+          </Button>
+        </div>
+        <ErrorText error={error} />
+      </Card>
+    </div>
   );
 }

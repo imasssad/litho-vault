@@ -2,19 +2,13 @@ import { getAddress, isAddress } from "ethers";
 import type { Address } from "./types";
 
 /**
- * Lithosphere's two forms of the same account: `0x…` (EVM) and `litho1…` (bech32, prefix "litho").
- * Both encode the same 20 bytes. Thanos Wallet shows people's addresses as `litho1…` first, so
- * Litho Vault accepts either form wherever an address is typed, and shows accounts the same way.
- * Contracts, calldata and everything signed or sent stay `0x`.
+ * Lithosphere's two forms of the same address: `litho1…` (bech32, prefix "litho") and `0x…` (EVM).
+ * Both encode the same 20 bytes. Every address Litho Vault shows (people, vaults, contracts,
+ * tokens) is `litho1…`, as in Thanos Wallet; `0x…` is the secondary form, shown beside it. Either
+ * form is accepted wherever an address is typed. Calldata and everything signed or sent use the
+ * 20 bytes, so the form shown never changes what is signed.
  */
 export const LITHO_ADDRESS_PREFIX = "litho";
-
-/** Chains where accounts are shown as `litho1…`: Lithosphere Mainnet, Makalu, Kamet. */
-export const LITHO_ADDRESS_CHAINS: ReadonlySet<number> = new Set([9005, 700777, 900523]);
-
-export function usesLithoAddresses(chainId: number | bigint): boolean {
-  return LITHO_ADDRESS_CHAINS.has(Number(chainId));
-}
 
 // BIP-173 bech32 (not bech32m), as Thanos and Cosmos SDK chains use.
 const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
@@ -132,18 +126,26 @@ export function isAnyAddress(input: string): boolean {
   return parseAddress(input) !== null;
 }
 
-/** An account as people see it on this chain: `litho1…` on Lithosphere, `0x…` elsewhere. */
-export function displayAccount(address: string, chainId: number | bigint): string {
+/** An address as Litho Vault shows it: `litho1…` (either form in; anything else is returned as is). */
+export function displayAccount(address: string): string {
   const a = parseAddress(address);
-  if (!a) return address;
-  return usesLithoAddresses(chainId) ? toLithoAddress(a) : a;
+  return a ? toLithoAddress(a) : address;
 }
 
-/** Shortened `litho1abcd…wxyz` / `0x1234…abcd`, keeping the prefix whole. */
-export function shortAccount(address: string, chainId: number | bigint, chars = 4): string {
-  const shown = displayAccount(address, chainId);
-  if (shown.startsWith(`${LITHO_ADDRESS_PREFIX}1`)) {
-    return `${shown.slice(0, LITHO_ADDRESS_PREFIX.length + 1 + chars)}…${shown.slice(-chars)}`;
-  }
-  return shown.length > 2 + 2 * chars ? `${shown.slice(0, 2 + chars)}…${shown.slice(-chars)}` : shown;
+/** Shortened `litho1abcd…wxyz`, keeping the prefix whole. */
+export function shortAccount(address: string, chars = 4): string {
+  const shown = displayAccount(address);
+  if (!shown.startsWith(`${LITHO_ADDRESS_PREFIX}1`)) return shown;
+  return `${shown.slice(0, LITHO_ADDRESS_PREFIX.length + 1 + chars)}…${shown.slice(-chars)}`;
+}
+
+/** The secondary form: checksummed `0x…` (either form in; anything else is returned as is). */
+export function evmAddress(address: string): string {
+  return parseAddress(address) ?? address;
+}
+
+/** Shortened `0x1234…abcd`. */
+export function shortEvmAddress(address: string, chars = 4): string {
+  const a = parseAddress(address);
+  return a ? `${a.slice(0, 2 + chars)}…${a.slice(-chars)}` : address;
 }

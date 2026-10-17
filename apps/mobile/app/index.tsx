@@ -1,21 +1,22 @@
 import { router } from "expo-router";
 import { View } from "react-native";
 import { loadDashboard, saveLastWallet, useApp, useAsync } from "@litho-vault/app-core";
-import { formatAmount, shortAccount, shortAddress } from "@litho-vault/sdk";
-import { AddressText, Badge, Button, Card, Identicon, Row, Screen, T } from "../src/components/ui";
+import { formatAmount, shortAccount } from "@litho-vault/sdk";
+import { AddressText, Badge, Button, Card, Identicon, NotDeployedNotice, Row, Screen, T } from "../src/components/ui";
 
 export default function Home() {
-  const { userData, config, session, setSession, store, updateUserData, readProvider } = useApp();
+  const { userData, config, session, setSession, store, updateUserData, readProvider, factory } = useApp();
   const vaults = userData.vaults.filter((v) => v.chainId === config.chain.id);
   const me = session?.address ?? null;
   // One view across all vaults: total balance and what waits for your approval.
   const dashboard = useAsync(() => loadDashboard(readProvider, vaults, me), [vaults.map((v) => v.address).join(), me], 30_000);
   return (
     <Screen>
+      {!factory && <NotDeployedNotice />}
       <Card title="Wallet" right={<Badge tone={config.chain.testnet ? "warning" : "info"}>{config.chain.name}</Badge>}>
         {session ? (
           <Row>
-            <T>{session.address ? `${session.name} · ${shortAccount(session.address, config.chain.id)}` : "Watch only"}</T>
+            <T>{session.address ? `${session.name} · ${shortAccount(session.address)}` : "Watch only"}</T>
             <Button
               title="Disconnect"
               onPress={() => {
@@ -31,7 +32,7 @@ export default function Home() {
       </Card>
       {vaults.length > 0 && (
         <Card title="Overview">
-          <T bold style={{ fontSize: 22 }}>{dashboard.data ? `${formatAmount(dashboard.data.totalBalance, 18, 4)} LITHO` : "…"}</T>
+          <T bold style={{ fontSize: 24.2 }}>{dashboard.data ? `${formatAmount(dashboard.data.totalBalance, 18, 4)} LITHO` : "…"}</T>
           <T muted>{`${vaults.length} vault${vaults.length === 1 ? "" : "s"} · ${dashboard.data ? dashboard.data.vaults.reduce((n, v) => n + v.open, 0) : "…"} open proposals`}</T>
           {me &&
             (dashboard.data?.waiting ?? []).map((w) => (
@@ -55,12 +56,12 @@ export default function Home() {
           <T muted>No vaults yet. Create one, or import an existing vault by its address.</T>
         ) : (
           vaults.map((v) => (
-            <View key={v.address} style={{ paddingVertical: 8, gap: 6 }}>
+            <View key={v.address} style={{ paddingVertical: 8.8, gap: 6.6 }}>
               <Row>
                 <Identicon address={v.address} size={36} />
                 <View style={{ flex: 1 }}>
                   <T bold>{v.name}</T>
-                  <AddressText address={v.address} noIcon as="contract" />
+                  <AddressText address={v.address} noIcon />
                 </View>
               </Row>
               <Button title="Open" kind="primary" onPress={() => router.push(`/vault/${v.address}`)} />
