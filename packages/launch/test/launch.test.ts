@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Contract, HDNodeWallet, JsonRpcProvider, TypedDataEncoder, Wallet, id, parseEther } from "ethers";
@@ -18,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DEV_MNEMONIC,
   approvalProblems,
+  approvedCommitProblem,
   deploySystem,
   requireMainnetApproval,
   renderAddressesDoc,
@@ -68,7 +70,12 @@ describe("network target", () => {
 });
 
 describe("mainnet approval (docs/MAINNET_APPROVAL.md)", () => {
-  const expected = { chainId: 9005, sourcesSha256: "a".repeat(64), commit: "c".repeat(40), deployer: "0x5FbDB2315678afecb367f032d93F642f64180aa3" };
+  const expected = {
+    chainId: 9005,
+    sourcesSha256: "a".repeat(64),
+    commitProblem: (c: string) => (c === "c".repeat(40) ? null : `build.commit ${c} is not in this checkout's history`),
+    deployer: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  };
   const record = () => ({
     schema: 1,
     chainId: 9005,
@@ -98,7 +105,30 @@ describe("mainnet approval (docs/MAINNET_APPROVAL.md)", () => {
     expect(problems).toMatch(/no entry for the technical approver/);
     expect(problems).toMatch(/ownerOrAdmin must be "none"/);
     expect(approvalProblems(null, expected)).toEqual(["The approval record is not a JSON object"]);
-    expect(approvalProblems({ ...record(), build: { ...record().build, commit: "e".repeat(40) } }, expected).join()).toMatch(/this checkout is c+/);
+    expect(approvalProblems({ ...record(), build: { ...record().build, commit: "e".repeat(40) } }, expected).join()).toMatch(/e+ is not in this checkout's history/);
+    expect(approvalProblems({ ...record(), build: { ...record().build, commit: "v1.0.1" } }, expected).join()).toMatch(/full 40-character hash/);
+  });
+
+  it("approves a later checkout of the approved commit only while the contract sources are unchanged", () => {
+    // The record is committed after the commit it approves, so the deployed checkout is a descendant.
+    const repo = mkdtempSync(path.join(tmpdir(), "approval-"));
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo, encoding: "utf8" }).trim();
+    git("init", "-q");
+    mkdirSync(path.join(repo, "packages/contracts/contracts"), { recursive: true });
+    writeFileSync(path.join(repo, "packages/contracts/contracts/A.sol"), "contract A {}\n");
+    git("add", "-A");
+    git("commit", "-qm", "audited");
+    const approved = git("rev-parse", "HEAD");
+    mkdirSync(path.join(repo, "deployments/approvals"), { recursive: true });
+    writeFileSync(path.join(repo, "deployments/approvals/mainnet-9005.json"), "{}\n");
+    git("add", "-A");
+    git("commit", "-qm", "approval record");
+    expect(approvedCommitProblem(approved, repo)).toBeNull();
+    expect(approvedCommitProblem("f".repeat(40), repo)).toMatch(/not in this checkout's history/);
+    writeFileSync(path.join(repo, "packages/contracts/contracts/A.sol"), "contract A { uint x; }\n");
+    git("commit", "-qam", "contract change");
+    expect(approvedCommitProblem(approved, repo)).toMatch(/contract sources changed after the approved commit/);
+    rmSync(repo, { recursive: true, force: true });
   });
 
   it("is required on chain 9005 only; preparation never authorises a mainnet deployment by itself", () => {

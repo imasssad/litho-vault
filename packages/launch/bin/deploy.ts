@@ -6,11 +6,11 @@ import { existsSync } from "node:fs";
 import { formatEther, parseEther } from "ethers";
 import {
   SYSTEM_CONTRACTS,
+  approvedCommitProblem,
   buildFingerprint,
   connect,
   deploySystem,
   formatChecks,
-  gitCommit,
   recordPath,
   requireMainnetApproval,
   requireMainnetConfirmation,
@@ -32,7 +32,7 @@ console.log(`Deploying to ${target.label} (chain ${target.chainId}) from ${deplo
 // Mainnet only: the committed approval record must approve this exact build and this deployer
 // (docs/MAINNET_APPROVAL.md). Nothing is sent before this check.
 const { name, source } = SYSTEM_CONTRACTS.implementation;
-requireMainnetApproval(target, { sourcesSha256: buildFingerprint(source, name).sourcesSha256, commit: gitCommit(), deployer: deployer.address });
+requireMainnetApproval(target, { sourcesSha256: buildFingerprint(source, name).sourcesSha256, commitProblem: (c) => approvedCommitProblem(c), deployer: deployer.address });
 // Deploying the five contracts costs well under 0.1 LITHO at normal gas prices; stop before the
 // first transaction rather than half way through.
 const minimum = parseEther(process.env.MIN_DEPLOYER_BALANCE ?? "0.05");

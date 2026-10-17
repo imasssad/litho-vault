@@ -6,9 +6,10 @@ are deployed to Lithosphere Mainnet only after every gate below is recorded and 
 (confirmed by the chain owner on 2026-10-15; named in the approval record).
 
 The deploy script enforces this: on chain 9005 it refuses to send anything unless
-`deployments/approvals/mainnet-9005.json` approves this exact build (sources SHA-256 and commit) and
-this deployer, with the audit accepted and both approvals present
-(`packages/launch/src/approval.ts`). A template is in
+`deployments/approvals/mainnet-9005.json` approves this exact build and this deployer, with the
+audit accepted and both approvals present (`packages/launch/src/approval.ts`). "This exact build"
+means the contract sources hash to the approved `sourcesSha256`, and the checkout is the approved
+commit or a later one (the record itself, docs) with no change under `packages/contracts/contracts`. A template is in
 [`deployments/approvals/mainnet-9005.template.json`](../deployments/approvals/mainnet-9005.template.json).
 
 ## Gates
@@ -16,7 +17,7 @@ this deployer, with the audit accepted and both approvals present
 | # | Gate | Evidence in the record | Status (2026-10-15) |
 |---|---|---|---|
 | 1 | Audit findings and acceptance | Auditor, final report and its SHA-256, `openFindings` = 0 (each finding fixed in the build or listed as an accepted risk), who accepted and when | Audit package handed over; no auditor engaged yet. Handing over the package is not acceptance |
-| 2 | Exact build | Release tag, commit and `sourcesSha256`, equal to the build being deployed (the script recomputes it) | Candidate: sources `73b5964c…bdf95b`; tag to be cut from the audited commit |
+| 2 | Exact build | Release tag, approved commit and `sourcesSha256`; the script recomputes the hash and checks the contracts are unchanged since that commit | Candidate: sources `73b5964c…bdf95b`; tag to be cut from the audited commit |
 | 3 | Funded deployer | Deployer address (must equal the key used) and who funded it | Not funded; the key is generated at the ceremony |
 | 4 | Deployment plan | The procedure approved: [LAUNCH_RUNBOOK.md](LAUNCH_RUNBOOK.md) §5 and [KEY_CEREMONY.md](KEY_CEREMONY.md), with date | Written; not yet approved |
 | 5 | Initial ownership and admin settings | `ownerOrAdmin: "none"` confirmed (below) | To be confirmed |
@@ -68,6 +69,7 @@ owner and technical approver to confirm or change.
    the evidence above.
 2. Open a pull request with it. The chain owner and technical approver approve the pull request (or
    sign the values it records) and their references go in `approvals`.
-3. After merge, the key ceremony runs from the approved tag. If any value differs (another build, another
+3. After merge, tag the merge commit (it contains the record; its contracts are those of the
+   approved commit) and run the key ceremony from that tag. If any value differs (another build, another
    deployer, an open finding), the deploy script stops before sending anything, and the record must be
    updated and approved again.

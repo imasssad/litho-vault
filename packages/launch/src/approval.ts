@@ -3,6 +3,7 @@
 // deployments/approvals/mainnet-<chainId>.json records, for this exact build and this deployer,
 // the accepted audit, the approved deployment plan and initial settings, and the chain owner's and
 // the technical approver's approval.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { getAddress, isAddress } from "ethers";
@@ -35,7 +36,12 @@ export interface MainnetApproval {
 export interface ApprovalExpectation {
   chainId: number;
   sourcesSha256: string;
-  commit: string | null;
+  /**
+   * Why the approved commit (build.commit) does not approve this checkout, or null when it does.
+   * The record is committed after the commit it approves, so the deployed checkout is that commit
+   * or a descendant with the same contract sources (see approvedCommitProblem).
+   */
+  commitProblem?: (approvedCommit: string) => string | null;
   deployer: string;
 }
 
@@ -58,8 +64,11 @@ export function approvalProblems(record: unknown, expected: ApprovalExpectation)
   if (r.build?.sourcesSha256 !== expected.sourcesSha256) {
     problems.push(`build.sourcesSha256 is ${r.build?.sourcesSha256 ?? "missing"}; this build is ${expected.sourcesSha256}`);
   }
-  if (expected.commit && r.build?.commit !== expected.commit) {
-    problems.push(`build.commit is ${r.build?.commit ?? "missing"}; this checkout is ${expected.commit}`);
+  if (!/^[0-9a-f]{40}$/.test(String(r.build?.commit ?? ""))) {
+    problems.push("build.commit: the approved commit (full 40-character hash)");
+  } else if (expected.commitProblem) {
+    const problem = expected.commitProblem(r.build!.commit);
+    if (problem) problems.push(problem);
   }
 
   const a = r.audit;
@@ -89,6 +98,29 @@ export function approvalProblems(record: unknown, expected: ApprovalExpectation)
     }
   }
   return problems;
+}
+
+/** The contract sources the approval covers (the same files buildFingerprint hashes). */
+const CONTRACT_SOURCES = "packages/contracts/contracts";
+
+/**
+ * Checks the approved commit against this checkout with git: it must be HEAD or one of its
+ * ancestors, with no change to the contract sources in between. (Commits after it, such as the
+ * approval record itself and docs, do not change what is deployed.)
+ */
+export function approvedCommitProblem(approvedCommit: string, cwd: string = REPO_ROOT): string | null {
+  const git = (...args: string[]) => execFileSync("git", args, { cwd, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+  try {
+    git("merge-base", "--is-ancestor", approvedCommit, "HEAD");
+  } catch {
+    return `build.commit ${approvedCommit} is not in this checkout's history`;
+  }
+  try {
+    git("diff", "--quiet", approvedCommit, "HEAD", "--", CONTRACT_SOURCES);
+  } catch {
+    return `the contract sources changed after the approved commit ${approvedCommit}`;
+  }
+  return null;
 }
 
 /**

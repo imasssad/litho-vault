@@ -2,8 +2,8 @@
   "schema": 1,
   "chainId": 9005,
   "build": {
-    "tag": "v1.0.x — the audited release tag",
-    "commit": "the tag's full commit hash",
+    "tag": "v1.0.x — the release tag the deployment runs from",
+    "commit": "full hash of the approved (audited) commit; the tag is this commit or a later one with the same contract sources",
     "sourcesSha256": "from `npm run fingerprint -w @litho-vault/launch` and the audit report"
   },
   "audit": {
