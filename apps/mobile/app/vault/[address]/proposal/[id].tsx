@@ -95,7 +95,7 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
       <Card title={`Proposal #${id}`} right={<StateBadge state={details.state} />}>
         <T muted>Proposed by</T>
         <AddressText address={details.proposal.proposer} />
-        <View style={{ backgroundColor: readiness.ready ? t.successBg : t.warningBg, borderRadius: 8.8, padding: 8.8 }}>
+        <View style={{ backgroundColor: readiness.ready ? t.successBg : t.warningBg, borderRadius: 10.6, padding: 10.6 }}>
           {readiness.ready ? <T bold>Ready to execute</T> : readiness.reasons.map((r) => <T key={r}>{r}</T>)}
         </View>
       </Card>
@@ -158,13 +158,13 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
       {open && (
         <Card title="Off-chain approvals">
           <T muted>Collect gas-free signatures from signers, then anyone can submit them.</T>
-          <View style={{ gap: 4.4, padding: 11, borderRadius: 11, borderWidth: 1, borderColor: t.border }} testID="device-hashes">
+          <View style={{ gap: 5.3, padding: 13.2, borderRadius: 13.2, borderWidth: 1, borderColor: t.border }} testID="device-hashes">
             <T bold>Signing with a Ledger or Trezor? Compare these on the device</T>
-            <T muted style={{ fontSize: 13.2 }}>Domain hash</T>
+            <T muted style={{ fontSize: 15.8 }}>Domain hash</T>
             <T mono selectable>{details.deviceHashes.domainHash}</T>
-            <T muted style={{ fontSize: 13.2 }}>Message hash</T>
+            <T muted style={{ fontSize: 15.8 }}>Message hash</T>
             <T mono selectable>{details.deviceHashes.messageHash}</T>
-            <T muted style={{ fontSize: 13.2 }}>If the device shows different values, reject on the device: you are not signing this proposal.</T>
+            <T muted style={{ fontSize: 15.8 }}>If the device shows different values, reject on the device: you are not signing this proposal.</T>
           </View>
           {check?.valid.map((s) => (
             <Row key={s.signer}>

@@ -83,7 +83,7 @@ function RecoveryBody({ snapshot }: { snapshot: VaultSnapshot }) {
           const state = recoveryRequestState(r, snapshot.configEpoch, cfg.threshold, snapshot.blockTimestamp);
           const open = state === "pending" || state === "ready";
           return (
-            <View key={r.id.toString()} style={{ gap: 4.4, paddingVertical: 6.6 }}>
+            <View key={r.id.toString()} style={{ gap: 5.3, paddingVertical: 7.9 }}>
               <Row>
                 <T bold>{`#${r.id}`}</T>
                 <Badge tone={state === "ready" ? "success" : state === "pending" ? "warning" : "muted"}>{state}</Badge>

@@ -11,9 +11,9 @@ export function ReviewView({ review }: { review: TransactionReview }) {
   const t = useTheme();
   const fields = reviewFields(review);
   return (
-    <View style={{ gap: 8.8 }} testID="review">
+    <View style={{ gap: 10.6 }} testID="review">
       {review.unknownContractCall && (
-        <View style={{ borderWidth: 2, borderColor: t.danger, backgroundColor: t.dangerBg, borderRadius: 11, padding: 11 }} testID="unknown-call-warning">
+        <View style={{ borderWidth: 2, borderColor: t.danger, backgroundColor: t.dangerBg, borderRadius: 13.2, padding: 13.2 }} testID="unknown-call-warning">
           <T bold style={{ color: t.danger }}>
             ⚠ Unknown contract call
           </T>
@@ -24,7 +24,7 @@ export function ReviewView({ review }: { review: TransactionReview }) {
         .filter((f) => f.key !== "warnings")
         .map((f) => (
           <View key={f.key}>
-            <T muted style={{ fontSize: 13.2 }}>
+            <T muted style={{ fontSize: 15.8 }}>
               {f.label}
             </T>
             <T selectable mono={f.key === "raw" || f.key === "function"}>
@@ -32,7 +32,7 @@ export function ReviewView({ review }: { review: TransactionReview }) {
             </T>
           </View>
         ))}
-      <T muted style={{ fontSize: 13.2 }}>
+      <T muted style={{ fontSize: 15.8 }}>
         Policy warnings
       </T>
       {review.warnings.length ? <Warnings warnings={review.warnings.filter((w) => w.code !== "unknown-contract-call")} /> : <T>None</T>}

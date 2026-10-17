@@ -171,8 +171,8 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   );
 }
 
-/** Sizes given in components are scaled like the stylesheet's (10% larger than the Thanos base). */
-export const UI_SCALE = 1.1;
+/** Sizes given in components are scaled like the stylesheet's (1.32x the Thanos base). */
+export const UI_SCALE = 1.32;
 
 /** The address's identicon (pattern from the SDK, identical on every platform). */
 export function Identicon({ address, size = 20 }: { address: string; size?: number }) {
@@ -251,13 +251,14 @@ export function AddressText({ address, full }: { address: string; full?: boolean
  * plainly instead of showing an empty app.
  */
 export function NotDeployedNotice() {
-  const { config } = useApp();
+  const { config, session } = useApp();
   return (
     <div className="deploy-banner" role="status" data-testid="not-deployed">
-      <strong>Not deployed on {config.chain.name} yet</strong>
+      <strong>Litho Vault is not live on {config.chain.name} yet</strong>
       <p>
-        Litho Vault's contracts are built and tested, but they have not been deployed on this network (chain {config.chain.id}) yet, so vaults cannot be
-        created, imported or found here. Deployment follows the launch approval; this page then shows the published contract addresses.
+        {session?.address ? "Your wallet is connected and its funds are unaffected: this is not about your balance. " : ""}
+        The Litho Vault contracts (the factory that creates every vault) have not been deployed on this network (chain {config.chain.id}) yet, so no vault can be
+        created, imported or found here. That one-time deployment follows the launch approval; after it this page works, with nothing to change on your side.
       </p>
     </div>
   );

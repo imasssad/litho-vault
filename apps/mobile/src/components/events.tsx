@@ -33,16 +33,16 @@ export function EventRow({ event, vault, last }: { event: VaultEvent; vault: str
     <Pressable
       disabled={!opensProposal}
       onPress={() => router.push(`/vault/${vault}/proposal/${event.proposalId}`)}
-      style={{ flexDirection: "row", alignItems: "center", gap: 13.2, paddingVertical: 11, borderBottomWidth: last ? 0 : 1, borderColor: t.border }}
+      style={{ flexDirection: "row", alignItems: "center", gap: 15.8, paddingVertical: 13.2, borderBottomWidth: last ? 0 : 1, borderColor: t.border }}
     >
-      <View style={{ width: 37.4, height: 37.4, borderRadius: 11, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 44.9, height: 44.9, borderRadius: 13.2, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
         <T bold style={{ color: fg }}>
           {ICONS[category]}
         </T>
       </View>
-      <View style={{ flex: 1, gap: 2.2 }}>
+      <View style={{ flex: 1, gap: 2.6 }}>
         <T>{describeEvent(event, (a) => registry.lookup(a)?.label)}</T>
-        <T muted style={{ fontSize: 13.2 }}>{`Block ${event.blockNumber.toLocaleString("en-US")} · ${event.transactionHash.slice(0, 10)}…`}</T>
+        <T muted style={{ fontSize: 15.8 }}>{`Block ${event.blockNumber.toLocaleString("en-US")} · ${event.transactionHash.slice(0, 10)}…`}</T>
       </View>
       {opensProposal ? <T style={{ color: t.primary, fontWeight: "600" }}>View</T> : null}
     </Pressable>
