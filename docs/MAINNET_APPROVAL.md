@@ -14,14 +14,14 @@ commit or a later one (the record itself, docs) with no change under `packages/c
 
 ## Gates
 
-| # | Gate | Evidence in the record | Status (2026-10-15) |
+| # | Gate | Evidence in the record | Status (2026-10-18) |
 |---|---|---|---|
-| 1 | Audit findings and acceptance | Auditor, final report and its SHA-256, `openFindings` = 0 (each finding fixed in the build or listed as an accepted risk), who accepted and when | Audit package handed over; no auditor engaged yet. Handing over the package is not acceptance |
-| 2 | Exact build | Release tag, approved commit and `sourcesSha256`; the script recomputes the hash and checks the contracts are unchanged since that commit | Candidate: sources `73b5964c…bdf95b`; tag to be cut from the audited commit |
-| 3 | Funded deployer | Deployer address (must equal the key used) and who funded it | Not funded; the key is generated at the ceremony |
-| 4 | Deployment plan | The procedure approved: [LAUNCH_RUNBOOK.md](LAUNCH_RUNBOOK.md) §5 and [KEY_CEREMONY.md](KEY_CEREMONY.md), with date | Written; not yet approved |
-| 5 | Initial ownership and admin settings | `ownerOrAdmin: "none"` confirmed (below) | To be confirmed |
-| 6 | Approvals | Chain owner and technical approver: name, date, reference (signed message or document) | Pending |
+| 1 | Audit findings and acceptance | Auditor, final report and its SHA-256, `openFindings` = 0 (each finding fixed in the build or listed as an accepted risk), who accepted and when | Recorded: no external audit; Lithosphere Foundation and AMIR accepted launching on the internal review and the audit package (`76f2025a…cfe4`), listed as an accepted risk |
+| 2 | Exact build | Release tag, approved commit and `sourcesSha256`; the script recomputes the hash and checks the contracts are unchanged since that commit | Recorded: commit `fbc5bae` (the audit package's), sources `73b5964c…bdf95b`, tag `v1.0.0` |
+| 3 | Funded deployer | Deployer address (must equal the key used) and who funded it | Recorded: `0xf3Db…cE7` (`litho170dnm4…h9uc`), funded by the developer |
+| 4 | Deployment plan | The procedure approved: [LAUNCH_RUNBOOK.md](LAUNCH_RUNBOOK.md) §5 and [KEY_CEREMONY.md](KEY_CEREMONY.md), with date | Approved 2026-10-18: the deploy workflow from tag `v1.0.0` |
+| 5 | Initial ownership and admin settings | `ownerOrAdmin: "none"` confirmed (below) | Confirmed: none |
+| 6 | Approvals | Chain owner and technical approver: name, date, reference (signed message or document) | Approved 2026-10-18 by Lithosphere Foundation and AMIR (project WhatsApp group) |
 
 Separately, the LEP100-15 signing values are with the standard owners for agreement (the decision
 document and `packages/contracts/conformance/lep100-15.signing-vectors.json`). Agreeing them before

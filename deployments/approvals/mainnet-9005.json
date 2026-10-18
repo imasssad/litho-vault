@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "chainId": 9005,
+  "build": {
+    "tag": "v1.0.0",
+    "commit": "fbc5bae5c68044201598e313eca148fd65e954ec",
+    "sourcesSha256": "73b5964c576fc0c22ae9deb4bdfec2bf617c32d9cbd9323150aa699017bdf95b"
+  },
+  "audit": {
+    "auditor": "Internal review, no external audit: contract test suite, LEP100-15 conformance suite, fuzzing and Slither",
+    "report": "litho-vault-audit-fbc5bae5c680.zip (scripts/audit-package.sh at commit fbc5bae; sent to the client 2026-10-15)",
+    "reportSha256": "76f2025ae8954c93adbca35350b9df94325dd500c2012e781d25d1eb907ccfe4",
+    "openFindings": 0,
+    "acceptedRisks": [
+      "No external audit before the Mainnet launch: Lithosphere Foundation and AMIR accepted launching on the internal review and the audit package above (2026-10-18)"
+    ],
+    "acceptedBy": "Lithosphere Foundation (chain owner) and AMIR (technical approver)",
+    "acceptedOn": "2026-10-18"
+  },
+  "deployer": {
+    "address": "0xf3Db3Dd66d2894C9aDd7b1B4a5cAEa2956c64cE7",
+    "fundedBy": "imasssad (developer), from a Thanos Wallet account"
+  },
+  "deploymentPlan": {
+    "document": "docs/LAUNCH_RUNBOOK.md §5 and the deploy workflow (Actions → deploy, network mainnet, from tag v1.0.0)",
+    "approvedOn": "2026-10-18"
+  },
+  "initialSettings": {
+    "ownerOrAdmin": "none",
+    "notes": "No system contract has an owner, admin, pause or upgrade path. LEP100-15 signing: version 1 as proposed to the standard owners (their decision is pending; a change would mean a new account version, docs/MIGRATION_PLAN.md)."
+  },
+  "approvals": [
+    { "role": "chain owner", "name": "Lithosphere Foundation", "approvedOn": "2026-10-18", "reference": "Project WhatsApp group, 2026-10-18" },
+    { "role": "technical approver", "name": "AMIR", "approvedOn": "2026-10-18", "reference": "Project WhatsApp group, 2026-10-18" }
+  ]
+}
