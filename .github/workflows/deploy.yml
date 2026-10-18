@@ -148,7 +148,18 @@ jobs:
           branch="deployment/${NETWORK}-${GITHUB_RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
+          # Branch from main, not from the release tag: a branch carrying the tag's older workflow
+          # files would "update" workflows, which the Actions token may not push.
+          # Only this deployment's files move over; main's own deployments/ (approvals) stay as they are.
+          keep="$(mktemp -d)"
+          mkdir -p "$keep/sources"
+          cp deployments/${NETWORK}-*.json "$keep/" && cp -r deployments/sources/${NETWORK}-* "$keep/sources/"
+          cp packages/sdk/src/generated/deployments.ts docs/ADDRESSES.md "$keep/"
+          git fetch --quiet origin main
+          git checkout --quiet --force -B "$branch" origin/main
+          mkdir -p deployments/sources
+          cp "$keep"/${NETWORK}-*.json deployments/ && cp -r "$keep"/sources/. deployments/sources/
+          cp "$keep/deployments.ts" packages/sdk/src/generated/deployments.ts && cp "$keep/ADDRESSES.md" docs/ADDRESSES.md
           git add deployments packages/sdk/src/generated/deployments.ts docs/ADDRESSES.md
           git commit -m "Record the ${NETWORK} deployment (run ${GITHUB_RUN_ID})"
           git push origin "$branch"
