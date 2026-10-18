@@ -132,8 +132,16 @@ describe("mainnet approval (docs/MAINNET_APPROVAL.md)", () => {
   });
 
   it("is required on chain 9005 only; preparation never authorises a mainnet deployment by itself", () => {
-    expect(() => requireMainnetApproval({ chainId: 9005 }, expected)).toThrow(/no approval record at deployments\/approvals\/mainnet-9005\.json/);
-    expect(() => requireMainnetApproval({ chainId: 900523 }, expected)).not.toThrow();
+    // Independent of the record committed in this repository: a missing file, then one for another build.
+    const dir = mkdtempSync(path.join(tmpdir(), "approval-file-"));
+    const file = path.join(dir, "mainnet-9005.json");
+    expect(() => requireMainnetApproval({ chainId: 9005 }, expected, file)).toThrow(/no approval record at .*mainnet-9005\.json/);
+    writeFileSync(file, JSON.stringify({ ...record(), deployer: { ...record().deployer, address: "0x0000000000000000000000000000000000000002" } }));
+    expect(() => requireMainnetApproval({ chainId: 9005 }, expected, file)).toThrow(/does not approve this deployment[\s\S]*this run's deployer/);
+    writeFileSync(file, JSON.stringify(record()));
+    expect(() => requireMainnetApproval({ chainId: 9005 }, expected, file)).not.toThrow();
+    expect(() => requireMainnetApproval({ chainId: 900523 }, expected, file)).not.toThrow();
+    rmSync(dir, { recursive: true, force: true });
   });
 });
 

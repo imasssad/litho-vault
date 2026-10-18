@@ -95,6 +95,8 @@ jobs:
       EXPLORER_API_URL: ${{ vars.EXPLORER_API_URL }}
     steps:
       - uses: actions/checkout@v4
+        # Full history: the approval check confirms the approved commit is in this checkout's history.
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci

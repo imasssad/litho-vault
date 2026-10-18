@@ -127,9 +127,12 @@ export function approvedCommitProblem(approvedCommit: string, cwd: string = REPO
  * Throws unless the committed approval record approves exactly this deployment. Only Lithosphere
  * Mainnet needs one; testnets and local chains deploy freely.
  */
-export function requireMainnetApproval(target: Pick<NetworkTarget, "chainId">, expected: Omit<ApprovalExpectation, "chainId">): void {
+export function requireMainnetApproval(
+  target: Pick<NetworkTarget, "chainId">,
+  expected: Omit<ApprovalExpectation, "chainId">,
+  file: string = approvalPath(target.chainId),
+): void {
   if (target.chainId !== MAINNET_CHAIN_ID) return;
-  const file = approvalPath(target.chainId);
   if (!existsSync(file)) {
     throw new Error(
       `Refusing to deploy to Lithosphere Mainnet: no approval record at ${path.relative(REPO_ROOT, file)}. ` +
