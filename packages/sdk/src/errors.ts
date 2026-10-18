@@ -141,13 +141,29 @@ export function decodeError(data: string | null | undefined): DecodedError | nul
   return { name: "Unknown", args: [], message: `Reverted with unknown error ${selector}` };
 }
 
+/**
+ * The wallet's own error inside an ethers error. ethers reports any wallet error it does not
+ * recognise as "could not coalesce error" and keeps the wallet's code and message in `error`.
+ */
+function walletErrorOf(error: unknown): { code?: unknown; message?: unknown; data?: unknown } | null {
+  const e = error as { code?: unknown; error?: unknown; info?: { error?: unknown } };
+  const inner = (e?.code === "UNKNOWN_ERROR" ? e.error : undefined) ?? e?.info?.error;
+  return inner && typeof inner === "object" ? (inner as { code?: unknown; message?: unknown; data?: unknown }) : null;
+}
+
 /** Extracts revert data from an ethers error, if any. */
 export function revertDataOf(error: unknown): string | null {
-  const e = error as { data?: unknown; info?: { error?: { data?: unknown } }; error?: { data?: unknown } };
+  const e = error as { data?: unknown; message?: unknown; info?: { error?: { data?: unknown } }; error?: { data?: unknown } };
   const candidates = [e?.data, e?.info?.error?.data, e?.error?.data];
   for (const c of candidates) {
     if (typeof c === "string" && c.startsWith("0x")) return c;
     if (c && typeof c === "object" && typeof (c as { data?: unknown }).data === "string") return (c as { data: string }).data;
+  }
+  // A wallet that estimated or sent the transaction itself may pass on only ethers' message,
+  // which quotes the revert data: … (action="estimateGas", data="0x…", …).
+  for (const text of [walletErrorOf(error)?.message, e?.message]) {
+    const quoted = typeof text === "string" ? /data="(0x[0-9a-fA-F]{8,})"/.exec(text) : null;
+    if (quoted) return quoted[1]!;
   }
   return null;
 }
@@ -157,6 +173,8 @@ export function describeError(error: unknown): string {
   const decoded = decodeError(revertDataOf(error));
   if (decoded) return decoded.message;
   const e = error as { code?: unknown; shortMessage?: string; message?: string; info?: { error?: { code?: number } } };
-  if (e?.code === "ACTION_REJECTED" || e?.code === 4001 || e?.info?.error?.code === 4001) return "Request rejected in the wallet";
+  const wallet = walletErrorOf(error);
+  if (e?.code === "ACTION_REJECTED" || e?.code === 4001 || e?.info?.error?.code === 4001 || wallet?.code === 4001) return "Request rejected in the wallet";
+  if (e?.code === "UNKNOWN_ERROR" && typeof wallet?.message === "string" && wallet.message.trim()) return wallet.message.trim().slice(0, 300);
   return e?.shortMessage ?? e?.message ?? String(error);
 }

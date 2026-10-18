@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { Wallet, formatEther, parseEther } from "ethers";
 // The address module alone: the SDK index also loads JSON token lists, which Node needs import attributes for.
 import { shortAccount, shortEvmAddress, toLithoAddress } from "../../../packages/sdk/src/address";
-import { addressOf, createVaultViaUi, fund, increaseTime, injectWallet, provider, signerPage, state } from "./fixtures";
+import { addressOf, choose, createVaultViaUi, fund, increaseTime, injectWallet, provider, signerPage, state } from "./fixtures";
 
 const ALICE = 1;
 const BOB = 2;
@@ -414,6 +414,23 @@ test.describe("wallet safety", () => {
     await expect(page.getByTestId("wallet-account-mismatch")).toHaveCount(0);
     await page.getByTestId("create-vault").click();
     await page.waitForURL(/#\/v\/0x[0-9a-fA-F]{40}/, { timeout: 30_000 });
+  });
+
+  test("a wallet that signs with another account is caught after the first transaction; the next step is not sent", async ({ page }) => {
+    // Connected as Alice, but the wallet signs with Bob's key (Thanos Wallet signs with its active account).
+    await injectWallet(page, { account: addressOf(ALICE), signAs: addressOf(BOB) });
+    await page.goto("/#/create");
+    await page.getByTestId("connect").click();
+    await page.getByTestId("wallet-fi.thanos.wallet").click();
+    await expect(page.getByTestId("signer-0")).toHaveValue(new RegExp(`${addressOf(ALICE).slice(2, 8)}|litho1`, "i"));
+    await choose(page, "preset", "personal");
+    await page.getByTestId("threshold").fill("1");
+    await page.getByTestId("create-vault").click();
+    await expect(page.getByText(`signed this with ${shortAccount(addressOf(BOB))}, not ${shortAccount(addressOf(ALICE))} shown here`).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("wallet-account-mismatch")).toBeVisible();
+    // The preset proposal is refused before reaching the wallet, with the reason.
+    await expect(page.getByText(`Switch Thanos Wallet to ${shortAccount(addressOf(ALICE))} to sign here.`).first()).toBeVisible();
+    await expect(page.getByText("could not coalesce")).toHaveCount(0);
   });
 
   test("refuses to connect a wallet that stays on another network", async ({ page }) => {

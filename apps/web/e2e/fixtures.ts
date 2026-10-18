@@ -30,12 +30,14 @@ export interface InjectOptions {
   impostor?: boolean;
   /** "legacy": only window.thanos, no EIP-6963; "late": announces itself 2 s after load. */
   mode?: "eip6963" | "legacy" | "late";
+  /** Sign transactions as this account whatever `from` says (Thanos Wallet signs with its active account). */
+  signAs?: string;
 }
 
 /** Injects an EIP-6963 test wallet that forwards to the local Hardhat node (which signs for its accounts). */
 export async function injectWallet(page: Page, opts: InjectOptions) {
   await page.addInitScript(
-    ({ rpcUrl, account, chainId, refuseSwitch, name, rdns, impostor, mode }) => {
+    ({ rpcUrl, account, chainId, refuseSwitch, name, rdns, impostor, mode, signAs }) => {
       const make = (uuid: string, walletName: string) => {
         let chain = chainId;
         const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
@@ -49,6 +51,7 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
               return null;
             }
             if (method === "wallet_addEthereumChain" || method === "wallet_revokePermissions") return null;
+            if (method === "eth_sendTransaction" && signAs) params = [{ ...(params as object[])[0], from: signAs }];
             const res = await fetch(rpcUrl, {
               method: "POST",
               headers: { "content-type": "application/json" },
@@ -98,6 +101,7 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
       rdns: opts.rdns ?? "fi.thanos.wallet",
       impostor: opts.impostor ?? false,
       mode: opts.mode ?? "eip6963",
+      signAs: opts.signAs ?? null,
     },
   );
 }
@@ -110,6 +114,11 @@ export async function signerPage(browser: Browser, index: number, path = "/") {
   await page.goto(`/#${path}`);
   await connect(page);
   return page;
+}
+
+/** Picks `value` in the dropdown with test id `testId`. */
+export async function choose(page: Page, testId: string, value: string) {
+  await page.getByTestId(testId).selectOption(value);
 }
 
 export async function connect(page: Page, rdns = "fi.thanos.wallet") {

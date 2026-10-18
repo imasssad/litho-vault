@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ContractTransactionResponse, Signer } from "ethers";
+import { getAddress, isAddress, type ContractTransactionResponse, type Signer } from "ethers";
 import {
   LithoVault,
   RecoveryGuardClient,
   SignerType,
   describeError,
+  shortAccount,
   parseAddress,
   reviewDraft,
   reviewProposal,
@@ -17,7 +18,7 @@ import {
   type VaultSnapshot,
 } from "@litho-vault/sdk";
 import { useApp } from "./context";
-import { AccountMismatchError, signerFor } from "./session";
+import { AccountMismatchError, signerFor, type WalletSession } from "./session";
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -170,11 +171,16 @@ export interface TxState {
  * receipt, reports the result and refreshes every view.
  */
 export function useTransaction() {
-  const { session, setSession, config, notify, refresh } = useApp();
+  const { session: rendered, setSession, config, notify, refresh } = useApp();
   const [state, setState] = useState<TxState>({ pending: null, error: null, lastHash: null });
+  // A flow can send several transactions (create a vault, then propose its settings): each one
+  // uses the session as it is when it is sent, not as it was when the flow started.
+  const sessionNow = useRef(rendered);
+  sessionNow.current = rendered;
 
   const run = useCallback(
     async <T = void>(label: string, send: (signer: Signer) => Promise<ContractTransactionResponse>, after?: (receipt: Awaited<ReturnType<ContractTransactionResponse["wait"]>>) => T) => {
+      const session = sessionNow.current;
       if (!session?.address) {
         const error = "Connect a wallet to do this";
         setState({ pending: null, error, lastHash: null });
@@ -185,11 +191,28 @@ export function useTransaction() {
       try {
         const signer = await signerFor(session, config.chain);
         const tx = await send(signer);
+        // The chain says who really signed. A wallet that signs with another account than the one
+        // it is connected with is flagged at once, so the next step of a flow is not sent.
+        const signedBy = typeof tx.from === "string" && isAddress(tx.from) ? getAddress(tx.from) : null;
+        const otherAccount = signedBy && signedBy !== getAddress(session.address) ? signedBy : null;
+        if (otherAccount) {
+          const flag = (s: WalletSession | null) => (s && s.provider === session.provider ? { ...s, announcedAccount: otherAccount } : s);
+          sessionNow.current = flag(sessionNow.current);
+          setSession(flag);
+        }
         setState({ pending: `${label} — waiting for confirmation`, error: null, lastHash: tx.hash });
         const receipt = await tx.wait();
         if (!receipt || receipt.status !== 1) throw new Error("The transaction failed on-chain");
         setState({ pending: null, error: null, lastHash: tx.hash });
         notify({ level: "success", message: `${label}: confirmed`, txHash: tx.hash });
+        if (otherAccount) {
+          notify({
+            level: "error",
+            message:
+              `${label}: ${session.name} signed this with ${shortAccount(otherAccount)}, not ${shortAccount(session.address)} shown here. ` +
+              `Switch ${session.name} to ${shortAccount(session.address)} before the next step.`,
+          });
+        }
         refresh();
         return after ? after(receipt) : undefined;
       } catch (error) {
@@ -200,7 +223,7 @@ export function useTransaction() {
         return undefined;
       }
     },
-    [session, setSession, config.chain, notify, refresh],
+    [setSession, config.chain, notify, refresh],
   );
 
   return { ...state, run };

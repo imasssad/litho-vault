@@ -7,6 +7,7 @@ import {
   chainFromEnv,
   chainGuardedProvider,
   decodeError,
+  describeError,
   ensureChain,
   formatAmount,
   formatDuration,
@@ -82,6 +83,24 @@ describe("chain enforcement", () => {
     expect(() => chainFromEnv({ EXPLORER_URL: "javascript:alert(1)" })).toThrow(/Invalid explorer URL/);
     expect(() => chainFromEnv({ EXPLORER_URL: 'https://x.io/" onmouseover="' })).toThrow(/Invalid explorer URL/);
     expect(chainFromEnv({ EXPLORER_URL: "https://lithoscan.ai" }).explorerUrl).toBe("https://lithoscan.ai");
+  });
+});
+
+describe("wallet errors", () => {
+  // What ethers throws for a wallet error it does not recognise.
+  const coalesced = (error: { code: number; message: string; data?: unknown }) =>
+    Object.assign(new Error("could not coalesce error"), { code: "UNKNOWN_ERROR", shortMessage: "could not coalesce error", error, payload: { method: "eth_sendTransaction" } });
+
+  it("shows the wallet's own message instead of \"could not coalesce error\"", () => {
+    const busy = "Another request is already waiting in the Thanos popup — approve or reject it first.";
+    expect(describeError(coalesced({ code: -32002, message: busy }))).toBe(busy);
+    expect(describeError(coalesced({ code: 4001, message: "User rejected the request" }))).toBe("Request rejected in the wallet");
+  });
+
+  it("decodes revert data the wallet quotes in its message", () => {
+    const data = accountInterface.encodeErrorResult("NotAuthorized", []);
+    const message = `execution reverted (unknown custom error) (action="estimateGas", data="${data}", reason=null)`;
+    expect(describeError(coalesced({ code: -32603, message }))).toBe("This address is not allowed to do that on this vault");
   });
 });
 
