@@ -393,6 +393,20 @@ test.describe("Litho Vault main flows", () => {
       );
       expect(outside, `${path}: fields sticking out of their box`).toEqual([]);
     }
+    // Settings: each value gets the card's full width (no label column), and the wallet bar keeps
+    // the address and Disconnect on one line even with a longer address text (wider fonts).
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/#/settings");
+    const widths = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".kv dd")].map((dd) => dd.getBoundingClientRect().width / dd.parentElement!.getBoundingClientRect().width),
+    );
+    expect(widths.length).toBeGreaterThan(3);
+    expect(Math.min(...widths), "a settings value narrower than its card").toBeGreaterThan(0.95);
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="wallet-address"]')!.textContent = "litho1wceyd340t8t09uqp0stxre9…vzlg";
+    });
+    const [chip, disconnect] = await Promise.all([page.getByTestId("wallet-address").boundingBox(), page.getByRole("button", { name: "Disconnect" }).boundingBox()]);
+    expect(Math.abs(chip!.y + chip!.height / 2 - (disconnect!.y + disconnect!.height / 2)), "address and Disconnect on one line").toBeLessThan(6);
     await page.context().close();
   });
 

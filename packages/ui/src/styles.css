@@ -2074,13 +2074,35 @@ a.btn {
     padding: 4.7px 7.5px;
   }
 
+  /* The address shrinks (with an ellipsis) before Disconnect would wrap: a zero basis keeps the
+     two on one line, max-content stops the chip growing past its text. Warnings go below. */
   .wallet-address {
+    flex: 1 1 0;
+    max-width: max-content;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 13.2px;
     padding: 5.6px 10.3px;
+  }
+
+  .wallet .badge {
+    order: 3;
+  }
+
+  /* Label above value, full width: a label column would leave addresses a sliver. */
+  .kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5px;
+  }
+
+  .kv dt:not(:first-child) {
+    margin-top: 11.3px;
+  }
+
+  .kv dd {
+    overflow-wrap: anywhere;
   }
 
   .wallet-address::before {
@@ -2090,6 +2112,7 @@ a.btn {
   }
 
   .wallet .btn {
+    flex: none;
     padding: 5.6px 9.4px;
     font-size: 14.1px;
   }
