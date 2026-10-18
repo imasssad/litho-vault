@@ -350,6 +350,38 @@ test.describe("Litho Vault main flows", () => {
     await expect(bob.locator(".mono")).toHaveText(shortAccount(addressOf(BOB), 6));
   });
 
+  test("on a phone: the menu folds into a button, and no screen is wider than the phone", async ({ browser }) => {
+    const page = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(page, [ALICE, BOB, CAROL], 2, "Phone vault");
+    await fund(vault, "1");
+    await proposeTransfer(page, vault, addressOf(CAROL), "0.1");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/");
+    await expect(page.getByRole("link", { name: "Settings" })).toBeHidden();
+    await page.getByTestId("menu-toggle").click();
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/#\/settings/);
+    await expect(page.getByRole("link", { name: "Settings" })).toBeHidden();
+    for (const path of ["/", `/v/${vault}`, `/v/${vault}/proposals/1`, `/v/${vault}/new`, `/v/${vault}/signers`, `/v/${vault}/policies`, "/create", "/settings", "/contacts"]) {
+      await page.goto(`/#${path}`);
+      await page.waitForTimeout(400);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `${path} is wider than the phone`).toBeLessThanOrEqual(0);
+      // Every field stays inside its box (signer row, draft or card).
+      const outside = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".input")].flatMap((el) => {
+          const box = el.parentElement?.closest<HTMLElement>(".signer-row, .draft, .card");
+          if (!box || el.offsetParent === null) return [];
+          const r = el.getBoundingClientRect();
+          const b = box.getBoundingClientRect();
+          return r.right > b.right + 0.5 || r.left < b.left - 0.5 ? [`${el.dataset.testid ?? el.className} in .${box.className.split(" ")[0]}`] : [];
+        }),
+      );
+      expect(outside, `${path}: fields sticking out of their box`).toEqual([]);
+    }
+    await page.context().close();
+  });
+
   test("watch-only: anyone can view a vault but cannot act", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);

@@ -1,6 +1,6 @@
 import { getAddress, isAddress } from "ethers";
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
-import { VaultAppProvider, accountProblem, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore } from "@litho-vault/app-core";
+import { VaultAppProvider, accountProblem, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
 import { parseChainId, shortAccount, toLithoAddress } from "@litho-vault/sdk";
 import { Button, TxLink } from "./components/common";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -107,17 +107,31 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
   );
 }
 
+/** How long a success or info notice stays; errors stay until dismissed. */
+const NOTICE_MS = 7_000;
+
+function NoticeItem({ notice, dismiss }: { notice: Notice; dismiss: (id: number) => void }) {
+  useEffect(() => {
+    if (notice.level === "error") return;
+    const timer = setTimeout(() => dismiss(notice.id), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice, dismiss]);
+  return (
+    <div className={`notice notice-${notice.level}`} data-testid={`notice-${notice.level}`}>
+      <span className="notice-text">{notice.message}</span> {notice.txHash && <TxLink hash={notice.txHash} />}
+      <button type="button" className="btn btn-ghost btn-small" onClick={() => dismiss(notice.id)} aria-label="Dismiss">
+        ✕
+      </button>
+    </div>
+  );
+}
+
 function Notices() {
   const { notices, dismiss } = useApp();
   return (
     <div className="notices" aria-live="polite">
       {notices.map((n) => (
-        <div key={n.id} className={`notice notice-${n.level}`} data-testid={`notice-${n.level}`}>
-          <span>{n.message}</span> {n.txHash && <TxLink hash={n.txHash} />}
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => dismiss(n.id)} aria-label="Dismiss">
-            ✕
-          </button>
-        </div>
+        <NoticeItem key={n.id} notice={n} dismiss={dismiss} />
       ))}
     </div>
   );
@@ -201,9 +215,12 @@ function Shell({ platform }: { platform: PlatformOptions }) {
   const { config } = useApp();
   const path = useRoute().split("?")[0]!;
   const current = (to: string) => (to === "/" ? path === "/" || path.startsWith("/v/") : path.startsWith(to));
+  // On phones the navigation folds into a menu button; going somewhere closes it.
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [path]);
   return (
     <div className={`app app-${platform.name}`}>
-      <aside className="sidebar">
+      <aside className={menuOpen ? "sidebar menu-open" : "sidebar"}>
         <Link to="/" className="brand">
           <span className="brand-mark" aria-hidden="true" />
           <span className="brand-text">
@@ -211,7 +228,18 @@ function Shell({ platform }: { platform: PlatformOptions }) {
             <span className="brand-sub">Multisig vaults · LEP100-15</span>
           </span>
         </Link>
-        <nav className="sidenav" aria-label="Main">
+        <button
+          type="button"
+          className="menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="main-nav"
+          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          onClick={() => setMenuOpen((o) => !o)}
+          data-testid="menu-toggle"
+        >
+          <span aria-hidden="true">{menuOpen ? "✕" : "☰"}</span>
+        </button>
+        <nav className="sidenav" id="main-nav" aria-label="Main">
           {NAV.map(([to, label, icon]) => (
             <Link key={to} to={to} className={current(to) ? "sidenav-link active" : "sidenav-link"}>
               <span className="sidenav-icon" aria-hidden="true">

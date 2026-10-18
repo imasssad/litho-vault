@@ -194,7 +194,7 @@ h3 {
 .app {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 275.9px 1fr;
+  grid-template-columns: 275.9px minmax(0, 1fr);
 }
 
 .sidebar {
@@ -372,7 +372,7 @@ h3 {
 /* Narrow screens and the extension popup: the sidebar becomes a top bar. */
 @media (max-width: 1129px) {
   .app {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .sidebar {
     position: static;
@@ -407,7 +407,7 @@ h3 {
 }
 
 .app-extension {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .app-extension .sidebar {
@@ -465,11 +465,12 @@ h3 {
 .grid-3 {
   display: grid;
   gap: 20px;
-  grid-template-columns: repeat(auto-fit, minmax(301px, 1fr));
+  /* A column is never wider than the space there is (a phone is narrower than 301px of content). */
+  grid-template-columns: repeat(auto-fit, minmax(min(301px, 100%), 1fr));
 }
 
 .grid-3 {
-  grid-template-columns: repeat(auto-fit, minmax(263.3px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(263.3px, 100%), 1fr));
 }
 
 .card {
@@ -1151,7 +1152,7 @@ tr.me td {
 
 .kv {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 10.1px 25.1px;
   margin: 0;
 }
@@ -1218,7 +1219,7 @@ tr.me td {
 
 .review-fields {
   display: grid;
-  grid-template-columns: minmax(188.1px, 263.3px) 1fr;
+  grid-template-columns: minmax(188.1px, 263.3px) minmax(0, 1fr);
   margin: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1247,7 +1248,7 @@ tr.me td {
 
 @media (max-width: 803px) {
   .review-fields {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .review-fields dt {
     border-bottom: 0;
@@ -1496,7 +1497,8 @@ tr.me td {
 
 .signer-row {
   display: grid;
-  grid-template-columns: 2fr 1fr auto;
+  /* minmax(0, …): a column may be narrower than an input's built-in width, so nothing sticks out. */
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
   gap: 12.5px;
   align-items: start;
   margin-bottom: 12.5px;
@@ -1514,9 +1516,21 @@ tr.me td {
   grid-column: 1 / -1;
 }
 
+/* Phones: the address across the row, then the type with a compact Remove beside it, then the hint. */
 @media (max-width: 803px) {
   .signer-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9.4px;
+    padding: 13.2px;
+  }
+
+  .signer-row > .address-input {
+    grid-column: 1 / -1;
+  }
+
+  .signer-row > .btn {
+    padding-inline: 11.3px;
   }
 }
 
@@ -1814,7 +1828,7 @@ a.btn {
 
 .stat-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(213.2px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(213.2px, 100%), 1fr));
   gap: 15px;
 }
 
@@ -1906,5 +1920,223 @@ a.btn {
 
   .vault-header .address-forms .mono {
     font-size: 0.82em;
+  }
+}
+
+/* ---------------------------------------------------------------- tablets and phones */
+
+.menu-toggle {
+  display: none;
+}
+
+/* Form fields and grid columns shrink with the screen instead of overflowing their card. */
+.field,
+.address-input,
+.grid-2 > *,
+.grid-3 > * {
+  min-width: 0;
+}
+
+/* Long unbroken text (addresses, hashes) wraps instead of widening the page. */
+.card {
+  overflow-wrap: break-word;
+}
+
+.card dd,
+.notice-text {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1129px) {
+  /* Tablets: the section links stay on one line and scroll if they must. */
+  .sidenav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .sidenav::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-width: 803px) {
+  /* Phones: logo, network and a menu button in one bar; the links open below it. */
+  .sidebar {
+    gap: 9.4px;
+    padding: 9.4px 13.2px;
+  }
+
+  .brand {
+    order: 1;
+    padding: 0;
+  }
+
+  .brand-mark {
+    width: 33.9px;
+    height: 33.9px;
+  }
+
+  .sidebar-footer {
+    order: 2;
+  }
+
+  .sidebar-footer .muted {
+    display: none;
+  }
+
+  .menu-toggle {
+    order: 3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 39.5px;
+    height: 39.5px;
+    border-radius: 11.3px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    font-size: 18.8px;
+    cursor: pointer;
+  }
+
+  .sidenav {
+    order: 4;
+    display: none;
+    flex-basis: 100%;
+    flex-direction: column;
+    gap: 2.5px;
+    padding-top: 5px;
+    overflow: visible;
+  }
+
+  .sidebar.menu-open .sidenav {
+    display: flex;
+  }
+
+  /* The wallet bar: address and Disconnect on the left, the theme switch on the right, one line. */
+  .topbar {
+    flex-wrap: nowrap;
+    gap: 7.5px;
+    min-height: 0;
+    padding: 7.5px 13.2px;
+  }
+
+  .wallet {
+    order: 1;
+    flex: 1;
+    min-width: 0;
+    margin-left: 0;
+    gap: 5px;
+  }
+
+  .topbar .theme-toggle {
+    order: 2;
+    flex: none;
+    margin-left: 0;
+  }
+
+  .theme-toggle button {
+    padding: 4.7px 7.5px;
+  }
+
+  .wallet-address {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13.2px;
+    padding: 5.6px 10.3px;
+  }
+
+  .wallet-address::before {
+    width: 8.5px;
+    height: 8.5px;
+    margin-right: 6.6px;
+  }
+
+  .wallet .btn {
+    padding: 5.6px 9.4px;
+    font-size: 14.1px;
+  }
+
+  .content {
+    padding: 13.2px;
+  }
+
+  .card {
+    padding: 16.9px;
+  }
+
+  .stack {
+    gap: 13.2px;
+  }
+
+  /* The vault card. */
+  .vault-header {
+    padding: 18.8px 16.9px;
+    gap: 13.2px;
+    border-radius: 18.8px;
+  }
+
+  .vault-avatar {
+    width: 48.9px;
+    height: 48.9px;
+    border-radius: 13.2px;
+  }
+
+  .vault-header h1 {
+    font-size: 21.6px;
+  }
+
+  .vault-header .address-forms {
+    overflow-wrap: anywhere;
+  }
+
+  .vault-stats {
+    gap: 16.9px;
+  }
+
+  .vault-stat-value {
+    font-size: 19.8px;
+  }
+
+  /* Tables scroll sideways inside their card rather than widening the page. */
+  .table {
+    display: block;
+    overflow-x: auto;
+    font-size: 15px;
+  }
+
+  .table th,
+  .table td {
+    padding: 9.4px 8.5px;
+    white-space: nowrap;
+  }
+
+  .draft {
+    padding: 13.2px;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Notices sit along the bottom, compact, at most two at a time. */
+  .notices {
+    left: 9.4px;
+    right: 9.4px;
+    bottom: 9.4px;
+    max-width: none;
+    gap: 7.5px;
+  }
+
+  .notice {
+    padding: 9.4px 11.3px;
+    gap: 7.5px;
+    border-radius: 11.3px;
+    font-size: 15px;
+  }
+
+  .notice:nth-last-child(n + 3) {
+    display: none;
   }
 }
