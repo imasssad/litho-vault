@@ -37,9 +37,8 @@ echo "    now at $(git rev-parse --short HEAD)"
 
 # Only known keys, and only address / number / URL characters, can be written.
 ALLOWED="^(FACTORY|LENS|AI_GUARD|RECOVERY_GUARD|FREEZE_GUARD|IMPLEMENTATION|DEPLOY_BLOCK|CHAIN_ID)$"
-for kv in "$@"; do
-  key="${kv%%=*}"
-  value="${kv#*=}"
+set_env() {
+  local key="${1%%=*}" value="${1#*=}"
   [[ "$key" =~ $ALLOWED ]] || { echo "Refusing to set $key" >&2; exit 1; }
   [[ "$value" =~ ^[A-Za-z0-9]+$ ]] || { echo "Refusing value for $key" >&2; exit 1; }
   if grep -q "^$key=" "$ENV_FILE"; then
@@ -48,7 +47,8 @@ for kv in "$@"; do
     printf '%s=%s\n' "$key" "$value" >>"$ENV_FILE"
   fi
   echo "    set $key=$value"
-done
+}
+for kv in "$@"; do set_env "$kv"; done
 
 # Placeholder contract addresses (0x000…0001-style, used before the contracts existed) are not
 # deployments: clear them, so the apps say "not deployed yet" instead of listing fake contracts.
@@ -58,6 +58,31 @@ for key in FACTORY LENS AI_GUARD RECOVERY_GUARD FREEZE_GUARD IMPLEMENTATION; do
     echo "    cleared placeholder $key"
   fi
 done
+
+# A deployment record committed for this chain (deployments/<network>-<chainId>.json, written by
+# the deploy workflow) fills in the contract addresses while .env has none: publishing the record
+# is enough to bring the apps and the indexer up on the deployed contracts.
+CHAIN="$(grep -E '^CHAIN_ID=' "$ENV_FILE" | tail -1 | cut -d= -f2 || true)"
+RECORD="$(ls deployments/*-"${CHAIN:-9005}".json 2>/dev/null | head -1 || true)"
+if [ -n "$RECORD" ] && ! grep -qE '^FACTORY=0x[0-9a-fA-F]{40}$' "$ENV_FILE"; then
+  echo "    contract addresses from $RECORD"
+  command -v python3 >/dev/null || { echo "python3 is needed to read $RECORD" >&2; exit 1; }
+  values="$(python3 - "$RECORD" "${CHAIN:-9005}" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))
+if str(r["chainId"]) != sys.argv[2]:
+    sys.exit(f"{sys.argv[1]} is for chain {r['chainId']}, not {sys.argv[2]}")
+c = r["contracts"]
+kv = {"FACTORY": c["factory"], "LENS": c["lens"], "AI_GUARD": c["aiGuard"], "RECOVERY_GUARD": c["recoveryGuard"], "IMPLEMENTATION": c["implementation"]}
+if "freezeGuard" in c:
+    kv["FREEZE_GUARD"] = c["freezeGuard"]
+for k, v in kv.items():
+    print(f"{k}={v['address']}")
+print(f"DEPLOY_BLOCK={int(r['deployBlock'])}")
+PY
+)"
+  for kv in $values; do set_env "$kv"; done
+fi
 
 # The proxy serves the indexer API under /indexer on the app's own origin (http on the IP, https
 # on SITE_DOMAIN), so the app is built to call it there.
