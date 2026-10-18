@@ -2,7 +2,7 @@
   "schema": 1,
   "chainId": 9005,
   "build": {
-    "tag": "v1.0.0",
+    "tag": "v1.0.1",
     "commit": "fbc5bae5c68044201598e313eca148fd65e954ec",
     "sourcesSha256": "73b5964c576fc0c22ae9deb4bdfec2bf617c32d9cbd9323150aa699017bdf95b"
   },
@@ -22,7 +22,7 @@
     "fundedBy": "imasssad (developer), from a Thanos Wallet account"
   },
   "deploymentPlan": {
-    "document": "docs/LAUNCH_RUNBOOK.md §5 and the deploy workflow (Actions → deploy, network mainnet, from tag v1.0.0)",
+    "document": "docs/LAUNCH_RUNBOOK.md §5 and the deploy workflow (Actions → deploy, network mainnet, from tag v1.0.1)",
     "approvedOn": "2026-10-18"
   },
   "initialSettings": {
