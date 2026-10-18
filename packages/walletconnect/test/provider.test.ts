@@ -58,6 +58,18 @@ describe("WalletConnect chain checks", () => {
     expect(await provider.request({ method: "eth_blockNumber" })).toBe("0xrpc");
   });
 
+  it("tells the page each time the wallet has something to approve, and not for reads or refused requests", async () => {
+    const { client } = fakeClient();
+    const provider = new WalletConnectProvider(client, session(), LITHOSPHERE_MAINNET, async () => "0xrpc");
+    let asked = 0;
+    provider.onWalletRequest = () => asked++;
+    await provider.request({ method: "eth_signTypedData_v4", params: [ACCOUNT, typed(9005)] });
+    await provider.request({ method: "eth_sendTransaction", params: [{ from: ACCOUNT, to: ACCOUNT }] });
+    await provider.request({ method: "eth_blockNumber" });
+    await expect(provider.request({ method: "eth_sendTransaction", params: [{ from: ACCOUNT, chainId: 1 }] })).rejects.toThrow(/another chain/);
+    expect(asked).toBe(2);
+  });
+
   it("reports the wallet's real chain and refuses to sign after it switches away", async () => {
     const { client, fire } = fakeClient();
     const provider = new WalletConnectProvider(client, session(), LITHOSPHERE_MAINNET, async () => null);

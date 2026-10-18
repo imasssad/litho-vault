@@ -1,6 +1,18 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
-import { connectInjected, isThanosWalletName, reconnectInjected, loadLastWallet, requireThanosPeer, saveLastWallet, useApp, watchOnlySession, type WalletSession } from "@litho-vault/app-core";
+import {
+  connectInjected,
+  isMobileBrowser,
+  isThanosWalletName,
+  reconnectInjected,
+  loadLastWallet,
+  requireThanosPeer,
+  saveLastWallet,
+  thanosAppLink,
+  useApp,
+  watchOnlySession,
+  type WalletSession,
+} from "@litho-vault/app-core";
 import { describeError } from "@litho-vault/sdk";
 import { discoverWallets, isThanosWallet, walletScriptBlocked, watchWallets, type DiscoveredWallet } from "@litho-vault/sdk/browser";
 import { createSignClient, restoreSession, startPairing, type SignClientLike, type WalletConnectProvider } from "@litho-vault/walletconnect";
@@ -16,7 +28,17 @@ function walletConnectMetadata(appName: string) {
   return { name: appName, description: "Multi-signature vaults on Lithosphere", url, icons };
 }
 
+/** A phone or tablet: no extension, so the Thanos Wallet app is the wallet. */
+export const onPhone = () => typeof navigator !== "undefined" && isMobileBrowser(navigator.userAgent, navigator.maxTouchPoints);
+
+/** Opens the Thanos Wallet app (to pair with `pairingUri`, or to approve a pending request). */
+function openThanosApp(pairingUri?: string) {
+  window.location.href = thanosAppLink(pairingUri);
+}
+
 function wcSession(provider: WalletConnectProvider): WalletSession {
+  // On a phone the wallet is another app: bring it up whenever it has something to approve.
+  if (onPhone()) provider.onWalletRequest = () => openThanosApp();
   return {
     kind: "walletconnect",
     name: `${provider.wallet.name} (WalletConnect)`,
@@ -35,6 +57,12 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
   const [busy, setBusy] = useState<string | null>(null);
   const [wcUri, setWcUri] = useState<string | null>(null);
   const cancelled = useRef(false);
+  const phone = onPhone();
+
+  // On a phone, pairing opens the Thanos Wallet app at once (the QR code is for another device).
+  useEffect(() => {
+    if (wcUri && phone) openThanosApp(wcUri);
+  }, [wcUri, phone]);
 
   useEffect(() => {
     cancelled.current = false;
@@ -107,9 +135,19 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
     <Modal title="Connect a wallet" onClose={onClose}>
       {wcUri ? (
         <div className="wc-pairing" data-testid="wc-pairing">
-          <p>Scan with Thanos Wallet, then approve {config.chain.name}.</p>
+          {phone ? (
+            <>
+              <p>Approve the connection to {config.chain.name} in the Thanos Wallet app.</p>
+              <a className="btn btn-primary" href={thanosAppLink(wcUri)} data-testid="open-thanos-app">
+                Open Thanos Wallet
+              </a>
+              <p className="field-hint">Don't have it? Get Thanos Wallet for iOS or Android at thanos.fi. On another device, scan this code instead:</p>
+            </>
+          ) : (
+            <p>Scan with Thanos Wallet, then approve {config.chain.name}.</p>
+          )}
           <div className="qr">
-            <QRCodeSVG value={wcUri} size={Math.round(220 * UI_SCALE)} includeMargin />
+            <QRCodeSVG value={wcUri} size={Math.round((phone ? 160 : 220) * UI_SCALE)} includeMargin />
           </div>
           <CopyButton text={wcUri} label="Copy pairing link" />
         </div>
@@ -119,7 +157,12 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
             <>
               <h3>Thanos Wallet</h3>
               {wallets === null && <p className="muted">Looking for Thanos Wallet…</p>}
-              {wallets?.length === 0 && (
+              {wallets?.length === 0 && phone && (
+                <p className="muted" data-testid="no-wallet-phone">
+                  On a phone, Litho Vault connects to the Thanos Wallet app (iOS and Android): tap <strong>Thanos Wallet app</strong> below and approve in the app.
+                </p>
+              )}
+              {wallets?.length === 0 && !phone && (
                 <div className="wallet-missing" data-testid="no-wallet">
                   <p className="muted">Thanos Wallet was not found in this browser. Litho Vault signs in with Thanos Wallet only.</p>
                   {walletScriptBlocked() ? (
@@ -184,11 +227,20 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
           ))}
           {platform.walletConnect && (
             <div className="connect-option">
-              <Button onClick={() => void connectWalletConnect()} disabled={busy !== null || !config.walletConnectProjectId} testId="connect-walletconnect">
+              <Button
+                kind={phone ? "primary" : undefined}
+                onClick={() => void connectWalletConnect()}
+                disabled={busy !== null || !config.walletConnectProjectId}
+                testId="connect-walletconnect"
+              >
                 Thanos Wallet app
               </Button>
               <span className="field-hint">
-                {config.walletConnectProjectId ? "Scan with Thanos Wallet on your phone or desktop (WalletConnect)." : "Not configured for this deployment."}
+                {!config.walletConnectProjectId
+                  ? "Not configured for this deployment."
+                  : phone
+                    ? "Opens the Thanos Wallet app on this phone to approve (WalletConnect)."
+                    : "Scan with Thanos Wallet on your phone or desktop (WalletConnect)."}
               </span>
             </div>
           )}

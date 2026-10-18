@@ -4,6 +4,7 @@ import { AIBlock, ProposalState, ProposalStatus, Registry, SignerType, type Prop
 import {
   AccountMismatchError,
   accountProblem,
+  isMobileBrowser,
   isThanosWalletName,
   parseCallBatch,
   mapLimited,
@@ -20,6 +21,7 @@ import {
   sanitizeUserData,
   signerFor,
   syncAccounts,
+  thanosAppLink,
   USER_DATA_LIMITS,
   type WalletSession,
 } from "../src";
@@ -175,6 +177,24 @@ describe("wallet account changes", () => {
     expect((error as AccountMismatchError).session?.address).toBe(B);
     const gone = await signerFor(session([]), chain).catch((e: unknown) => e);
     expect((gone as AccountMismatchError).session).toBeNull();
+  });
+});
+
+describe("phones", () => {
+  it("tells phone and tablet browsers from desktop ones", () => {
+    expect(isMobileBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1")).toBe(true);
+    expect(isMobileBrowser("Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")).toBe(true);
+    // iPadOS asks for the desktop site: a Mac user agent, but with touch.
+    expect(isMobileBrowser("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15", 5)).toBe(true);
+    expect(isMobileBrowser("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15", 0)).toBe(false);
+    expect(isMobileBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36")).toBe(false);
+  });
+
+  it("links to the Thanos Wallet app: to pair with a WalletConnect URI, or just to open it", () => {
+    const uri = "wc:abc@2?relay-protocol=irn&symKey=xyz";
+    expect(thanosAppLink(uri)).toBe(`thanoswallet://wc?uri=${encodeURIComponent(uri)}`);
+    expect(decodeURIComponent(new URL(thanosAppLink(uri)).searchParams.get("uri")!)).toBe(uri);
+    expect(thanosAppLink()).toBe("thanoswallet://wc");
   });
 });
 

@@ -41,7 +41,10 @@ services:
         VITE_KNOWN_CONTRACTS: ${KNOWN_CONTRACTS:-}
         VITE_DEPLOY_BLOCK: ${DEPLOY_BLOCK}
         VITE_INDEXER_URL: ${PUBLIC_INDEXER_URL}
-        VITE_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-}
+        # WalletConnect (Reown) project: lets phones connect with the Thanos Wallet app. Default:
+        # Thanos Wallet's own project (its .env.example); set WALLETCONNECT_PROJECT_ID in .env
+        # to use a project of Litho Vault's.
+        VITE_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-6d05d9a84112ca2f7c1bb77a76a18c81}
         VITE_PUBLIC_URL: ${PUBLIC_WEB_URL}
     # Reached only through the proxy.
     expose: ["8080"]

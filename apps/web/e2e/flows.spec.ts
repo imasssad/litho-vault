@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 import { Wallet, formatEther, parseEther } from "ethers";
 // The address module alone: the SDK index also loads JSON token lists, which Node needs import attributes for.
 import { shortAccount, shortEvmAddress, toLithoAddress } from "../../../packages/sdk/src/address";
@@ -502,6 +502,18 @@ test.describe("wallet safety", () => {
     await page.getByTestId("wallet-fi.thanos.wallet").click();
     await expect(page.getByText("Request rejected in the wallet").first()).toBeVisible();
     await expect(page.getByTestId("wallet-address")).toHaveCount(0);
+  });
+
+  test("on a phone with no wallet in the browser, connecting points to the Thanos Wallet app", async ({ browser }) => {
+    const context = await browser.newContext({ ...devices["iPhone 13"] });
+    const page = await context.newPage();
+    await page.goto("/");
+    await page.getByTestId("connect").click();
+    await expect(page.getByTestId("no-wallet-phone")).toContainText("Thanos Wallet app (iOS and Android)");
+    // The desktop extension tips are not shown on a phone.
+    await expect(page.getByTestId("no-wallet")).toHaveCount(0);
+    await expect(page.getByTestId("connect-walletconnect")).toHaveClass(/btn-primary/);
+    await context.close();
   });
 
   test("refuses to connect a wallet that stays on another network", async ({ page }) => {

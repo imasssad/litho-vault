@@ -60,6 +60,8 @@ export function sessionAccount(session: SessionLike, chain: ChainConfig): string
 export class WalletConnectProvider implements Eip1193Provider {
   readonly account: string;
   readonly wallet: WalletInfo;
+  /** Called when the wallet has something to approve (a phone app can be brought to the front). */
+  onWalletRequest?: () => void;
   private walletChain: bigint;
   private closed = false;
   private readonly listeners = new Map<string, Set<(...args: unknown[]) => void>>();
@@ -122,6 +124,7 @@ export class WalletConnectProvider implements Eip1193Provider {
         const tx = (list[0] ?? {}) as { from?: string; chainId?: string | number };
         if (!tx.from || tx.from.toLowerCase() !== this.account.toLowerCase()) throw new Error("Transaction is not from the connected account");
         if (tx.chainId !== undefined && BigInt(tx.chainId) !== BigInt(this.chain.id)) throw new Error("Transaction is for another chain");
+        this.onWalletRequest?.();
         return this.client.request({ topic: this.session.topic, chainId: caip(this.chain), request: { method, params: list } });
       }
       case "eth_signTypedData_v4": {
@@ -133,6 +136,7 @@ export class WalletConnectProvider implements Eip1193Provider {
         if (domainChain === undefined || BigInt(domainChain) !== BigInt(this.chain.id)) {
           throw new Error("Refusing to sign typed data for another chain");
         }
+        this.onWalletRequest?.();
         return this.client.request({
           topic: this.session.topic,
           chainId: caip(this.chain),
