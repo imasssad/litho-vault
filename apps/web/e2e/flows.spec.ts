@@ -433,6 +433,31 @@ test.describe("wallet safety", () => {
     await expect(page.getByText("could not coalesce")).toHaveCount(0);
   });
 
+  test("every Connect asks the wallet which account to connect; refusing leaves the site disconnected", async ({ page }) => {
+    await injectWallet(page, { account: addressOf(ALICE) });
+    await page.goto("/");
+    const asked = ["wallet_requestPermissions", "eth_requestAccounts", "wallet_revokePermissions"];
+    const calls = () => page.evaluate((names) => (window as unknown as { __walletCalls: string[] }).__walletCalls.filter((m) => names.includes(m)), asked);
+    for (let round = 0; round < 2; round++) {
+      await page.getByTestId("connect").click();
+      await page.getByTestId("wallet-fi.thanos.wallet").click();
+      await expect(page.getByTestId("wallet-address")).toBeVisible();
+      await page.getByRole("button", { name: "Disconnect" }).click();
+      await expect(page.getByTestId("wallet-address")).toHaveCount(0);
+    }
+    // Asked twice (permissions first, then the account), and disconnected twice.
+    expect(await calls()).toEqual([...asked, ...asked]);
+  });
+
+  test("refusing the wallet's connect prompt leaves the site disconnected", async ({ page }) => {
+    await injectWallet(page, { account: addressOf(ALICE), rejectPermissions: true });
+    await page.goto("/");
+    await page.getByTestId("connect").click();
+    await page.getByTestId("wallet-fi.thanos.wallet").click();
+    await expect(page.getByText("Request rejected in the wallet").first()).toBeVisible();
+    await expect(page.getByTestId("wallet-address")).toHaveCount(0);
+  });
+
   test("refuses to connect a wallet that stays on another network", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), chainId: 1, refuseSwitch: true });
     await page.goto("/");

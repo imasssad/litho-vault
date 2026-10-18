@@ -32,17 +32,26 @@ export interface InjectOptions {
   mode?: "eip6963" | "legacy" | "late";
   /** Sign transactions as this account whatever `from` says (Thanos Wallet signs with its active account). */
   signAs?: string;
+  /** Refuse wallet_requestPermissions (the user rejects the connect prompt). */
+  rejectPermissions?: boolean;
 }
 
 /** Injects an EIP-6963 test wallet that forwards to the local Hardhat node (which signs for its accounts). */
 export async function injectWallet(page: Page, opts: InjectOptions) {
   await page.addInitScript(
-    ({ rpcUrl, account, chainId, refuseSwitch, name, rdns, impostor, mode, signAs }) => {
+    ({ rpcUrl, account, chainId, refuseSwitch, name, rdns, impostor, mode, signAs, rejectPermissions }) => {
+      // Every method the page asks for, in order (window.__walletCalls).
+      const calls: string[] = ((window as unknown as { __walletCalls?: string[] }).__walletCalls ??= []);
       const make = (uuid: string, walletName: string) => {
         let chain = chainId;
         const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
         const provider = {
           async request({ method, params }: { method: string; params?: unknown[] }) {
+            calls.push(method);
+            if (method === "wallet_requestPermissions") {
+              if (rejectPermissions) throw Object.assign(new Error("User rejected the request"), { code: 4001 });
+              return [{ parentCapability: "eth_accounts", caveats: [{ type: "restrictReturnedAccounts", value: [account] }] }];
+            }
             if (method === "eth_requestAccounts" || method === "eth_accounts") return [account];
             if (method === "eth_chainId") return `0x${chain.toString(16)}`;
             if (method === "wallet_switchEthereumChain") {
@@ -102,6 +111,7 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
       impostor: opts.impostor ?? false,
       mode: opts.mode ?? "eip6963",
       signAs: opts.signAs ?? null,
+      rejectPermissions: opts.rejectPermissions ?? false,
     },
   );
 }

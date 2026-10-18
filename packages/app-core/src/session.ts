@@ -41,12 +41,26 @@ export function watchOnlySession(): WalletSession {
   return { kind: "watch", name: "Watch only", icon: null, address: null, provider: null, flags: [], disconnect: async () => undefined };
 }
 
-/** Connects an injected (EIP-6963 or EIP-1193) wallet and checks the chain before returning. */
+/** The user refused in the wallet (EIP-1193 4001). */
+function rejectedInWallet(error: unknown): boolean {
+  const e = error as { code?: unknown; error?: { code?: unknown } } | null;
+  return e?.code === 4001 || e?.code === "ACTION_REJECTED" || e?.error?.code === 4001;
+}
+
+/**
+ * Connects an injected (EIP-6963 or EIP-1193) wallet and checks the chain before returning.
+ * Every Connect asks the wallet (wallet_requestPermissions, EIP-2255), so the site is connected
+ * with the account the user has in the wallet now, not the one approved the first time. A wallet
+ * without that method is asked with eth_requestAccounts alone, as before.
+ */
 export async function connectInjected(
   provider: Eip1193Provider,
   info: { name: string; icon?: string | null; flags?: string[] },
   chain: ChainConfig,
 ): Promise<WalletSession> {
+  await provider.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] }).catch((error: unknown) => {
+    if (rejectedInWallet(error)) throw error;
+  });
   const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
   if (!Array.isArray(accounts) || !accounts[0]) throw new Error("The wallet did not share an account");
   await ensureChain(provider, chain);
