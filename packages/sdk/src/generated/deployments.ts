@@ -13,5 +13,13 @@ export interface PublishedDeployment {
 }
 
 export const PUBLISHED_DEPLOYMENTS: Record<number, PublishedDeployment> = {
-
+  9005: {
+    factory: "0x9842b6449764Fe12b277aA5E46f57a4E0Ee541c4",
+    lens: "0x853aa683E19F359B7D611D2437e51E52ec613Fc8",
+    aiGuard: "0x23c4684eeBD3191dd3b1303FeE6Cb9E7c7DbFD94",
+    recoveryGuard: "0x180Dc96d0D5C07CC8aca11eE076d095361f5e271",
+    freezeGuard: "0x82A7F3382be0654eee955B59ca0238502624547E",
+    implementation: "0x0d3A04E3956D2d912E45AD701faFD4F735737E02",
+    deployBlock: 12525735,
+  },
 };
