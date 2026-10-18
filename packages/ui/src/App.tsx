@@ -1,5 +1,5 @@
 import { getAddress, isAddress } from "ethers";
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { VaultAppProvider, accountProblem, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore } from "@litho-vault/app-core";
 import { parseChainId, shortAccount, toLithoAddress } from "@litho-vault/sdk";
 import { Button, TxLink } from "./components/common";
@@ -28,6 +28,7 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
   const [open, setOpen] = useState(false);
   useAutoReconnect(platform);
   const [chainOk, setChainOk] = useState(true);
+  const accountEvents = useRef(0);
 
   useEffect(() => {
     const provider = session?.provider;
@@ -42,10 +43,21 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
     const onDisconnect = () => setSession(null);
     // The account shown follows eth_accounts (what the wallet will accept requests from), not the
     // event's payload: a wallet that announces one account but is connected with another is flagged.
-    const onAccounts = (accounts: unknown) =>
+    // Wallets can announce several times in a row (Thanos Wallet does when its popup opens): only the
+    // newest announcement counts, applied to the session as it is by then.
+    const onAccounts = (accounts: unknown) => {
+      const event = ++accountEvents.current;
       void syncAccounts(session, accounts).then((next) => {
-        if (next !== session) setSession(next);
+        if (event !== accountEvents.current) return;
+        setSession((current) => {
+          if (!current || current.provider !== session.provider) return current;
+          if (!next) return null;
+          const announced = next.announcedAccount ?? null;
+          if (current.address === next.address && (current.announcedAccount ?? null) === announced) return current;
+          return { ...current, address: next.address, announcedAccount: announced };
+        });
       });
+    };
     provider.on?.("chainChanged", onChain);
     provider.on?.("disconnect", onDisconnect);
     provider.on?.("accountsChanged", onAccounts as (...args: unknown[]) => void);

@@ -1,5 +1,5 @@
 import { Interface, JsonRpcProvider } from "ethers";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Registry, VaultFactory } from "@litho-vault/sdk";
 import type { AppConfig } from "./config";
 import { EMPTY_USER_DATA, loadUserData, saveUserData, sanitizeUserData, type UserData } from "./persisted";
@@ -25,7 +25,7 @@ export interface AppContextValue {
   updateUserData(update: (data: UserData) => UserData): Promise<void>;
   userAbis: Map<string, Interface>;
   session: WalletSession | null;
-  setSession(session: WalletSession | null): void;
+  setSession: Dispatch<SetStateAction<WalletSession | null>>;
   /** Incremented after every confirmed transaction so views refetch. */
   refreshKey: number;
   refresh(): void;

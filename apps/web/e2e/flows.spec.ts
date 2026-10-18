@@ -389,6 +389,18 @@ test.describe("wallet safety", () => {
     await expect(page.getByTestId("wallet-address")).toHaveText(shortAccount(addressOf(ALICE)));
     const announce = (address: string) => page.evaluate((a) => (window as unknown as { __walletEmit(e: string, ...x: unknown[]): void }).__walletEmit("accountsChanged", [a]), address.toLowerCase());
 
+    // Opening its popup, Thanos Wallet can announce twice in a row; only the newest counts.
+    await page.evaluate(
+      ([first, last]) => {
+        const emit = (window as unknown as { __walletEmit(e: string, ...x: unknown[]): void }).__walletEmit;
+        emit("accountsChanged", [first]);
+        emit("accountsChanged", [last]);
+      },
+      [addressOf(BOB).toLowerCase(), addressOf(ALICE).toLowerCase()],
+    );
+    await page.waitForTimeout(1_000);
+    await expect(page.getByTestId("wallet-account-mismatch")).toHaveCount(0);
+
     await announce(addressOf(BOB));
     await expect(page.getByTestId("wallet-account-mismatch")).toBeVisible();
     await expect(page.getByTestId("wallet-address")).toHaveText(shortAccount(addressOf(ALICE)));
