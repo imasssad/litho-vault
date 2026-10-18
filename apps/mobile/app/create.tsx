@@ -68,7 +68,7 @@ export default function Create() {
       <Card title="Signers">
         <T muted>The threshold counts human signers (Key and Contract). Agents and guardians never approve configuration changes.</T>
         {rows.map((r, i) => (
-          <View key={i} style={{ gap: 5.3 }}>
+          <View key={i} style={{ gap: 5 }}>
             <AddressField label={`Signer ${i + 1}`} value={r.address} onChangeText={(v) => setRows((x) => x.map((y, j) => (j === i ? { ...y, address: v } : y)))} />
             <Choice options={TYPES} value={r.type} onChange={(v) => setRows((x) => x.map((y, j) => (j === i ? { ...y, type: v } : y)))} />
             {rows.length > 1 && <Button title="Remove" onPress={() => setRows((x) => x.filter((_, j) => j !== i))} />}

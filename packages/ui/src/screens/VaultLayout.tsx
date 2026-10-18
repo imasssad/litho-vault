@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
 import { formatAmount, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Badge, ErrorText, Identicon, Loading } from "../components/common";
@@ -30,6 +30,17 @@ export function VaultLayout({
   const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
   const role = roleOf(snapshot.data, session?.address);
   const base = `/v/${address}`;
+  // On narrow screens the tabs scroll sideways: keep the current one in view.
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = tabs.current;
+    const tab = nav?.querySelector<HTMLElement>(".tab.active");
+    if (!nav || !tab) return;
+    const left = tab.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
+    if (left < nav.scrollLeft || left + tab.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+      nav.scrollTo({ left: Math.max(0, left - (nav.clientWidth - tab.offsetWidth) / 2) });
+    }
+  }, [path]);
   return (
     <div className="vault-layout">
       <header className="vault-header" data-testid="vault-header">
@@ -64,7 +75,7 @@ export function VaultLayout({
           </div>
         )}
       </header>
-      <nav className="tabs" aria-label="Vault sections">
+      <nav className="tabs" aria-label="Vault sections" ref={tabs}>
         {TABS.map(([suffix, label]) => {
           const to = `${base}${suffix}`;
           const active = suffix === "" ? path === base : path.startsWith(to);

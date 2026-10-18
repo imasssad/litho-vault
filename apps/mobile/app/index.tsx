@@ -32,7 +32,7 @@ export default function Home() {
       </Card>
       {vaults.length > 0 && (
         <Card title="Overview">
-          <T bold style={{ fontSize: 29 }}>{dashboard.data ? `${formatAmount(dashboard.data.totalBalance, 18, 4)} LITHO` : "…"}</T>
+          <T bold style={{ fontSize: 27.5 }}>{dashboard.data ? `${formatAmount(dashboard.data.totalBalance, 18, 4)} LITHO` : "…"}</T>
           <T muted>{`${vaults.length} vault${vaults.length === 1 ? "" : "s"} · ${dashboard.data ? dashboard.data.vaults.reduce((n, v) => n + v.open, 0) : "…"} open proposals`}</T>
           {me &&
             (dashboard.data?.waiting ?? []).map((w) => (
@@ -56,7 +56,7 @@ export default function Home() {
           <T muted>No vaults yet. Create one, or import an existing vault by its address.</T>
         ) : (
           vaults.map((v) => (
-            <View key={v.address} style={{ paddingVertical: 10.6, gap: 7.9 }}>
+            <View key={v.address} style={{ paddingVertical: 10.1, gap: 7.5 }}>
               <Row>
                 <Identicon address={v.address} size={36} />
                 <View style={{ flex: 1 }}>

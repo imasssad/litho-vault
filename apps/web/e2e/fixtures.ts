@@ -116,9 +116,11 @@ export async function signerPage(browser: Browser, index: number, path = "/") {
   return page;
 }
 
-/** Picks `value` in the dropdown with test id `testId`. */
+/** Picks `value` in the dropdown (components/common.tsx Select) with test id `testId`. */
 export async function choose(page: Page, testId: string, value: string) {
-  await page.getByTestId(testId).selectOption(value);
+  await page.getByTestId(testId).click();
+  await page.locator(`[data-testid="${testId}-option"][data-value="${value}"]`).click();
+  await expect(page.getByTestId(testId)).toHaveAttribute("data-value", testId.endsWith("-book") ? "" : value);
 }
 
 export async function connect(page: Page, rdns = "fi.thanos.wallet") {

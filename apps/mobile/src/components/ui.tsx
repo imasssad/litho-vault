@@ -17,8 +17,8 @@ import {
   type Warning,
 } from "@litho-vault/sdk";
 
-/** Every size is 1.32x the Thanos base (10% larger, then 20% more), as in the web app's stylesheet. */
-export const UI_SCALE = 1.32;
+/** Every size is 1.254x the Thanos base (10% larger, 20% more, then 5% smaller), as in the web app's stylesheet. */
+export const UI_SCALE = 1.254;
 
 // The Thanos palette, the same values as the web app's stylesheet.
 const LIGHT = {
@@ -101,7 +101,7 @@ export function Card({ title, children, right }: { title?: string; children: Rea
 export function T({ children, muted, mono, bold, style, selectable }: { children: ReactNode; muted?: boolean; mono?: boolean; bold?: boolean; style?: TextStyle; selectable?: boolean }) {
   const t = useTheme();
   return (
-    <Text selectable={selectable} style={[{ color: muted ? t.muted : t.text, fontSize: 19.8, fontFamily: BRAND }, mono && styles.mono, bold && { fontWeight: "600" }, style]}>
+    <Text selectable={selectable} style={[{ color: muted ? t.muted : t.text, fontSize: 18.8, fontFamily: BRAND }, mono && styles.mono, bold && { fontWeight: "600" }, style]}>
       {children}
     </Text>
   );
@@ -131,7 +131,7 @@ export function Button({
       onPress={disabled ? undefined : onPress}
       style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}
     >
-      <Text style={{ color, fontWeight: "600", fontSize: 18.5, fontFamily: BRAND }}>{title}</Text>
+      <Text style={{ color, fontWeight: "600", fontSize: 17.6, fontFamily: BRAND }}>{title}</Text>
     </Pressable>
   );
 }
@@ -176,9 +176,9 @@ export function Field({
         multiline={multiline}
         keyboardType={keyboardType}
         testID={testID}
-        style={[styles.input, { color: t.text, borderColor: t.border, backgroundColor: t.bg }, mono && styles.mono, multiline && { minHeight: 118.8, textAlignVertical: "top" }]}
+        style={[styles.input, { color: t.text, borderColor: t.border, backgroundColor: t.bg }, mono && styles.mono, multiline && { minHeight: 112.9, textAlignVertical: "top" }]}
       />
-      {hint ? <Text style={{ color: t.muted, fontSize: 15.8 }}>{hint}</Text> : null}
+      {hint ? <Text style={{ color: t.muted, fontSize: 15 }}>{hint}</Text> : null}
     </View>
   );
 }
@@ -194,9 +194,9 @@ export function AddressField(props: { label: string; value: string; onChangeText
   return (
     <View>
       <Field {...props} mono placeholder="litho1… or 0x…" />
-      {v !== "" && !parsed && <Text style={{ color: t.danger, fontSize: 15.8, marginTop: -7.9, marginBottom: 7.9 }}>Not a valid address</Text>}
+      {v !== "" && !parsed && <Text style={{ color: t.danger, fontSize: 15, marginTop: -7.5, marginBottom: 7.5 }}>Not a valid address</Text>}
       {other && (
-        <Text style={[styles.mono, { color: t.muted, fontSize: 14.5, marginTop: -7.9, marginBottom: 7.9 }]}>
+        <Text style={[styles.mono, { color: t.muted, fontSize: 13.8, marginTop: -7.5, marginBottom: 7.5 }]}>
           {other}
           {label ? ` · ${label}` : ""}
         </Text>
@@ -244,7 +244,7 @@ export function AddressText({ address, full, noIcon }: { address: string; full?:
             </Text>
           </Pressable>
           <Pressable onLongPress={() => void Clipboard.setStringAsync(a)} accessibilityHint="Long-press to copy the 0x address">
-            <Text style={[styles.mono, { color: t.faint, fontSize: 14.5 }]}>{a}</Text>
+            <Text style={[styles.mono, { color: t.faint, fontSize: 13.8 }]}>{a}</Text>
           </Pressable>
         </View>
       </View>
@@ -278,7 +278,7 @@ export function Badge({ children, tone = "muted", testID }: { children: ReactNod
   }[tone];
   return (
     <View style={[styles.badge, { backgroundColor: colors[0] }]} testID={testID}>
-      <Text style={{ color: colors[1], fontSize: 15.8, fontWeight: "600", fontFamily: BRAND }}>{children}</Text>
+      <Text style={{ color: colors[1], fontSize: 15, fontWeight: "600", fontFamily: BRAND }}>{children}</Text>
     </View>
   );
 }
@@ -301,11 +301,11 @@ export function Warnings({ warnings }: { warnings: Warning[] }) {
   const t = useTheme();
   if (!warnings.length) return null;
   return (
-    <View style={{ gap: 7.9 }}>
+    <View style={{ gap: 7.5 }}>
       {warnings.map((w, i) => {
         const [bg, fg] = w.level === "danger" ? [t.dangerBg, t.danger] : w.level === "warning" ? [t.warningBg, t.warning] : [t.infoBg, t.info];
         return (
-          <View key={`${w.code}-${i}`} style={{ backgroundColor: bg, borderRadius: 10.6, padding: 10.6 }}>
+          <View key={`${w.code}-${i}`} style={{ backgroundColor: bg, borderRadius: 10.1, padding: 10.1 }}>
             <Text style={{ color: fg }}>{w.message}</Text>
           </View>
         );
@@ -316,7 +316,7 @@ export function Warnings({ warnings }: { warnings: Warning[] }) {
 
 export function Toggle({ label, value, onValueChange, testID }: { label: string; value: boolean; onValueChange: (v: boolean) => void; testID?: string }) {
   return (
-    <View style={[styles.row, { marginVertical: 5.3 }]}>
+    <View style={[styles.row, { marginVertical: 5 }]}>
       <T style={{ flex: 1 }}>{label}</T>
       <Switch value={value} onValueChange={onValueChange} testID={testID} />
     </View>
@@ -333,7 +333,7 @@ export function Choice<V extends string | number>({ options, value, onChange }: 
           onPress={() => onChange(o.value)}
           style={[styles.chip, { borderColor: o.value === value ? t.primary : t.border, backgroundColor: o.value === value ? t.primary : "transparent" }]}
         >
-          <Text style={{ color: o.value === value ? "#fff" : t.text, fontSize: 17.2 }}>{o.label}</Text>
+          <Text style={{ color: o.value === value ? "#fff" : t.text, fontSize: 16.3 }}>{o.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -346,8 +346,8 @@ export function NotDeployedNotice() {
   const t = useTheme();
   return (
     <View testID="not-deployed" style={[styles.card, { backgroundColor: t.infoBg, borderColor: t.info }]}>
-      <Text style={{ color: t.info, fontWeight: "700", fontSize: 19.8, fontFamily: BRAND }}>Litho Vault is not live on {config.chain.name} yet</Text>
-      <Text style={{ color: t.text, fontSize: 18.5, fontFamily: BRAND }}>
+      <Text style={{ color: t.info, fontWeight: "700", fontSize: 18.8, fontFamily: BRAND }}>Litho Vault is not live on {config.chain.name} yet</Text>
+      <Text style={{ color: t.text, fontSize: 17.6, fontFamily: BRAND }}>
         {session?.address ? "Your wallet is connected and its funds are unaffected: this is not about your balance. " : ""}
         The Litho Vault contracts (the factory that creates every vault) have not been deployed on this network (chain {config.chain.id}) yet, so no vault can be
         created, imported or found here. That one-time deployment follows the launch approval; after it the app works, with nothing to change on your side.
@@ -358,7 +358,7 @@ export function NotDeployedNotice() {
 
 export function ErrorText({ error }: { error: string | null | undefined }) {
   const t = useTheme();
-  return error ? <Text style={{ color: t.danger, marginVertical: 5.3 }}>{error}</Text> : null;
+  return error ? <Text style={{ color: t.danger, marginVertical: 5 }}>{error}</Text> : null;
 }
 
 export function Loading({ what = "Loading" }: { what?: string }) {
@@ -372,8 +372,8 @@ export function Loading({ what = "Loading" }: { what?: string }) {
 
 export function KeyValue({ k, v }: { k: string; v: ReactNode }) {
   return (
-    <View style={{ marginBottom: 10.6 }}>
-      <T muted style={{ fontSize: 15.8 }}>
+    <View style={{ marginBottom: 10.1 }}>
+      <T muted style={{ fontSize: 15 }}>
         {k}
       </T>
       {typeof v === "string" ? <T selectable>{v}</T> : v}
@@ -382,17 +382,17 @@ export function KeyValue({ k, v }: { k: string; v: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 18.5, gap: 15.8 },
-  card: { borderWidth: 1, borderRadius: 21.1, padding: 21.1, gap: 13.2 },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10.6 },
-  rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 10.6, alignItems: "center" },
-  h2: { fontSize: 21.1, fontWeight: "700", fontFamily: BRAND },
-  mono: { fontFamily: "monospace", fontSize: 17.2 },
-  button: { borderWidth: 1, borderRadius: 15.8, minHeight: 52.8, paddingHorizontal: 23.8, alignItems: "center", justifyContent: "center" },
-  field: { gap: 5.3, marginBottom: 10.6 },
-  label: { fontWeight: "600", fontSize: 17.2, fontFamily: BRAND },
-  input: { borderWidth: 1, borderRadius: 15.8, paddingHorizontal: 15.8, paddingVertical: 13.2, fontSize: 19.8, fontFamily: BRAND },
-  badge: { borderRadius: 1318.7, paddingHorizontal: 10.6, paddingVertical: 2.6, alignSelf: "flex-start" },
-  chip: { borderWidth: 1, borderRadius: 1318.7, paddingHorizontal: 13.2, paddingVertical: 6.6 },
-  address: { flexDirection: "row", alignItems: "center", gap: 7.9, flexShrink: 1 },
+  screen: { padding: 17.6, gap: 15 },
+  card: { borderWidth: 1, borderRadius: 20, padding: 20, gap: 12.5 },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10.1 },
+  rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 10.1, alignItems: "center" },
+  h2: { fontSize: 20, fontWeight: "700", fontFamily: BRAND },
+  mono: { fontFamily: "monospace", fontSize: 16.3 },
+  button: { borderWidth: 1, borderRadius: 15, minHeight: 50.2, paddingHorizontal: 22.6, alignItems: "center", justifyContent: "center" },
+  field: { gap: 5, marginBottom: 10.1 },
+  label: { fontWeight: "600", fontSize: 16.3, fontFamily: BRAND },
+  input: { borderWidth: 1, borderRadius: 15, paddingHorizontal: 15, paddingVertical: 12.5, fontSize: 18.8, fontFamily: BRAND },
+  badge: { borderRadius: 1252.8, paddingHorizontal: 10.1, paddingVertical: 2.5, alignSelf: "flex-start" },
+  chip: { borderWidth: 1, borderRadius: 1252.8, paddingHorizontal: 12.5, paddingVertical: 6.3 },
+  address: { flexDirection: "row", alignItems: "center", gap: 7.5, flexShrink: 1 },
 });

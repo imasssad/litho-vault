@@ -84,7 +84,7 @@ test.describe("Litho Vault main flows", () => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
     await alice.goto(`/#/v/${vault}/new`);
-    await alice.getByTestId("add-kind").selectOption("raw");
+    await choose(alice, "add-kind", "raw");
     await alice.getByTestId("add-call").click();
     await alice.locator('[data-testid="draft"]').first().getByRole("button", { name: "Remove" }).click();
     await alice.getByTestId("draft-target").fill(state.recorder);
@@ -162,7 +162,7 @@ test.describe("Litho Vault main flows", () => {
     const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 1);
     await fund(vault, "1");
     await alice.goto(`/#/v/${vault}/policies`);
-    await alice.getByTestId("policy-preset").selectOption("personal");
+    await choose(alice, "policy-preset", "personal");
     await alice.getByTestId("apply-preset").click();
     await alice.getByTestId("confirm-propose").click();
     await alice.waitForURL(/\/proposals\/\d+/);
@@ -242,7 +242,7 @@ test.describe("Litho Vault main flows", () => {
 
     // Pick the recipient from the address book instead of pasting it: filled in as litho1….
     await alice.goto(`/#/v/${vault}/new`);
-    await alice.getByTestId("draft-to-book").selectOption(toLithoAddress(payee));
+    await choose(alice, "draft-to-book", toLithoAddress(payee));
     await expect(alice.getByTestId("draft-to")).toHaveValue(toLithoAddress(payee));
     await alice.getByTestId("draft-amount").fill("0.5");
     await expect(alice.getByTestId("review")).toContainText("Payroll wallet");
@@ -273,10 +273,10 @@ test.describe("Litho Vault main flows", () => {
 
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
     await alice.goto(`/#/v/${vault}/new`);
-    await alice.getByTestId("add-kind").selectOption("token");
+    await choose(alice, "add-kind", "token");
     await alice.getByTestId("add-call").click();
     await alice.locator('[data-testid="draft"]').first().getByRole("button", { name: "Remove" }).click();
-    await alice.getByTestId("draft-token-book").selectOption(toLithoAddress(state.token));
+    await choose(alice, "draft-token-book", toLithoAddress(state.token));
     await expect(alice.getByTestId("draft-token")).toHaveValue(toLithoAddress(state.token));
     await alice.getByTestId("draft-to").fill(Wallet.createRandom().address);
     await alice.getByTestId("draft-amount").fill("1");

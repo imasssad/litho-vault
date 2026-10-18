@@ -33,7 +33,7 @@ export default function Contacts() {
   return (
     <Screen>
       <Card title="Add a contact">
-        <T muted style={{ fontSize: 17.2 }}>Names replace addresses in reviews, history and approvals. Contracts here are not flagged as unknown, so add only contracts you trust.</T>
+        <T muted style={{ fontSize: 16.3 }}>Names replace addresses in reviews, history and approvals. Contracts here are not flagged as unknown, so add only contracts you trust.</T>
         <AddressField label="Address" value={address} onChangeText={setAddress} />
         <Field label="Name" value={label} onChangeText={setLabel} placeholder="e.g. Payroll wallet" />
         <Choice options={[{ value: "person", label: "Person" }, { value: "contract", label: "Contract" }]} value={kind} onChange={(v) => setKind(v as "person" | "contract")} />
@@ -45,13 +45,13 @@ export default function Contacts() {
         <Field label="Search" value={query} onChangeText={setQuery} placeholder="Name, address or note" />
         {contacts.length === 0 && <T muted>{q ? "No contact matches." : "No contacts yet."}</T>}
         {contacts.map((c) => (
-          <View key={c.address} style={{ gap: 5.3, paddingVertical: 7.9 }}>
+          <View key={c.address} style={{ gap: 5, paddingVertical: 7.5 }}>
             <Row>
               <T bold>{c.label}</T>
               <Badge tone={c.kind === "person" ? "info" : "muted"}>{c.kind === "person" ? "Person" : "Contract"}</Badge>
             </Row>
             <AddressText address={c.address} />
-            {c.note ? <T muted style={{ fontSize: 17.2 }}>{c.note}</T> : null}
+            {c.note ? <T muted style={{ fontSize: 16.3 }}>{c.note}</T> : null}
             <Button title="Remove" onPress={() => void updateUserData((d) => ({ ...d, contacts: d.contacts.filter((x) => x.address !== c.address) }))} />
           </View>
         ))}

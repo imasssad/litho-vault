@@ -22,7 +22,7 @@ function AgentsBody({ snapshot }: { snapshot: VaultSnapshot }) {
         {snapshot.agents.map((a) => {
           const p = a.permission;
           return (
-            <View key={a.address} style={{ gap: 5.3, paddingVertical: 7.9 }}>
+            <View key={a.address} style={{ gap: 5, paddingVertical: 7.5 }}>
               <AddressText address={a.address} />
               <Badge tone={p.enabled ? "success" : "danger"}>{p.enabled ? "Enabled" : "Disabled"}</Badge>
               <T muted>{`May ${[p.canPropose && "propose", p.canApprove && "approve", p.canExecute && "execute"].filter(Boolean).join(", ") || "nothing"} · needs ${p.minHumanCosigners} human co-signer(s)${p.requireAIAssessment ? " and an AI assessment" : ""}`}</T>

@@ -17,7 +17,7 @@ export default function Proposals() {
           {list.loading && !list.data && <Loading />}
           <ErrorText error={list.error} />
           {(list.data ?? []).map((p) => (
-            <View key={p.proposal.id.toString()} style={{ gap: 5.3, paddingVertical: 7.9 }}>
+            <View key={p.proposal.id.toString()} style={{ gap: 5, paddingVertical: 7.5 }}>
               <Row>
                 <Button title={`#${p.proposal.id}`} onPress={() => router.push(`/vault/${address}/proposal/${p.proposal.id}`)} />
                 <StateBadge state={p.state} />

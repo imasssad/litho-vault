@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useApp } from "@litho-vault/app-core";
 import {
@@ -129,20 +129,15 @@ export function AddressInput({
     <div className="address-input">
       <TextInput value={value} onChange={onChange} placeholder={placeholder ?? "litho1… or 0x…"} testId={testId} mono />
       {book.length > 0 && (
-        <select
-          className="input book-pick"
+        <Select
+          className="book-pick"
           value=""
-          aria-label={picks === "tokens" ? "Pick a known token" : "Pick from the address book"}
-          data-testid={testId ? `${testId}-book` : undefined}
-          onChange={(e) => e.target.value && onChange(e.target.value)}
-        >
-          <option value="">{picks === "tokens" ? "Pick a known token…" : "Pick from the address book…"}</option>
-          {book.map((b) => (
-            <option key={b.address} value={b.address}>
-              {b.label} · {shortAccount(b.address)}
-            </option>
-          ))}
-        </select>
+          options={book.map((b) => ({ value: b.address, label: b.label, detail: shortAccount(b.address) }))}
+          placeholder={picks === "tokens" ? "Pick a known token…" : "Pick from the address book…"}
+          ariaLabel={picks === "tokens" ? "Pick a known token" : "Pick from the address book"}
+          testId={testId ? `${testId}-book` : undefined}
+          onChange={(v) => v && onChange(v)}
+        />
       )}
       {v && !parsed && <span className="field-error">Not a valid address</span>}
       {other && <span className="field-hint mono" data-testid={testId ? `${testId}-hint` : undefined}>{other}{label ? ` · ${label}` : ""}</span>}
@@ -171,8 +166,8 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   );
 }
 
-/** Sizes given in components are scaled like the stylesheet's (1.32x the Thanos base). */
-export const UI_SCALE = 1.32;
+/** Sizes given in components are scaled like the stylesheet's (1.254x the Thanos base). */
+export const UI_SCALE = 1.254;
 
 /** The address's identicon (pattern from the SDK, identical on every platform). */
 export function Identicon({ address, size = 20 }: { address: string; size?: number }) {
@@ -366,33 +361,229 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
+export interface SelectOption<T> {
+  value: T;
+  label: string;
+  /** Secondary text on the right of the item (e.g. a short address). */
+  detail?: string;
+}
+
+const ChevronIcon = () => (
+  <svg className="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+const CheckIcon = () => (
+  <svg className="select-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M20 6 9 17l-5-5" />
+  </svg>
+);
+
+type Placement = { left: number; minWidth: number; maxHeight: number; top?: number; bottom?: number; side: "top" | "bottom" };
+
+/**
+ * A dropdown in the style of shadcn/ui's Select: a button that opens a list on <body> (so no card
+ * or scroll container clips it), placed below the button or above it when there is no room.
+ * Keyboard: arrows, Home/End, Enter/Space, Escape, Tab and type-ahead. Styled only by the
+ * stylesheet and positioned through the DOM style object, so the strict CSP (no inline <style>)
+ * holds — which is why the shadcn package itself (Radix injects <style> tags) is not used.
+ */
 export function Select<T extends string | number>({
   value,
   options,
   onChange,
   testId,
+  ariaLabel,
+  className,
+  placeholder,
 }: {
   value: T;
-  options: { value: T; label: string }[];
+  options: SelectOption<T>[];
   onChange: (v: T) => void;
   testId?: string;
+  ariaLabel?: string;
+  className?: string;
+  /** Shown when no option has `value`. */
+  placeholder?: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [place, setPlace] = useState<Placement | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const typed = useRef({ text: "", at: 0 });
+  const id = useId();
+  const current = options.findIndex((o) => o.value === value);
+  const selected = current >= 0 ? options[current] : undefined;
+
+  const measure = useCallback(() => {
+    const r = trigger.current?.getBoundingClientRect();
+    if (!r) return;
+    const gap = 6;
+    const margin = 12;
+    const below = window.innerHeight - r.bottom - gap - margin;
+    const above = r.top - gap - margin;
+    const up = below < 220 && above > below;
+    setPlace({
+      left: Math.max(margin, r.left),
+      minWidth: r.width,
+      maxHeight: Math.max(120, Math.min(up ? above : below, 420)),
+      ...(up ? { bottom: window.innerHeight - r.top + gap } : { top: r.bottom + gap }),
+      side: up ? "top" : "bottom",
+    });
+  }, []);
+
+  const show = () => {
+    setActive(current >= 0 ? current : 0);
+    measure();
+    setOpen(true);
+  };
+  const hide = (focusTrigger = true) => {
+    setOpen(false);
+    if (focusTrigger) trigger.current?.focus();
+  };
+  const choose = (i: number) => {
+    const o = options[i];
+    if (o) onChange(o.value);
+    hide();
+  };
+  const typeAhead = (key: string, from: number) => {
+    const now = Date.now();
+    typed.current = { text: now - typed.current.at < 700 ? typed.current.text + key.toLowerCase() : key.toLowerCase(), at: now };
+    const text = typed.current.text;
+    for (let k = 1; k <= options.length; k++) {
+      const i = (from + (text.length > 1 ? 0 : 1) + k - 1) % options.length;
+      if (options[i]!.label.toLowerCase().startsWith(text)) return i;
+    }
+    return -1;
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    list.current?.focus({ preventScroll: true });
+    const outside = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!list.current?.contains(t) && !trigger.current?.contains(t)) hide(false);
+    };
+    const reposition = (e: Event) => {
+      if (e.target instanceof Node && list.current?.contains(e.target)) return;
+      measure();
+    };
+    const close = () => hide(false);
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("scroll", reposition, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("scroll", reposition, true);
+      window.removeEventListener("resize", close);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, measure]);
+
+  // Keep the list inside the window horizontally once its real width is known.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!open || !el || !place) return;
+    const overflow = el.getBoundingClientRect().right - (window.innerWidth - 12);
+    if (overflow > 0) el.style.left = `${Math.max(12, place.left - overflow)}px`;
+  }, [open, place]);
+
+  useEffect(() => {
+    if (open) list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
+
+  const onTriggerKey = (e: ReactKeyboardEvent) => {
+    if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+      e.preventDefault();
+      show();
+    } else if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const i = typeAhead(e.key, current);
+      if (i >= 0) onChange(options[i]!.value);
+    }
+  };
+  const onListKey = (e: ReactKeyboardEvent) => {
+    const last = options.length - 1;
+    const move: Record<string, () => number> = {
+      ArrowDown: () => Math.min(last, active + 1),
+      ArrowUp: () => Math.max(0, active - 1),
+      Home: () => 0,
+      End: () => last,
+      PageDown: () => Math.min(last, active + 8),
+      PageUp: () => Math.max(0, active - 8),
+    };
+    if (move[e.key]) {
+      e.preventDefault();
+      setActive(move[e.key]!());
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      choose(active);
+    } else if (e.key === "Escape" || e.key === "Tab") {
+      e.preventDefault();
+      hide();
+    } else if (e.key.length === 1 && /\S/.test(e.key)) {
+      const i = typeAhead(e.key, active);
+      if (i >= 0) setActive(i);
+    }
+  };
+
   return (
-    <select
-      className="input"
-      value={String(value)}
-      data-testid={testId}
-      onChange={(e) => {
-        const found = options.find((o) => String(o.value) === e.target.value);
-        if (found) onChange(found.value);
-      }}
-    >
-      {options.map((o) => (
-        <option key={String(o.value)} value={String(o.value)}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className={`input select-trigger${className ? ` ${className}` : ""}`}
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={ariaLabel}
+        data-testid={testId}
+        data-value={String(value)}
+        onClick={() => (open ? hide() : show())}
+        onKeyDown={onTriggerKey}
+      >
+        <span className={`select-value${selected ? "" : " select-placeholder"}`}>{selected?.label ?? placeholder ?? ""}</span>
+        <ChevronIcon />
+      </button>
+      {open &&
+        place &&
+        createPortal(
+          <div
+            ref={list}
+            id={id}
+            className="select-content"
+            role="listbox"
+            tabIndex={-1}
+            aria-label={ariaLabel}
+            aria-activedescendant={`${id}-${active}`}
+            data-side={place.side}
+            style={{ left: place.left, minWidth: place.minWidth, maxHeight: place.maxHeight, top: place.top, bottom: place.bottom }}
+            onKeyDown={onListKey}
+          >
+            {options.map((o, i) => (
+              <div
+                key={String(o.value)}
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={o.value === value}
+                className="select-item"
+                data-index={i}
+                data-active={i === active || undefined}
+                data-testid={testId ? `${testId}-option` : undefined}
+                data-value={String(o.value)}
+                onPointerMove={() => i !== active && setActive(i)}
+                onClick={() => choose(i)}
+              >
+                <span className="select-label">{o.label}</span>
+                {o.detail && <span className="select-detail">{o.detail}</span>}
+                {o.value === value && <CheckIcon />}
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
