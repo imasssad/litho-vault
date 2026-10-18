@@ -352,6 +352,20 @@ test.describe("Litho Vault main flows", () => {
 
   test("on a phone: the menu folds into a button, and no screen is wider than the phone", async ({ browser }) => {
     const page = await signerPage(browser, ALICE);
+    // The bar is one line, also on a short page (no vaults yet) and with a long network name.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/#/");
+    const barIsOneLine = async () => {
+      const [brand, toggle, bar] = await Promise.all([".brand", ".menu-toggle", ".sidebar"].map((s) => page.locator(s).first().boundingBox()));
+      expect(bar!.height, "the top bar's height").toBeLessThan(80);
+      expect(Math.abs(toggle!.y + toggle!.height / 2 - (brand!.y + brand!.height / 2)), "menu button beside the logo").toBeLessThan(6);
+    };
+    await barIsOneLine();
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="network-badge"]')!.lastChild!.textContent = "A very long network name for this chain";
+    });
+    await barIsOneLine();
+    await page.setViewportSize({ width: 1280, height: 900 });
     const vault = await createVaultViaUi(page, [ALICE, BOB, CAROL], 2, "Phone vault");
     await fund(vault, "1");
     await proposeTransfer(page, vault, addressOf(CAROL), "0.1");

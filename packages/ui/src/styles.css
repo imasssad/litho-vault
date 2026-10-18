@@ -1948,6 +1948,16 @@ a.btn {
 }
 
 @media (max-width: 1129px) {
+  /* The bar takes its own height and the page the rest: on a short page the grid's rows would
+     otherwise stretch to fill the screen and pull the bar's lines apart. */
+  .app:not(.app-extension) {
+    grid-template-rows: auto 1fr;
+  }
+
+  .sidebar {
+    align-content: flex-start;
+  }
+
   /* Tablets: the section links stay on one line and scroll if they must. */
   .sidenav {
     flex-wrap: nowrap;
@@ -1977,12 +1987,36 @@ a.btn {
     height: 33.9px;
   }
 
+  /* The network badge takes the room left between the logo and the menu button, and is cut short
+     with an ellipsis rather than pushing the button onto a second line. */
   .sidebar-footer {
     order: 2;
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+
+  .sidebar-footer .badge {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sidebar-footer .badge .dot {
+    vertical-align: middle;
+    margin-right: 5px;
   }
 
   .sidebar-footer .muted {
     display: none;
+  }
+
+  .brand,
+  .menu-toggle {
+    flex: none;
   }
 
   .menu-toggle {
@@ -2120,6 +2154,10 @@ a.btn {
 }
 
 @media (max-width: 600px) {
+  .chain-family {
+    display: none;
+  }
+
   /* Notices sit along the bottom, compact, at most two at a time. */
   .notices {
     left: 9.4px;

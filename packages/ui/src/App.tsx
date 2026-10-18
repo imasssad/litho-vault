@@ -215,6 +215,8 @@ function Shell({ platform }: { platform: PlatformOptions }) {
   const { config } = useApp();
   const path = useRoute().split("?")[0]!;
   const current = (to: string) => (to === "/" ? path === "/" || path.startsWith("/v/") : path.startsWith(to));
+  // On phones the network badge drops the family name ("Lithosphere Mainnet" → "Mainnet").
+  const chainFamily = config.chain.name.startsWith("Lithosphere ") ? "Lithosphere " : "";
   // On phones the navigation folds into a menu button; going somewhere closes it.
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [path]);
@@ -250,8 +252,9 @@ function Shell({ platform }: { platform: PlatformOptions }) {
           ))}
         </nav>
         <div className="sidebar-footer">
-          <span className={`badge ${config.chain.testnet ? "badge-warning" : "badge-info"}`} data-testid="network-badge">
-            <span className="dot" aria-hidden="true" /> {config.chain.name}
+          <span className={`badge ${config.chain.testnet ? "badge-warning" : "badge-info"}`} data-testid="network-badge" title={config.chain.name}>
+            <span className="dot" aria-hidden="true" /> {chainFamily && <span className="chain-family">{chainFamily}</span>}
+            {config.chain.name.slice(chainFamily.length)}
           </span>
           <span className="muted small">Chain {config.chain.id}</span>
         </div>
