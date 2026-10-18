@@ -1,5 +1,5 @@
-import { BrowserProvider, getAddress, type Signer } from "ethers";
-import { chainGuardedProvider, ensureChain, type ChainConfig, type Eip1193Provider } from "@litho-vault/sdk";
+import { BrowserProvider, JsonRpcSigner, getAddress, isAddress, type Signer } from "ethers";
+import { chainGuardedProvider, ensureChain, shortAccount, type ChainConfig, type Eip1193Provider } from "@litho-vault/sdk";
 
 export type SessionKind = "injected" | "walletconnect" | "watch";
 
@@ -12,6 +12,12 @@ export interface WalletSession {
   provider: Eip1193Provider | null;
   /** Warnings about the wallet itself (e.g. EIP-6963 spoofing flags). */
   flags: string[];
+  /**
+   * The account the wallet last announced (accountsChanged) when it is not the one this site is
+   * connected to (eth_accounts). Such a wallet would sign with one account while claiming the
+   * other, so nothing is signed until the two agree again.
+   */
+  announcedAccount?: string | null;
   disconnect(): Promise<void>;
 }
 
@@ -57,15 +63,73 @@ export async function connectInjected(
   };
 }
 
+/** The accounts the wallet has connected to this site (eth_accounts), or null if it would not say. */
+async function connectedAccounts(provider: Eip1193Provider): Promise<string[] | null> {
+  const accounts = await provider.request({ method: "eth_accounts" }).catch(() => null);
+  if (!Array.isArray(accounts)) return null;
+  return accounts.filter((a): a is string => typeof a === "string" && isAddress(a)).map((a) => getAddress(a));
+}
+
+/**
+ * The session after the wallet announces `announced` (its accountsChanged payload). The account
+ * shown is the one the wallet will accept requests from (eth_accounts), not the announcement;
+ * when the two differ the difference is kept in `announcedAccount`. Null: the wallet disconnected.
+ */
+export async function syncAccounts(session: WalletSession, announced: unknown): Promise<WalletSession | null> {
+  if (!session.provider) return session;
+  const said = Array.isArray(announced) && typeof announced[0] === "string" && isAddress(announced[0]) ? getAddress(announced[0]) : null;
+  const connected = (await connectedAccounts(session.provider)) ?? (said ? [said] : []);
+  const current = session.address && connected.includes(getAddress(session.address)) ? getAddress(session.address) : connected[0];
+  if (!current) return null;
+  const announcedAccount = said && !connected.includes(said) ? said : null;
+  if (current === session.address && announcedAccount === (session.announcedAccount ?? null)) return session;
+  return { ...session, address: current, announcedAccount };
+}
+
+/** Why the wallet cannot sign for the session right now, or null. */
+export function accountProblem(session: WalletSession): string | null {
+  if (!session.address || !session.announcedAccount || session.announcedAccount === session.address) return null;
+  return (
+    `${session.name} is set to ${shortAccount(session.announcedAccount)}, but this site is connected to ` +
+    `${shortAccount(session.address)}. Switch ${session.name} to ${shortAccount(session.address)} to sign here.`
+  );
+}
+
+/** The wallet would not sign for the account on screen. `session` is what the screen should show instead. */
+export class AccountMismatchError extends Error {
+  constructor(
+    message: string,
+    readonly session: WalletSession | null,
+  ) {
+    super(message);
+    this.name = "AccountMismatchError";
+  }
+}
+
 /**
  * An ethers Signer for the session's account. The chain is checked again right before every
  * request (wallets can switch chains at any time), and the signer is pinned to the chain ID.
+ * The account is checked too: the wallet must have it connected (eth_accounts) and must not be
+ * announcing another one.
  */
 export async function signerFor(session: WalletSession, chain: ChainConfig): Promise<Signer> {
   if (!session.provider || !session.address) throw new Error("Connect a wallet to do this");
+  const problem = accountProblem(session);
+  if (problem) throw new AccountMismatchError(problem, session);
   if (session.kind === "injected") await ensureChain(session.provider, chain);
+  const address = getAddress(session.address);
+  const connected = await connectedAccounts(session.provider);
+  if (connected && !connected.includes(address)) {
+    const now = connected[0];
+    throw new AccountMismatchError(
+      now
+        ? `${session.name} now signs here with ${shortAccount(now)}, not ${shortAccount(address)}. The page has switched to ${shortAccount(now)}: check the details and try again.`
+        : `${session.name} is no longer connected to this site. Connect it again.`,
+      now ? { ...session, address: now, announcedAccount: null } : null,
+    );
+  }
   const browser = new BrowserProvider(session.provider, { chainId: chain.id, name: chain.name });
-  return browser.getSigner(session.address);
+  return new JsonRpcSigner(browser, address);
 }
 
 /** What is remembered about the last wallet, to reconnect silently after a reload. No keys, no accounts. */

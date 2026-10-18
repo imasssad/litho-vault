@@ -38,6 +38,7 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
     ({ rpcUrl, account, chainId, refuseSwitch, name, rdns, impostor, mode }) => {
       const make = (uuid: string, walletName: string) => {
         let chain = chainId;
+        const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
         const provider = {
           async request({ method, params }: { method: string; params?: unknown[] }) {
             if (method === "eth_requestAccounts" || method === "eth_accounts") return [account];
@@ -57,9 +58,17 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
             if (body.error) throw Object.assign(new Error(body.error.message), { code: body.error.code, data: body.error.data?.data ?? body.error.data });
             return body.result;
           },
-          on() {},
-          removeListener() {},
+          on(event: string, fn: (...args: unknown[]) => void) {
+            if (!listeners.has(event)) listeners.set(event, new Set());
+            listeners.get(event)!.add(fn);
+          },
+          removeListener(event: string, fn: (...args: unknown[]) => void) {
+            listeners.get(event)?.delete(fn);
+          },
         };
+        // Lets a test make the wallet emit an event (e.g. accountsChanged) without changing eth_accounts.
+        (window as unknown as { __walletEmit?: (event: string, ...args: unknown[]) => void }).__walletEmit ??= (event, ...args) =>
+          listeners.get(event)?.forEach((fn) => fn(...args));
         const icon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxIDEiLz4=";
         return { info: { uuid, name: walletName, icon, rdns }, provider };
       };

@@ -17,7 +17,7 @@ import {
   type VaultSnapshot,
 } from "@litho-vault/sdk";
 import { useApp } from "./context";
-import { signerFor } from "./session";
+import { AccountMismatchError, signerFor } from "./session";
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -170,7 +170,7 @@ export interface TxState {
  * receipt, reports the result and refreshes every view.
  */
 export function useTransaction() {
-  const { session, config, notify, refresh } = useApp();
+  const { session, setSession, config, notify, refresh } = useApp();
   const [state, setState] = useState<TxState>({ pending: null, error: null, lastHash: null });
 
   const run = useCallback(
@@ -193,13 +193,14 @@ export function useTransaction() {
         refresh();
         return after ? after(receipt) : undefined;
       } catch (error) {
+        if (error instanceof AccountMismatchError && error.session !== session) setSession(error.session);
         const message = describeError(error);
         setState({ pending: null, error: message, lastHash: null });
         notify({ level: "error", message: `${label}: ${message}` });
         return undefined;
       }
     },
-    [session, config.chain, notify, refresh],
+    [session, setSession, config.chain, notify, refresh],
   );
 
   return { ...state, run };
@@ -207,9 +208,14 @@ export function useTransaction() {
 
 /** Runs a signing action (no transaction), e.g. an off-chain approval. */
 export function useSigner() {
-  const { session, config } = useApp();
+  const { session, setSession, config } = useApp();
   return useCallback(async () => {
     if (!session) throw new Error("Connect a wallet to do this");
-    return signerFor(session, config.chain);
-  }, [session, config.chain]);
+    try {
+      return await signerFor(session, config.chain);
+    } catch (error) {
+      if (error instanceof AccountMismatchError && error.session !== session) setSession(error.session);
+      throw error;
+    }
+  }, [session, setSession, config.chain]);
 }

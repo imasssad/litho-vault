@@ -379,6 +379,31 @@ test.describe("wallet safety", () => {
     await expect(page.getByText("2 extensions claim to be fi.thanos.wallet; one of them is an impostor").first()).toBeVisible();
   });
 
+  test("a wallet announcing another account than the one this site is connected to cannot sign until they agree", async ({ page }) => {
+    // Thanos Wallet's extension announces the popup's active account (Bob) while it keeps this site
+    // connected to the approved one (Alice): eth_accounts and the sending check stay on Alice.
+    await injectWallet(page, { account: addressOf(ALICE) });
+    await page.goto("/#/create");
+    await page.getByTestId("connect").click();
+    await page.getByTestId("wallet-fi.thanos.wallet").click();
+    await expect(page.getByTestId("wallet-address")).toHaveText(shortAccount(addressOf(ALICE)));
+    const announce = (address: string) => page.evaluate((a) => (window as unknown as { __walletEmit(e: string, ...x: unknown[]): void }).__walletEmit("accountsChanged", [a]), address.toLowerCase());
+
+    await announce(addressOf(BOB));
+    await expect(page.getByTestId("wallet-account-mismatch")).toBeVisible();
+    await expect(page.getByTestId("wallet-address")).toHaveText(shortAccount(addressOf(ALICE)));
+    await page.getByTestId("signer-1").fill(addressOf(BOB));
+    await page.getByTestId("threshold").fill("1");
+    await page.getByTestId("create-vault").click();
+    await expect(page.getByText(`Switch Thanos Wallet to ${shortAccount(addressOf(ALICE))} to sign here.`).first()).toBeVisible();
+    await expect(page.getByText("invalid account")).toHaveCount(0);
+
+    await announce(addressOf(ALICE));
+    await expect(page.getByTestId("wallet-account-mismatch")).toHaveCount(0);
+    await page.getByTestId("create-vault").click();
+    await page.waitForURL(/#\/v\/0x[0-9a-fA-F]{40}/, { timeout: 30_000 });
+  });
+
   test("refuses to connect a wallet that stays on another network", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), chainId: 1, refuseSwitch: true });
     await page.goto("/");

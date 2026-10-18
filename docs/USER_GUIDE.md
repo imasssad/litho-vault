@@ -157,6 +157,7 @@ Every vote, freeze and lift is in the history and sends an alert.
 | Message | What to do |
 |---|---|
 | Wrong network | Accept the network switch in your wallet, or add Lithosphere (chain 9005, RPC `https://rpc-mainnet.litho.ai`). |
+| Wallet on another account | Thanos Wallet is set to a different account from the one this site is connected to (the one shown at the top). Switch Thanos Wallet to the account shown, then try again. Nothing is signed until the two match. |
 | Simulation failed | The transaction would fail now (balance, limit, recipient refusing). Fix it before approving. |
 | Blocked by policy | The vault's own rules refuse it (limit, allow list). Change the policy by proposal if that is intended. |
 | Stale | Settings changed after it was proposed. Propose it again. |

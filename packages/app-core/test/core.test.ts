@@ -2,6 +2,8 @@ import { Interface, parseEther } from "ethers";
 import { describe, expect, it } from "vitest";
 import { AIBlock, ProposalState, ProposalStatus, Registry, SignerType, type ProposalDetails } from "@litho-vault/sdk";
 import {
+  AccountMismatchError,
+  accountProblem,
   isThanosWalletName,
   parseCallBatch,
   mapLimited,
@@ -16,7 +18,10 @@ import {
   reconnectInjected,
   saveLastWallet,
   sanitizeUserData,
+  signerFor,
+  syncAccounts,
   USER_DATA_LIMITS,
+  type WalletSession,
 } from "../src";
 
 const A = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
@@ -119,6 +124,57 @@ describe("silent reconnect", () => {
     expect(await reconnectInjected([wallet([A]), wallet([B])], "fi.thanos.wallet", chain)).toBeNull();
     expect(await reconnectInjected([wallet([])], "fi.thanos.wallet", chain)).toBeNull();
     expect(await reconnectInjected([wallet([A], "0x1")], "fi.thanos.wallet", chain)).toBeNull();
+  });
+});
+
+describe("wallet account changes", () => {
+  const chain = { id: 31337, name: "Local", rpcUrl: "http://127.0.0.1:8545", nativeCurrency: { name: "L", symbol: "L", decimals: 18 } };
+  // A wallet connected to this site with `connected` (eth_accounts), whatever it announces.
+  const session = (connected: string[], address = A): WalletSession => ({
+    kind: "walletconnect",
+    name: "Thanos Wallet",
+    icon: null,
+    address,
+    flags: [],
+    disconnect: async () => undefined,
+    provider: {
+      async request({ method }: { method: string }) {
+        if (method === "eth_accounts") return connected.map((a) => a.toLowerCase());
+        if (method === "eth_chainId") return "0x7a69";
+        return null;
+      },
+    },
+  });
+
+  it("follows eth_accounts, not the announcement, and flags a wallet announcing another account", async () => {
+    // Thanos Wallet's extension announces the popup's active account but keeps this site on the approved one.
+    const s = await syncAccounts(session([A]), [B]);
+    expect(s?.address).toBe(A);
+    expect(s?.announcedAccount).toBe(B);
+    expect(accountProblem(s!)).toMatch(/is set to litho1.+but this site is connected to litho1/);
+    await expect(signerFor(s!, chain)).rejects.toBeInstanceOf(AccountMismatchError);
+    // Switching the wallet back clears it.
+    const back = await syncAccounts(s!, [A]);
+    expect(back?.announcedAccount).toBeNull();
+    expect(accountProblem(back!)).toBeNull();
+    expect(await (await signerFor(back!, chain)).getAddress()).toBe(A);
+  });
+
+  it("moves to the account the wallet really switched to, and ends the session when it disconnects", async () => {
+    const s = session([B]);
+    expect((await syncAccounts(s, [B]))?.address).toBe(B);
+    expect(await syncAccounts(session([]), [])).toBeNull();
+    const same = session([A]);
+    expect(await syncAccounts(same, [A])).toBe(same);
+  });
+
+  it("refuses to sign for an account the wallet no longer has connected, and names the one it has", async () => {
+    const error = await signerFor(session([B]), chain).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AccountMismatchError);
+    expect((error as AccountMismatchError).message).toMatch(/now signs here with litho1/);
+    expect((error as AccountMismatchError).session?.address).toBe(B);
+    const gone = await signerFor(session([]), chain).catch((e: unknown) => e);
+    expect((gone as AccountMismatchError).session).toBeNull();
   });
 });
 

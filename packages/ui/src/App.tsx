@@ -1,6 +1,6 @@
 import { getAddress, isAddress } from "ethers";
 import { Component, useEffect, useState, type ReactNode } from "react";
-import { VaultAppProvider, saveLastWallet, useApp, type AppConfig, type KeyValueStore } from "@litho-vault/app-core";
+import { VaultAppProvider, accountProblem, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore } from "@litho-vault/app-core";
 import { parseChainId, shortAccount, toLithoAddress } from "@litho-vault/sdk";
 import { Button, TxLink } from "./components/common";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -40,11 +40,12 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
     check();
     const onChain = () => check();
     const onDisconnect = () => setSession(null);
-    const onAccounts = (accounts: unknown) => {
-      const next = Array.isArray(accounts) && typeof accounts[0] === "string" && isAddress(accounts[0]) ? getAddress(accounts[0]) : null;
-      if (!next) setSession(null);
-      else if (next !== session.address) setSession({ ...session, address: next });
-    };
+    // The account shown follows eth_accounts (what the wallet will accept requests from), not the
+    // event's payload: a wallet that announces one account but is connected with another is flagged.
+    const onAccounts = (accounts: unknown) =>
+      void syncAccounts(session, accounts).then((next) => {
+        if (next !== session) setSession(next);
+      });
     provider.on?.("chainChanged", onChain);
     provider.on?.("disconnect", onDisconnect);
     provider.on?.("accountsChanged", onAccounts as (...args: unknown[]) => void);
@@ -58,6 +59,11 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
   return (
     <div className="wallet">
       {session?.address && !chainOk && <span className="badge badge-danger">Wallet on wrong network</span>}
+      {session && accountProblem(session) ? (
+        <span className="badge badge-danger" data-testid="wallet-account-mismatch" title={accountProblem(session) ?? undefined}>
+          Wallet on another account
+        </span>
+      ) : null}
       {session?.flags.length ? <span className="badge badge-danger" title={session.flags.join("\n")}>Wallet warnings</span> : null}
       {session ? (
         <>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp, useAsync, useTransaction } from "@litho-vault/app-core";
 import {
   isAnyAddress,
@@ -36,6 +36,14 @@ export function CreateVault() {
   const { config, factory, session, updateUserData, readProvider } = useApp();
   const [name, setName] = useState("Treasury");
   const [rows, setRows] = useState<Row[]>(() => [{ address: session?.address ?? "", type: SignerType.KEY }, { address: "", type: SignerType.KEY }, { address: "", type: SignerType.KEY }]);
+  // The first signer follows the connected account (a reconnect or account switch) until edited.
+  const shownAccount = useRef(session?.address ?? "");
+  useEffect(() => {
+    const previous = shownAccount.current;
+    const next = session?.address ?? "";
+    shownAccount.current = next;
+    if (next && next !== previous) setRows((r) => (r[0] && (r[0].address === previous || r[0].address === "") ? [{ ...r[0], address: next }, ...r.slice(1)] : r));
+  }, [session?.address]);
   const [threshold, setThreshold] = useState(2);
   const [minHuman, setMinHuman] = useState(1);
   const [preset, setPreset] = useState<PresetId | "none">("none");
