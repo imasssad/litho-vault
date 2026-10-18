@@ -175,7 +175,9 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; echo "No signing certificate configured: building unsigned"; fi
+          # An unset secret still arrives as an empty variable, which electron-builder reads as a
+          # certificate path (the working directory: "not a file"). Remove it to build unsigned.
+          if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; export CSC_IDENTITY_AUTO_DISCOVERY=false; echo "No signing certificate configured: building unsigned"; fi
           NOTARIZE=false
           if [ -n "$APPLE_ID" ] && [ "${{ matrix.target }}" = "--mac" ]; then NOTARIZE=true; fi
           npm run build
