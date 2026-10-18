@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { callsKey } from "@litho-vault/app-core";
-import { reviewFields, type TransactionReview } from "@litho-vault/sdk";
+import { groupRepeats, reviewFields, type TransactionReview } from "@litho-vault/sdk";
 import { AddressText, Checkbox, Warnings } from "./common";
 
 /** The pre-approval review (Tasklist §6): 14 fields, warnings, and the unknown-call acknowledgement. */
@@ -38,7 +38,7 @@ export function ReviewPanel({ review, compact }: { review: TransactionReview; co
             : "None"}
         </dd>
         <dt>{byKey.function!.label}</dt>
-        <dd className="mono">{review.functions.join(", ")}</dd>
+        <dd className="mono">{groupRepeats(review.functions).join(", ")}</dd>
         <dt>{byKey.decoded!.label}</dt>
         <dd>
           <ol className="decoded-calls">

@@ -1,4 +1,4 @@
-import { JsonRpcProvider, parseEther } from "ethers";
+import { JsonRpcProvider, parseEther, type Provider } from "ethers";
 import { describe, expect, it } from "vitest";
 import {
   NATIVE_ASSET,
@@ -143,5 +143,13 @@ describe("fees", () => {
     const sim = await simulateCalls(provider, vault.address, calls);
     const receipt = await (await vault.withSigner(alice).execute(id)).wait();
     expect(approximateExecutionGas(calls, 3, sim.gasUsed)).toBeGreaterThan(receipt!.gasUsed);
+  });
+
+  it("a fee too small for 8 decimals reads as less than that, never as 0; a zero gas price as 0", async () => {
+    const chain = (price: bigint) =>
+      ({ estimateGas: async () => 21_000n, getFeeData: async () => ({ maxFeePerGas: price, gasPrice: price }) }) as unknown as Provider;
+    expect((await estimateFee(chain(1n), { to: bob.address })).formatted).toBe("< 0.00000001 LITHO");
+    expect((await estimateFee(chain(0n), { to: bob.address })).formatted).toBe("0 LITHO");
+    expect((await estimateFee(chain(10n ** 9n), { to: bob.address })).formatted).toBe("0.0000252 LITHO");
   });
 });

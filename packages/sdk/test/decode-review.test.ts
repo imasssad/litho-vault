@@ -13,6 +13,8 @@ import {
   reviewDraft,
   reviewFields,
   reviewProposal,
+  SECURITY_PRESETS,
+  presetSetupCalls,
   sanitize,
 } from "../src";
 import { account, addresses, createVault, deployMock, keys, mock, provider, randomWallet } from "./helpers";
@@ -195,6 +197,24 @@ describe("token impersonation", () => {
 });
 
 describe("transaction review", () => {
+  it("a preset names the vault once, groups repeated functions and warnings, and calls only a real shortening a removal", async () => {
+    const signers = keys(1, 2, 3);
+    const { vault } = await createVault(signers, 1);
+    const calls = presetSetupCalls(vault.address, SECURITY_PRESETS.personal, signers);
+    const snapshot = await vault.snapshot();
+    const review = await buildReview({ snapshot, calls, registry: registry(), targets: new Map() });
+    expect(review.contracts).toHaveLength(1);
+    expect(review.functions).toHaveLength(calls.length);
+    expect(reviewFields(review).find((f) => f.key === "function")!.value).toMatch(/^setSelfCallDelay\(bytes4,uint64\) ×\d+, setDefaultDelay\(uint64\)$/);
+    const codes = review.warnings.map((w) => w.code);
+    expect(codes.filter((c) => c === "configuration-change")).toHaveLength(1);
+    // The new vault's default delay is already none: setting it to none removes nothing.
+    expect(codes).not.toContain("timelock-removed");
+    // A vault with a 1-hour default delay: setting it to none is a removal.
+    const shortened = await buildReview({ snapshot: { ...snapshot, defaultDelay: 3600n }, calls, registry: registry(), targets: new Map() });
+    expect(shortened.warnings.map((w) => w.code)).toContain("timelock-removed");
+  });
+
   it("fills all 14 fields in a fixed order and simulates the batch", async () => {
     const { vault } = await createVault(keys(1, 2), 2, 1, parseEther("3"));
     const to = randomWallet().address;

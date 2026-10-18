@@ -1,5 +1,7 @@
 import type { Interface } from "ethers";
+import { accountInterface } from "./abi";
 import { displayAccount } from "./address";
+import { adminFunctionForSelector } from "./calls";
 import { decodeCalls, type DecodedCall, type Warning } from "./decode";
 import { AIBlock, NATIVE_ASSET, PROPOSAL_STATE_LABEL, ProposalState } from "./constants";
 import type { FeeEstimate } from "./fees";
@@ -120,6 +122,40 @@ function simulationSummary(sim: SimulationResult | null | undefined): Transactio
   };
 }
 
+/** The same warning for several calls (e.g. "Configuration change" for each call of a preset) is shown once. */
+function uniqueWarnings(warnings: Warning[]): Warning[] {
+  const seen = new Set<string>();
+  return warnings.filter((w) => {
+    const key = `${w.level}|${w.code}|${w.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** "Removes a timelock delay" for a delay that is already none (a new vault's default) is not a removal. */
+function delayAlreadyZero(w: Warning, calls: readonly Call[], snapshot: VaultSnapshot): boolean {
+  if (w.code !== "timelock-removed" || w.callIndex === undefined) return false;
+  try {
+    const parsed = accountInterface.parseTransaction({ data: calls[w.callIndex]!.data });
+    if (parsed?.name === "setDefaultDelay") return snapshot.defaultDelay === 0n;
+    if (parsed?.name === "setSelfCallDelay") {
+      const fn = adminFunctionForSelector(String(parsed.args[0]));
+      return fn !== null && (snapshot.selfCallDelays[fn] ?? 0n) === 0n;
+    }
+  } catch {
+    // not a call we can read: keep the warning
+  }
+  return false;
+}
+
+/** "f ×18, g" for a list of function labels with repeats, in first-seen order. */
+export function groupRepeats(labels: readonly string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const l of labels) counts.set(l, (counts.get(l) ?? 0) + 1);
+  return [...counts].map(([l, n]) => (n > 1 ? `${l} ×${n}` : l));
+}
+
 /** Builds the pre-approval review of a batch or proposal (Tasklist §6). */
 export async function buildReview(input: ReviewInput): Promise<TransactionReview> {
   const { snapshot, calls } = input;
@@ -137,13 +173,18 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
   const assets = [...new Set(decodedCalls.flatMap((d) => (d.asset ? [d.asset.symbol === "LITHO" && d.asset.address === NATIVE_ASSET ? "LITHO" : `${d.asset.symbol} (${shortAddress(d.asset.address)})`] : [])))];
   const amounts = decodedCalls.map(amountOf).filter((a): a is string => a !== null);
   const recipients = [...new Set(decodedCalls.flatMap((d) => (d.recipient ? [d.recipient] : [])))];
-  const contracts = decodedCalls
-    .filter((d) => d.targetIsContract)
-    .map((d) => ({ address: d.target, label: d.isSelfCall ? "This vault" : d.targetLabel?.label ?? null, known: !d.unknownContract }));
+  // Each contract once, in the order the calls reach it (a 19-call preset names the vault once).
+  const contracts = [...new Map(decodedCalls.filter((d) => d.targetIsContract).map((d) => [d.target.toLowerCase(), d] as const)).values()].map((d) => ({
+    address: d.target,
+    label: d.isSelfCall ? "This vault" : d.targetLabel?.label ?? null,
+    known: !d.unknownContract,
+  }));
   const functions = decodedCalls.map((d) => d.signature ?? (d.data === "0x" ? "(plain transfer)" : `unknown ${d.selector}`));
 
   const unknownContractCall = decodedCalls.some((d) => d.targetIsContract && !d.isSelfCall && (!d.decoded || d.unknownContract));
-  const warnings: Warning[] = [...policy.violations, ...decodedCalls.flatMap((d) => d.warnings), ...policy.warnings];
+  const warnings: Warning[] = uniqueWarnings(
+    [...policy.violations, ...decodedCalls.flatMap((d) => d.warnings), ...policy.warnings].filter((w) => !delayAlreadyZero(w, calls, snapshot)),
+  );
 
   const status = input.status;
   const required = status?.requiredApprovals ?? snapshot.threshold;
@@ -248,7 +289,7 @@ export function reviewFields(review: TransactionReview): ReviewField[] {
       label: "Contract",
       value: review.contracts.map((c) => `${c.label ? `${c.label} ` : ""}${displayAccount(c.address)}${c.known ? "" : " (UNKNOWN)"}`).join(", ") || "None",
     },
-    { key: "function", label: "Function", value: review.functions.join(", ") },
+    { key: "function", label: "Function", value: groupRepeats(review.functions).join(", ") },
     {
       key: "decoded",
       label: "Decoded calldata",

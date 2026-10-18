@@ -30,7 +30,9 @@ export async function estimateFee(provider: Provider, tx: TransactionRequest): P
 
 function toEstimate(gasLimit: bigint, price: bigint, approximate: boolean): FeeEstimate {
   const maxFee = gasLimit * price;
-  return { gasLimit, pricePerGas: price, maxFee, formatted: `${approximate ? "≈ " : ""}${formatAmount(maxFee, 18, 8)} LITHO`, approximate };
+  // Shown to 8 decimals: a fee below that is "< 0.00000001", not "0" (which would read as free).
+  const amount = maxFee > 0n && maxFee < 10n ** 10n ? "< 0.00000001" : formatAmount(maxFee, 18, 8);
+  return { gasLimit, pricePerGas: price, maxFee, formatted: `${approximate ? "≈ " : ""}${amount} LITHO`, approximate };
 }
 
 /**
