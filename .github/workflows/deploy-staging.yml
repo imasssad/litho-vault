@@ -92,6 +92,16 @@ jobs:
           check "https://$DOMAIN/indexer/health"
           check "http://$DOMAIN/"
           check "https://www.$DOMAIN/"
+          # Browsers on these origins (Thanos Wallet's website and desktop app) may read the indexer API.
+          cors() {
+            local allowed
+            allowed="$(curl -sS -o /dev/null --max-time 20 -D - -H "Origin: $1" "https://$DOMAIN/indexer/health" 2>/dev/null | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')"
+            printf '%-42s %s\n' "CORS for Origin: $1" "${allowed:-not allowed}"
+            echo "| CORS for \`Origin: $1\` | ${allowed:-not allowed} |" >> "$GITHUB_STEP_SUMMARY"
+            [ "$allowed" = "$1" ] || echo "::warning::The indexer API does not allow Origin: $1 (CORS_ORIGINS on the server)"
+          }
+          cors "https://thanos.fi"
+          cors "null"
       - name: Summary
         if: steps.cfg.outputs.skip != 'true'
         run: echo "Staging updated to ${{ github.event.workflow_run.head_sha || github.sha }} → https://${{ vars.SITE_DOMAIN || 'lithovault.ai' }}/ and http://${{ vars.STAGING_HOST }}/" >> "$GITHUB_STEP_SUMMARY"

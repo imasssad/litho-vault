@@ -83,7 +83,11 @@ services:
       RECOVERY_GUARD: ${RECOVERY_GUARD}
       START_BLOCK: ${DEPLOY_BLOCK}
       CONFIRMATIONS: ${CONFIRMATIONS:-3}
-      CORS_ORIGINS: ${PUBLIC_WEB_URL}
+      # Browsers on other origins that may call the API: Thanos Wallet's website (Thanos MultiSig)
+      # and its desktop app, whose file:// pages send "Origin: null". The web app itself calls it
+      # on its own origin (/indexer) and needs none. The API is public read data plus signature
+      # submissions checked against the chain, with no cookies, so allowing these exposes nothing.
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://thanos.fi,null}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       # Only the proxy reaches the API (it is not published), and Caddy replaces any
       # X-Forwarded-For a client sends with the client's address: trust exactly that one hop.

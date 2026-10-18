@@ -344,6 +344,25 @@ describe("indexing", () => {
       expect((await post({ hello: "world" })).status).toBe(400);
     });
 
+    it("answers browsers only from the configured origins (Thanos Wallet's website and desktop app)", async () => {
+      const api = createApi({ store, provider, chainId: 31337n, rateLimit: 1000, corsOrigins: ["https://thanos.fi", "null"] });
+      await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
+      const url = `http://127.0.0.1:${(api.address() as AddressInfo).port}/health`;
+      const allowed = async (origin: string) => (await fetch(url, { headers: { origin } })).headers.get("access-control-allow-origin");
+      try {
+        expect(await allowed("https://thanos.fi")).toBe("https://thanos.fi");
+        // The desktop app's pages are file:// (an opaque origin), so it sends "Origin: null".
+        expect(await allowed("null")).toBe("null");
+        expect(await allowed("https://evil.example")).toBeNull();
+        const preflight = await fetch(url, { method: "OPTIONS", headers: { origin: "https://thanos.fi", "access-control-request-method": "POST" } });
+        expect(preflight.status).toBe(204);
+        expect(preflight.headers.get("access-control-allow-origin")).toBe("https://thanos.fi");
+        expect(preflight.headers.get("access-control-allow-methods")).toBe("GET, POST");
+      } finally {
+        await new Promise<void>((r) => api.close(() => r()));
+      }
+    });
+
     it("rate-limits clients", async () => {
       const limited = createApi({ store, provider, chainId: 31337n, rateLimit: 3 });
       await new Promise<void>((r) => limited.listen(0, "127.0.0.1", r));
