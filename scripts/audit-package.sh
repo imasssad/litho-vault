@@ -108,7 +108,11 @@ record "$out/results/walletconnect-tests.txt" npm test -w @litho-vault/walletcon
 record "$out/results/indexer-tests.txt" npm test -w @litho-vault/indexer
 record "$out/results/monitor-tests.txt" npm test -w @litho-vault/monitor
 for app in extension desktop mobile; do
-  record "$out/results/$app-tests.txt" npm test -w "@litho-vault/$app"
+  if find "apps/$app" -path '*/node_modules' -prune -o \( -name '*.test.*' -o -name '*.spec.*' \) -print | grep -vq '/e2e/'; then
+    record "$out/results/$app-tests.txt" npm test -w "@litho-vault/$app"
+  else
+    echo "No unit tests in apps/$app (its logic is in the shared packages tested above)." > "$out/results/$app-tests.txt"
+  fi
 done
 record "$out/results/typecheck.txt" npm run typecheck
 
@@ -151,7 +155,7 @@ conformance_counts=$(grep -E 'passed, [0-9]+ failed' "$out/results/conformance.t
 sources_sha=$(grep -E '^sources' "$out/build/fingerprint.txt" | sed -E 's/.*sha256 //')
 sdk_tests=$(grep -E 'Tests +[0-9]+' "$out/results/sdk-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
 launch_tests=$(grep -E 'Tests +[0-9]+' "$out/results/launch-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
-vitest_count() { grep -E 'Tests +[0-9]+' "$1" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//'; }
+vitest_count() { grep -E 'Tests +[0-9]+' "$1" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//' | grep . || echo "no unit tests"; }
 service_tests="app-core $(vitest_count "$out/results/app-core-tests.txt"); walletconnect $(vitest_count "$out/results/walletconnect-tests.txt"); indexer $(vitest_count "$out/results/indexer-tests.txt"); monitor $(vitest_count "$out/results/monitor-tests.txt")"
 app_tests="extension $(vitest_count "$out/results/extension-tests.txt"); desktop $(vitest_count "$out/results/desktop-tests.txt"); mobile $(vitest_count "$out/results/mobile-tests.txt")"
 if [ "$e2e" != "0" ]; then
