@@ -2,16 +2,16 @@
   "comment": "High/critical advisories accepted for a limited time because no fixed version exists. Each entry needs a reason and an expiry; after the expiry CI fails again. Remove an entry as soon as a fixed release is available.",
   "exceptions": [
     {
-      "advisory": "GHSA-vfj7-8cjw-p6xm",
-      "package": "braces",
-      "reason": "Denial of service on deeply nested glob patterns. No fixed release (3.0.3 is the latest and affected). Reached only through Expo/Metro build tooling for the mobile app, which processes the project's own globs at build time; not part of the web, extension, desktop or service bundles.",
-      "expires": "2026-11-03"
-    },
-    {
       "advisory": "GHSA-86w9-cpqp-85rv",
       "package": "node-forge",
       "reason": "No fixed release (1.4.0 is the latest and affected). Reached only through Expo CLI tooling (code-signing certificates, dev server); not part of the web, extension, desktop or service bundles.",
       "expires": "2026-11-03"
+    },
+    {
+      "advisory": "GHSA-mrhx-c7xc-m3w5",
+      "package": "zod",
+      "reason": "Memory exhaustion when validating oversized constrained collections. Fixed only in zod 4.6.6; the dependents pin zod 3 (latest 3.25.76, affected). Reached through Expo CLI tooling for the mobile app (@expo/cli validates its own config at build time) and as abitype's optional peer, used only by abitype/zod, which nothing imports; no app, extension, desktop or service code imports zod.",
+      "expires": "2026-11-10"
     }
   ]
 }

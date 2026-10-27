@@ -66,3 +66,15 @@ These don't change what is signed:
 - responsive phone and tablet layouts (`325de90`, `517416a`, `7203ea8`);
 - a custom dropdown replacing the native one (`6e37bdb`). The page's CSP (`style-src 'self'`) blocks the inline styles Radix injects. Every e2e flow picks options through the new component;
 - sizing changes.
+
+## Dependency advisories
+
+CI fails on any high or critical advisory in shipped dependencies (`npm audit --omit=dev`, `scripts/audit-gate.mjs`). The exceptions are time-limited, with reasons, in `.github/audit-exceptions.json`.
+
+| Advisory | Package | Path | Status |
+|---|---|---|---|
+| GHSA-mrhx-c7xc-m3w5 (high) | zod 3.25.76 | `@expo/cli` (mobile build tooling); abitype's optional peer, which nothing imports | Accepted until 2026-11-10: fixed only in zod 4.6.6, and the dependents pin zod 3. Found 2026-10-27 |
+| GHSA-86w9-cpqp-85rv (high) | node-forge 1.4.0 | `@expo/cli` (code-signing certificates, dev server) | Accepted until 2026-11-03: no fixed release |
+| GHSA-vfj7-8cjw-p6xm | braces | Expo/Metro | No longer present; exception removed |
+
+None of these is in the web, extension, desktop or service bundles.
