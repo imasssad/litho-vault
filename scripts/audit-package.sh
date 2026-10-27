@@ -5,8 +5,10 @@
 #   scripts/audit-package.sh                 # from the repository root, on a clean checkout
 #
 # Optional: AUDIT_FUZZ_RUNS (default 500; 0 skips the long fuzz run), SKIP_SLITHER=1 (when Slither
-# 0.11.6 is not installed; the package then says Slither was not run), ALLOW_DIRTY=1 (local trial
-# runs only: the results would not match the archived commit).
+# 0.11.6 is not installed; the package then says Slither was not run), AUDIT_E2E=0 (skips the browser
+# tests; they need Playwright's Chromium), AUDIT_SINCE=<commit> (the changes listed since; default:
+# the commit the Mainnet approval record approves), ALLOW_DIRTY=1 (local trial runs only: the
+# results would not match the archived commit).
 #
 # Output: audit-package/litho-vault-audit-<tag or commit>/ and the .zip next to it.
 set -euo pipefail
@@ -25,6 +27,8 @@ version=${tag:-$(git rev-parse --short=12 HEAD)}
 name="litho-vault-audit-$version"
 out="$root/audit-package/$name"
 fuzz_runs=${AUDIT_FUZZ_RUNS:-500}
+e2e=${AUDIT_E2E:-1}
+since=${AUDIT_SINCE:-$(node -e 'try { console.log(require("./deployments/approvals/mainnet-9005.json").build.commit) } catch {}')}
 
 rm -rf "$out" "$out.zip"
 mkdir -p "$out/source" "$out/build" "$out/results" "$out/docs"
@@ -98,10 +102,43 @@ step "Signing path, deployment and address tests"
 record "$out/results/sdk-tests.txt" npm test -w @litho-vault/sdk
 record "$out/results/launch-tests.txt" npm test -w @litho-vault/launch
 
+step "Wallet session, connections, services and apps"
+record "$out/results/app-core-tests.txt" npm test -w @litho-vault/app-core
+record "$out/results/walletconnect-tests.txt" npm test -w @litho-vault/walletconnect
+record "$out/results/indexer-tests.txt" npm test -w @litho-vault/indexer
+record "$out/results/monitor-tests.txt" npm test -w @litho-vault/monitor
+for app in extension desktop mobile; do
+  record "$out/results/$app-tests.txt" npm test -w "@litho-vault/$app"
+done
+record "$out/results/typecheck.txt" npm run typecheck
+
+if [ "$e2e" != "0" ]; then
+  step "Browser tests: the web app against a local chain"
+  record "$out/results/web-e2e.txt" npm run test:e2e -w @litho-vault/web
+fi
+
+if [ -n "$since" ]; then
+  step "Changes since $since"
+  {
+    echo "Commits since $since (the commit the Mainnet approval record approves, unless AUDIT_SINCE says otherwise):"
+    echo
+    git log --format='%h %ad %s' --date=short "$since..HEAD"
+    echo
+    echo "Contract sources (packages/contracts/contracts) changed since $since:"
+    git diff --stat "$since..HEAD" -- packages/contracts/contracts | tail -1 | grep . || echo "none"
+    echo
+    git diff --stat "$since..HEAD"
+  } > "$out/results/changes-since-${since:0:12}.txt"
+fi
+
 step "Documents"
-for doc in AUDIT_HANDOFF SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
-  SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK ADDRESSES USER_GUIDE ENGINEERING; do
+for doc in AUDIT_HANDOFF ISSUE_LOG SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
+  SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK MAINNET_APPROVAL ADDRESSES USER_GUIDE ENGINEERING; do
   cp "docs/$doc.md" "$out/docs/"
+done
+# The Mainnet deployment and its approval, when recorded.
+for record in deployments/mainnet-9005.json deployments/approvals/mainnet-9005.json; do
+  [ -f "$record" ] && cp "$record" "$out/docs/$(echo "$record" | sed 's#^deployments/##; s#/#-#')"
 done
 cp README.md "$out/docs/PROJECT_README.md"
 cp docs/rehearsal/local-31337.md "$out/docs/REHEARSAL_LOCAL.md"
@@ -114,6 +151,19 @@ conformance_counts=$(grep -E 'passed, [0-9]+ failed' "$out/results/conformance.t
 sources_sha=$(grep -E '^sources' "$out/build/fingerprint.txt" | sed -E 's/.*sha256 //')
 sdk_tests=$(grep -E 'Tests +[0-9]+' "$out/results/sdk-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
 launch_tests=$(grep -E 'Tests +[0-9]+' "$out/results/launch-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
+vitest_count() { grep -E 'Tests +[0-9]+' "$1" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//'; }
+service_tests="app-core $(vitest_count "$out/results/app-core-tests.txt"); walletconnect $(vitest_count "$out/results/walletconnect-tests.txt"); indexer $(vitest_count "$out/results/indexer-tests.txt"); monitor $(vitest_count "$out/results/monitor-tests.txt")"
+app_tests="extension $(vitest_count "$out/results/extension-tests.txt"); desktop $(vitest_count "$out/results/desktop-tests.txt"); mobile $(vitest_count "$out/results/mobile-tests.txt")"
+if [ "$e2e" != "0" ]; then
+  e2e_row="| Browser tests (web app, real wallet flows against a local chain) | $(grep -Eo '[0-9]+ passed' "$out/results/web-e2e.txt" | tail -1) | \`results/web-e2e.txt\` |"
+else
+  e2e_row="| Browser tests | not run for this package (AUDIT_E2E=0) | |"
+fi
+if [ -n "$since" ]; then
+  changes_row="| Changes since \`${since:0:12}\` (the approved, deployed build) | $(git rev-list --count "$since..HEAD") commits; contract sources changed: $(git diff --quiet "$since..HEAD" -- packages/contracts/contracts && echo none || echo YES). Issues and fixes: \`docs/ISSUE_LOG.md\` | \`results/changes-since-${since:0:12}.txt\` |"
+else
+  changes_row=""
+fi
 account_size=$(grep -E '^LithoVaultAccount' "$out/build/contract-sizes.txt" | sed -E 's/^LithoVaultAccount +//')
 if [ "$fuzz_runs" != "0" ]; then
   fuzz_row="| Fuzzing at $fuzz_runs runs per property | $(passing "$out/results/fuzz-$fuzz_runs.txt") | \`results/fuzz-$fuzz_runs.txt\` |"
@@ -150,6 +200,11 @@ $fuzz_row
 | Contract size (EIP-170, 24,576 bytes) | LithoVaultAccount $account_size; all others well below | \`build/contract-sizes.txt\` |
 | SDK (signing path, decoding, \`litho1\` addresses) | $sdk_tests | \`results/sdk-tests.txt\` |
 | Deployment and verification tooling | $launch_tests | \`results/launch-tests.txt\` |
+| Wallet session, WalletConnect, indexer API, monitor | $service_tests | \`results/*-tests.txt\` |
+| Extension, desktop and mobile app tests | $app_tests | \`results/*-tests.txt\` |
+| Typecheck of every workspace | passed | \`results/typecheck.txt\` |
+$e2e_row
+$changes_row
 
 ## Contents
 
@@ -158,7 +213,9 @@ $fuzz_row
 - \`build/\`: compiler output log, build fingerprint, contract sizes, ABIs.
 - \`results/\`: the full output of every check.
 - \`docs/\`: start with \`AUDIT_HANDOFF.md\` (scope, threat model, invariants, known limits), then
-  \`SECURITY_TEST_MATRIX.md\`, \`LEP100_15_EVM_PROFILE.md\` and \`LEP100_15_COMPLIANCE.md\`.
+  \`ISSUE_LOG.md\` (issues found and fixed since the previous package), \`SECURITY_TEST_MATRIX.md\`,
+  \`LEP100_15_EVM_PROFILE.md\` and \`LEP100_15_COMPLIANCE.md\`. The Mainnet deployment record and its
+  approval are \`mainnet-9005.json\` and \`approvals-mainnet-9005.json\`.
 - \`SHA256SUMS\`: checksums of every file above.
 EOF
 

@@ -1,8 +1,8 @@
 name: audit-package
 
 # Builds the audit package for one commit or tag (scripts/audit-package.sh): the exact sources, the
-# build fingerprint and the full output of every contract check, with checksums, as one zip to
-# send to the auditors (docs/AUDIT_HANDOFF.md). Read-only: no secrets, no writes to the repository.
+# build fingerprint and the full output of every check (contracts, signing path, wallet session,
+# services, apps, browser tests), with checksums, as one zip to send to the auditors (docs/AUDIT_HANDOFF.md). Read-only: no secrets, no writes to the repository.
 on:
   workflow_dispatch:
     inputs:
@@ -34,6 +34,8 @@ jobs:
         with: { python-version: "3.12" }
       - run: npm ci
       - run: pip install slither-analyzer==0.11.6
+      # The browser tests in the package (web app against a local chain).
+      - run: npx playwright install --with-deps chromium
       - name: Build the package
         env:
           AUDIT_FUZZ_RUNS: ${{ inputs.fuzz_runs || '500' }}

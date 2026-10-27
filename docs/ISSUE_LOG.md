@@ -1,0 +1,68 @@
+# Issues found and fixed since the previous audit package
+
+The previous package is `litho-vault-audit-fbc5bae5c680` (commit `fbc5bae`, 2026-10-15). Litho Vault v1.0.1 was deployed to Lithosphere Mainnet from it on 2026-10-18. Every issue below was found in testing, on staging or by users after that package.
+
+**No contract source changed.** `packages/contracts/contracts` is identical, so the sources SHA-256 is the same: `73b5964c…bdf95b`, the deployed one. The fixes are in the apps, the SDK, the indexer API and the deployment tooling. Each one comes with a regression test that fails on the previous code.
+
+Earlier fixed issues (contracts and the M2/M3 review) are in [SECURITY_TEST_MATRIX.md](SECURITY_TEST_MATRIX.md) and [SECURITY_REVIEW_M2_M3.md](SECURITY_REVIEW_M2_M3.md).
+
+## Signing path: wallet account and session
+
+The first three issues have one root cause outside this repository: Thanos Wallet's extension. It announced the popup's active account through `accountsChanged`, but it kept each site connected to the account first approved. Its `eth_accounts` and its sending check used the connected account, while signing used the active key.
+
+Thanos Wallet now moves site connections with the active account and supports EIP-2255 ([imasssad/Thanos-Wallet#52](https://github.com/imasssad/Thanos-Wallet/pull/52)). The app-side checks below stay, because other wallets can behave the same way.
+
+| # | Symptom | Cause | Fix | Tests |
+|---|---|---|---|---|
+| 1 | Create vault failed with "invalid account" | The app took the announced account; ethers then found it missing from `eth_accounts` | The session follows `eth_accounts`. An announced account that differs is kept as `announcedAccount`, shown as "Wallet on another account", and nothing is signed until the two agree. `signerFor` checks `eth_accounts` before every signature or transaction (`2f7419c`) | `packages/app-core/test/core.test.ts` (syncAccounts, signerFor); `apps/web/e2e/flows.spec.ts` (wallet announces Bob while connected as Alice) |
+| 2 | The "Wallet on another account" flag stayed although the wallet agreed again, blocking signing | Two announcements in a row (the popup opening) both started from the same session; the second compared against the stale one | Each announcement is numbered; only the newest result is applied, as a functional update of the session as it is by then (`ff7f193`) | e2e: two announcements back to back leave no flag |
+| 3 | After creating a vault, "Propose settings" failed with "could not coalesce error" | The second transaction of the flow used the session captured when Create was clicked; the wallet had meanwhile switched and signed with a non-signer account, which was refused; ethers hid the wallet's message | Every transaction of a flow uses the live session. After sending, the transaction's `from` (read from the chain) is compared with the account shown, and a mismatch flags the session at once. `describeError` shows the wallet's own message and decodes revert data the wallet quotes (`89123ae`) | `packages/sdk/test/wallet.test.ts`; e2e: a wallet connected as Alice that signs as Bob, so the vault creation is flagged and the next transaction is not sent |
+| 4 | Connect stayed on the account approved the first time | `eth_requestAccounts` alone is answered without a prompt once a site is connected | Connect sends `wallet_requestPermissions` (EIP-2255) first, so the wallet asks with its current account. A refusal is a refusal; wallets without the method fall back to `eth_requestAccounts`. Disconnect revokes the permission (`47dbe8c`) | e2e: two connect/disconnect rounds; a refused prompt leaves the site disconnected |
+
+**Residual risk for review.** Issue 3 is detected after a transaction is sent, not before. A wallet that signs with an account other than the one it reports can still send one transaction from that account. The contract bounds the effect:
+
+- `propose` from a non-signer reverts with `NotAuthorized`;
+- approvals are checked against the current signers;
+- `createAccount` commits to the creator, so a vault created by another account gets another address, which the app reads from the receipt.
+
+The cost is gas from the unexpected account.
+
+## Signing path: what the user is shown
+
+| # | Symptom | Fix | Tests |
+|---|---|---|---|
+| 5 | A preset proposal (19 self-calls) listed the vault 19 times, the function 18 times and the same warning 19 times | Each contract appears once, in call order. Repeated functions are grouped (`groupRepeats`: `setSelfCallDelay(bytes4,uint64) ×18`), and identical warnings appear once (`00fef9a`) | `packages/sdk/test/decode-review.test.ts` |
+| 6 | "Removes a timelock delay" was shown for a default delay that was already zero | The warning is shown only when the delay being cleared is non-zero now (`delayAlreadyZero`, read through the vault's current configuration) (`00fef9a`) | Personal preset on a new vault: no removal warning; with a 1-hour default delay: the warning |
+| 7 | Fees below 0.00000001 LITHO showed as "0 LITHO" | They read "< 0.00000001 LITHO"; a zero gas price still reads 0 (`00fef9a`) | `packages/sdk/test/simulate-policy.test.ts` |
+| 8 | Addresses were shown in 0x, unlike Thanos Wallet | Every displayed address is `litho1…`, with 0x as the secondary form. Inputs take either form. What is encoded and signed is unchanged: the 20-byte address (`580692d`) | `packages/sdk` address tests (checksum, case and prefix errors refused) |
+
+## Connection paths
+
+| # | Symptom | Fix | Tests |
+|---|---|---|---|
+| 9 | Phones could not connect: no extension, and WalletConnect was not configured on the server | Staging uses Thanos Wallet's Reown project for WalletConnect by default. On phones, the connect dialog pairs with the Thanos Wallet app through its deep link (`thanoswallet://wc?uri=…`), and the app is opened before each request (`onWalletRequest`). The WalletConnect provider keeps its chain lock (`0725739`) | `packages/app-core/test/core.test.ts` (`isMobileBrowser`, `thanosAppLink`); `packages/walletconnect/test/provider.test.ts`; e2e with an iPhone profile |
+
+## Indexer API and staging
+
+| # | Change | Why | Tests |
+|---|---|---|---|
+| 10 | CORS allows `https://thanos.fi` and `null` by default (overridable) | Thanos MultiSig calls the indexer from thanos.fi and from the desktop app, whose `file://` pages send `Origin: null`. **For review:** `null` is also what sandboxed iframes and local files send. The API serves public chain data and takes signature submissions that are verified against the vault's signers, with no cookies or credentials (`23c2a15`) | `services/indexer/test/indexer.test.ts`: configured origins echoed, others get no header, preflight methods |
+| 11 | Behind Cloudflare, rate limits would have counted Cloudflare's edges | The proxy trusts `CF-Connecting-IP` only from Cloudflare's published ranges, and sends the indexer the visitor's address (`229a5cf`) | deploy-staging checks the public URLs from outside |
+
+## Deployment tooling
+
+These three were found before the Mainnet deployment and fixed before it ran.
+
+| # | Issue | Fix |
+|---|---|---|
+| 12 | The Mainnet approval gate required the record's commit to equal the checkout's HEAD, but the record is committed after the commit it approves, so no deployment could pass | The approved commit must be an ancestor, with no change under `packages/contracts/contracts` since, in addition to the sources hash (`26a2f2a`) |
+| 13 | The deploy job checked out one commit, so the gate could not find the approved commit | Full history is fetched; the gate test no longer reads the committed record (`100c265`) |
+| 14 | Repository artifact storage was full, so a successful Mainnet deployment would have stranded its record | The deploy job opens the record's pull request itself, and the artifact is a non-fatal copy. Released as tag v1.0.1: same approved commit and contracts (`12543ec`) |
+
+## UI only
+
+These don't change what is signed:
+
+- responsive phone and tablet layouts (`325de90`, `517416a`, `7203ea8`);
+- a custom dropdown replacing the native one (`6e37bdb`). The page's CSP (`style-src 'self'`) blocks the inline styles Radix injects. Every e2e flow picks options through the new component;
+- sizing changes.

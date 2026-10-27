@@ -1,8 +1,7 @@
 # Independent audit handoff
 
-Everything an external auditor needs to review the Litho Vault system before mainnet funding
-(Tasklist §14). Send the audit package (below) for the version tag to be audited; this file is its
-starting document.
+Everything an external auditor needs to review the Litho Vault system (Tasklist §14). Send the audit
+package (below) for the commit or tag to be audited; this file is its starting document.
 
 ## The audit package
 
@@ -13,8 +12,8 @@ One zip per commit or tag, built by `scripts/audit-package.sh` or the **audit-pa
 |---|---|
 | `source/` | The repository at that commit (`git archive`) |
 | `build/` | Compiler log, build fingerprint (compiler, settings, SHA-256 of the sources, runtime code hashes), contract sizes, ABIs |
-| `results/` | Full output of the contract tests, coverage (with the HTML report), the LEP100-15 behaviour suite, fuzzing at 500 runs per property, Slither (text and JSON), SDK and deployment-tooling tests |
-| `docs/` | This file, the security test matrix, the LEP100-15 profile and requirement-by-requirement status, the M2/M3 review, migration plan, incident response, key ceremony, launch runbook, user guide |
+| `results/` | Full output of the contract tests, coverage (with the HTML report), the LEP100-15 behaviour suite, fuzzing at 500 runs per property, Slither (text and JSON), the SDK and deployment-tooling tests, the wallet-session, WalletConnect, indexer, monitor and app tests, the typecheck, the browser tests, and the changes since the deployed build |
+| `docs/` | This file, the issue log since the previous package, the security test matrix, the LEP100-15 profile and requirement-by-requirement status, the M2/M3 review, migration plan, incident response, key ceremony, launch runbook, Mainnet approval, published addresses, the Mainnet deployment record and its approval, user guide |
 | `SHA256SUMS` | Checksums of every file |
 
 `README.md` in the zip summarises the commit, toolchain and every result. The sources SHA-256 in it
@@ -22,10 +21,23 @@ must match the mainnet deployment record (the key ceremony checks this).
 
 ## Status at handoff
 
-- Lithosphere Mainnet (chain 9005) is live. Litho Vault's system contracts are **not yet deployed**
-  to it: deployment follows this audit, from the audited tag, through the key ceremony, and only once
-  the findings and their acceptance are recorded and approved ([MAINNET_APPROVAL.md](MAINNET_APPROVAL.md)).
-  Handing over this package does not by itself establish acceptance.
+- **Litho Vault v1.0.1 is deployed on Lithosphere Mainnet (chain 9005)** since 2026-10-18, block
+  12525735: factory `0x9842b6449764Fe12b277aA5E46f57a4E0Ee541c4`, account implementation
+  `0x0d3A04E3956D2d912E45AD701faFD4F735737E02`, all addresses and code hashes in
+  [ADDRESSES.md](ADDRESSES.md). Bytecode, immutables and wiring were verified against the build;
+  sources SHA-256 `73b5964c…bdf95b`.
+- It launched **without an external audit**: the chain owner (Lithosphere Foundation) and the
+  technical approver accepted launching on the internal review and the previous audit package
+  (`fbc5bae`), recorded as an accepted risk in the approval record
+  ([MAINNET_APPROVAL.md](MAINNET_APPROVAL.md), `approvals-mainnet-9005.json`). This audit reviews the
+  deployed system.
+- **The contract sources in this package are the deployed ones**: nothing under
+  `packages/contracts/contracts` changed since the approved commit, and the sources SHA-256 in the
+  package README matches the deployment record. The changes since are in the apps, SDK, services and
+  tooling; [ISSUE_LOG.md](ISSUE_LOG.md) lists the issues found and fixed, with their tests.
+- The system contracts have no owner, admin, pause or upgrade path. A contract finding is fixed in a
+  new account version and factory; existing vaults move with the migration tooling
+  ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)). App, SDK and service findings ship directly.
 - LEP100-15 is a draft (KaJ Labs, `KaJLabs/lithic`), with 12 encoding values still open and no
   official conformance suite. This is an **EVM implementation of the draft**, not a certified or
   native Lithic/LithoVM implementation. The choices for the open values are in
@@ -64,7 +76,10 @@ something other than what they see:
 | `packages/sdk/src/decode.ts`, `review.ts`, `simulate.ts`, `inspect.ts` | The 14-field review, the unknown-call warning, simulation |
 | `packages/sdk/src/address.ts`, `calls.ts` | `litho1…` addresses (bech32, BIP-173), shown for people's accounts as Thanos Wallet does: decoding must give exactly the account typed, with any checksum, case or prefix error refused. Everything encoded and signed is the 20-byte address |
 | `packages/sdk/src/ecosystem.ts`, `token-lists/` | Only contract-verified token-list entries are offered; testnet addresses never apply to chain 9005 |
-| `packages/sdk/src/browser.ts`, `wallet.ts`, `packages/walletconnect/src` | Wallet discovery (EIP-6963), chain checks, WalletConnect chain lock |
+| `packages/sdk/src/browser.ts`, `wallet.ts`, `packages/walletconnect/src` | Wallet discovery (EIP-6963), chain checks, WalletConnect chain lock, the phone deep links to the Thanos Wallet app |
+| `packages/app-core/src/session.ts`, `hooks.ts` | The wallet session: the account shown follows `eth_accounts`, an announced account that differs blocks signing, `signerFor` checks before every signature, each transaction uses the live session, and the sending account (`from`, read from the chain) is compared with the account shown ([ISSUE_LOG.md](ISSUE_LOG.md) #1–#4) |
+| `packages/sdk/src/errors.ts` | Wallet errors shown as the wallet's own message, revert data decoded |
+| `services/indexer/src` (API) | Public read API and signature submission; CORS allows `https://thanos.fi` and `null` by default ([ISSUE_LOG.md](ISSUE_LOG.md) #10) |
 | `apps/extension/src/thanos-bridge.ts` | Extension signing bridge (exact-origin tab matching) |
 | `apps/desktop/electron` | Electron security settings |
 
@@ -104,6 +119,11 @@ FUZZ_RUNS=500 npm run test:fuzz -w @litho-vault/contracts
 npm run fingerprint -w @litho-vault/launch          # compiler, settings, sources SHA-256, code hashes
 npm test -w @litho-vault/launch                     # deployment verification, domain separation, rehearsal
 npm test -w @litho-vault/sdk                        # signing path, decoding, litho1 addresses
+npm test -w @litho-vault/app-core                   # wallet session, account checks
+npm test -w @litho-vault/walletconnect              # WalletConnect provider, chain lock
+npm test -w @litho-vault/indexer                    # indexer API, CORS, signature submission
+npm run typecheck                                   # every workspace
+npm run test:e2e -w @litho-vault/web                # browser tests: wallet flows against a local chain
 scripts/audit-package.sh                            # all of the above, packaged with checksums
 ```
 
@@ -115,6 +135,7 @@ Static analysis: Slither 0.11.6 runs in CI with `--fail-medium`; triaged detecto
 
 ## Reports and prior findings
 
+- [ISSUE_LOG.md](ISSUE_LOG.md): issues found and fixed since the previous package (wallet session, review screen, connection paths, indexer API, deployment tooling), with root causes and tests.
 - [SECURITY_TEST_MATRIX.md](SECURITY_TEST_MATRIX.md): contract test matrix, Slither triage, fixed issues, known limits.
 - [CONFORMANCE_REPORT.md](CONFORMANCE_REPORT.md): all 108 vectors with expected and actual results.
 - [LEP100_15_EVM_PROFILE.md](LEP100_15_EVM_PROFILE.md), [LEP100_15_COMPLIANCE.md](LEP100_15_COMPLIANCE.md): how this implementation reads the draft standard.
@@ -148,6 +169,10 @@ Static analysis: Slither 0.11.6 runs in CI with `--fail-medium`; triaged detecto
 5. Factory salt derivation (commits to creator, salt and initial configuration): front-running and
    address prediction.
 6. The apps' signing path above: whether a user can be shown one thing and sign another.
+7. The wallet session (`app-core/session.ts`, `hooks.ts`): a wallet that reports one account and
+   signs with another is detected after sending (ISSUE_LOG.md, residual risk under #3); whether any
+   flow can still sign from an account other than the one shown before that check.
+8. The indexer API's CORS allowance for `Origin: null` and its signature-submission endpoint.
 
 ## Contacts
 
