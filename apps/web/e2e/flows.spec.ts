@@ -428,6 +428,16 @@ test.describe("Litho Vault main flows", () => {
     await expect(watcher.getByTestId("review")).toBeVisible();
     await expect(watcher.getByTestId("approve")).toHaveCount(0);
     await expect(watcher.getByTestId("execute")).toHaveCount(0);
+
+    // Building and reviewing a batch stays available (useful to hand off to a real signer), but
+    // Propose is disabled with an explanation instead of reaching the chain as a raw NotAuthorized
+    // revert ("This address is not allowed to do that on this vault").
+    await watcher.goto(`/#/v/${vault}/new`);
+    await watcher.getByTestId("draft-to").fill(Wallet.createRandom().address);
+    await watcher.getByTestId("draft-amount").fill("0.1");
+    await expect(watcher.getByTestId("review-action")).toHaveText("LITHO transfer");
+    await expect(watcher.getByTestId("propose-watch-only")).toBeVisible();
+    await expect(watcher.getByTestId("propose")).toBeDisabled();
   });
 });
 

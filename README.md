@@ -22,6 +22,7 @@ Mainnet deployment and funding follow the independent audit ([docs/LAUNCH_RUNBOO
 | [KEY_CEREMONY.md](docs/KEY_CEREMONY.md) | Mainnet deployer key ceremony and record |
 | [INCIDENT_RESPONSE.md](docs/INCIDENT_RESPONSE.md) | Incident playbooks and template |
 | [MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md) | Moving a vault to a future contract version: planner, steps, verification |
+| [AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md) | Automated agents (Quantts or any other) on a vault: envelope setup, the headless SDK path, a verified end-to-end test |
 | [AUDIT_HANDOFF.md](docs/AUDIT_HANDOFF.md) | Scope, threat model, review priorities and reproduction steps for the external audit; the audit package (`scripts/audit-package.sh`, workflow **audit-package**) |
 | [SECURITY_TEST_MATRIX.md](docs/SECURITY_TEST_MATRIX.md) | Contract security tests and Slither triage (Milestone 1) |
 | [SECURITY_REVIEW_M2_M3.md](docs/SECURITY_REVIEW_M2_M3.md) | Security review and hardening of the apps and services |

@@ -979,6 +979,24 @@ select.input {
   flex: none;
 }
 
+.coin-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+  margin-right: 0.35em;
+}
+
+.amount {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
 .table a {
   color: var(--primary);
   text-decoration: none;

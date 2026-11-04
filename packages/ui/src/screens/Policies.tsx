@@ -227,7 +227,7 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
       </Card>
       <ErrorText error={error} />
       <FreezeCard snapshot={snapshot} />
-      {pending && <ProposeModal vault={snapshot.address} calls={pending.calls} title={pending.title} onClose={() => setPending(null)} />}
+      {pending && <ProposeModal vault={snapshot.address} snapshot={snapshot} calls={pending.calls} title={pending.title} onClose={() => setPending(null)} />}
     </div>
   );
 }

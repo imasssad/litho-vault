@@ -183,6 +183,31 @@ export function Identicon({ address, size = 20 }: { address: string; size?: numb
   );
 }
 
+/** Deterministic color for a symbol, stable everywhere it is shown (not from the chain or any
+ *  address, since an untrusted token's symbol is just text — see Registry.symbolClash). */
+function symbolHue(symbol: string): number {
+  let h = 0;
+  for (let i = 0; i < symbol.length; i++) h = (h * 31 + symbol.charCodeAt(i)) >>> 0;
+  return h % 360;
+}
+
+/**
+ * A small coin badge next to an amount or a token picker row: the symbol's first letter on a
+ * color unique to that symbol, so the same token reads the same color everywhere in the app.
+ * LITHO, the native asset, always gets the brand color. No image, no fetch — this app loads
+ * nothing from outside its own origin, so there is no per-token logo to download.
+ */
+export function CoinIcon({ symbol, size = 16 }: { symbol: string; size?: number }) {
+  const px = Math.round(size * UI_SCALE);
+  const upper = (symbol || "?").trim().toUpperCase();
+  const background = upper === "LITHO" ? "var(--primary)" : `hsl(${symbolHue(upper)}, 60%, 40%)`;
+  return (
+    <span className="coin-icon" style={{ width: px, height: px, fontSize: Math.round(px * 0.56), background }} title={symbol} aria-hidden="true">
+      {upper.slice(0, 1) || "?"}
+    </span>
+  );
+}
+
 /**
  * An address with its trusted label (if any), copy and the explorer link. Every address (people,
  * vaults, contracts, tokens) shows as litho1…, as in Thanos Wallet. 0x… is the secondary form: its
@@ -276,6 +301,7 @@ export function TxLink({ hash }: { hash: string }) {
 export function Amount({ value, decimals = 18, symbol = "LITHO" }: { value: bigint; decimals?: number; symbol?: string }) {
   return (
     <span className="amount">
+      <CoinIcon symbol={symbol} size={14} />
       {formatAmount(value, decimals)} {symbol}
     </span>
   );

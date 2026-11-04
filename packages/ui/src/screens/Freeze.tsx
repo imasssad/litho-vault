@@ -130,7 +130,7 @@ export function FreezeCard({ snapshot }: { snapshot: VaultSnapshot }) {
         </>
       )}
       <ErrorText error={error ?? tx.error} />
-      {pending && <ProposeModal vault={snapshot.address} calls={pending.calls} title={pending.title} onClose={() => setPending(null)} />}
+      {pending && <ProposeModal vault={snapshot.address} snapshot={snapshot} calls={pending.calls} title={pending.title} onClose={() => setPending(null)} />}
     </Card>
   );
 }

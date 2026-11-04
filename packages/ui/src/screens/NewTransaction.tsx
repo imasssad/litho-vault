@@ -1,7 +1,7 @@
 import { keccak256, toUtf8Bytes } from "ethers";
 import { useEffect, useMemo, useState } from "react";
-import { buildCalls, draftId, parseAbi, parseCallBatch, useApp, useDraftReview, type DraftCall } from "@litho-vault/app-core";
-import { MAX_CALLS, ZERO_HASH, delayForCalls, parseDuration, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { buildCalls, draftId, parseAbi, parseCallBatch, roleOf, useApp, useDraftReview, type DraftCall } from "@litho-vault/app-core";
+import { MAX_CALLS, ZERO_HASH, delayForCalls, parseDuration, shortAccount, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressInput, Button, Card, ErrorText, Field, Loading, Select, TextInput } from "../components/common";
 import { usePropose } from "../components/ProposeModal";
 import { ReviewPanel, useAcknowledgement } from "../components/ReviewPanel";
@@ -156,7 +156,12 @@ function DraftEditor({ draft, onChange }: { draft: DraftCall; onChange: (d: Draf
 }
 
 export function NewTransaction({ snapshot }: { snapshot: VaultSnapshot }) {
-  const { registry } = useApp();
+  const { registry, session } = useApp();
+  // Building and reviewing a batch is useful read-only (a watcher can prepare one for a real
+  // signer to paste into "Load a prepared batch"); only sending it to the chain needs a signer —
+  // otherwise it reverts on-chain as NotAuthorized, shown as a raw, confusing toast.
+  const role = roleOf(snapshot, session?.address);
+  const canPropose = role === "signer" || role === "agent";
   const [drafts, setDrafts] = useState<DraftCall[]>(() => [blank("native")]);
   const [addKind, setAddKind] = useState<Exclude<DraftCall["kind"], "prebuilt">>("native");
   const [note, setNote] = useState("");
@@ -262,11 +267,18 @@ export function NewTransaction({ snapshot }: { snapshot: VaultSnapshot }) {
           <ErrorText error={review.error} />
           {review.data && <ReviewPanel review={review.data} />}
           {ack.box}
+          {!canPropose && (
+            <p className="muted" data-testid="propose-watch-only">
+              {session?.address
+                ? `${shortAccount(session.address)} is ${role === "guardian" ? "a recovery guardian" : "not a signer"} of this vault — connect with a signer to propose.`
+                : "Connect a wallet that is a signer of this vault to propose."}
+            </p>
+          )}
           <div className="actions">
             <Button
               kind="primary"
               testId="propose"
-              disabled={!review.data || !review.current || !ack.allowed || pending !== null || expiryError !== null}
+              disabled={!canPropose || !review.data || !review.current || !ack.allowed || pending !== null || expiryError !== null}
               onClick={() =>
                 void propose(calls, "Propose transaction", {
                   metadataHash: note.trim() ? keccak256(toUtf8Bytes(note.trim())) : ZERO_HASH,

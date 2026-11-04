@@ -1,27 +1,34 @@
 import { getAddress, isAddress } from "ethers";
-import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { VaultAppProvider, accountProblem, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
-import { parseChainId, shortAccount, toLithoAddress } from "@litho-vault/sdk";
-import { Button, TxLink } from "./components/common";
+import { parseChainId, shortAccount, toLithoAddress, type VaultSnapshot } from "@litho-vault/sdk";
+import { Button, Loading, TxLink } from "./components/common";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { ConnectDialog, useAutoReconnect } from "./connect/ConnectDialog";
 import type { PlatformOptions } from "./platform";
 import { Link, match, navigate, useRoute } from "./router";
-import { AgentsAI } from "./screens/AgentsAI";
-import { CreateVault } from "./screens/CreateVault";
-import { History } from "./screens/History";
-import { ImportVault } from "./screens/ImportVault";
-import { NewTransaction } from "./screens/NewTransaction";
-import { Overview } from "./screens/Overview";
-import { Policies } from "./screens/Policies";
-import { ProposalDetail } from "./screens/ProposalDetail";
-import { Proposals } from "./screens/Proposals";
-import { Recovery } from "./screens/Recovery";
-import { Settings } from "./screens/Settings";
-import { AddressBook } from "./screens/AddressBook";
-import { Signers } from "./screens/Signers";
-import { VaultList } from "./screens/VaultList";
 import { VaultLayout } from "./screens/VaultLayout";
+
+/**
+ * Every other screen loads on first visit, not at startup: the first paint (vault list, connect)
+ * used to wait on all fourteen screens' code and their only-there dependencies (ABI decoders, the
+ * batch builder, QR/CSV handling) in one bundle. Each named export becomes its own chunk, fetched
+ * once and cached by the browser from then on; `Routes` renders them behind one `Suspense`.
+ */
+const AgentsAI = lazy(() => import("./screens/AgentsAI").then((m) => ({ default: m.AgentsAI })));
+const CreateVault = lazy(() => import("./screens/CreateVault").then((m) => ({ default: m.CreateVault })));
+const History = lazy(() => import("./screens/History").then((m) => ({ default: m.History })));
+const ImportVault = lazy(() => import("./screens/ImportVault").then((m) => ({ default: m.ImportVault })));
+const NewTransaction = lazy(() => import("./screens/NewTransaction").then((m) => ({ default: m.NewTransaction })));
+const Overview = lazy(() => import("./screens/Overview").then((m) => ({ default: m.Overview })));
+const Policies = lazy(() => import("./screens/Policies").then((m) => ({ default: m.Policies })));
+const ProposalDetail = lazy(() => import("./screens/ProposalDetail").then((m) => ({ default: m.ProposalDetail })));
+const Proposals = lazy(() => import("./screens/Proposals").then((m) => ({ default: m.Proposals })));
+const Recovery = lazy(() => import("./screens/Recovery").then((m) => ({ default: m.Recovery })));
+const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
+const AddressBook = lazy(() => import("./screens/AddressBook").then((m) => ({ default: m.AddressBook })));
+const Signers = lazy(() => import("./screens/Signers").then((m) => ({ default: m.Signers })));
+const VaultList = lazy(() => import("./screens/VaultList").then((m) => ({ default: m.VaultList })));
 
 function WalletButton({ platform }: { platform: PlatformOptions }) {
   const { session, setSession, config, store } = useApp();
@@ -155,6 +162,35 @@ class ScreenBoundary extends Component<{ path: string; children: ReactNode }, { 
   }
 }
 
+/** The tab content for an open vault, in its own Suspense: switching tabs loads only that tab's
+ *  chunk, with the vault header and tab bar (VaultLayout, not lazy) staying on screen throughout,
+ *  rather than the whole page flashing to a generic loader on every tab click. */
+function VaultTab({ snapshot, sub }: { snapshot: VaultSnapshot; sub: string }) {
+  const proposal = match("/proposals/:id", sub);
+  if (proposal && /^\d+$/.test(proposal.id!)) return <ProposalDetail key={proposal.id} snapshot={snapshot} id={BigInt(proposal.id!)} />;
+  switch (sub) {
+    case "":
+    case "/":
+      return <Overview snapshot={snapshot} />;
+    case "/proposals":
+      return <Proposals snapshot={snapshot} />;
+    case "/new":
+      return <NewTransaction snapshot={snapshot} />;
+    case "/signers":
+      return <Signers snapshot={snapshot} />;
+    case "/policies":
+      return <Policies snapshot={snapshot} />;
+    case "/recovery":
+      return <Recovery snapshot={snapshot} />;
+    case "/agents":
+      return <AgentsAI snapshot={snapshot} />;
+    case "/history":
+      return <History snapshot={snapshot} />;
+    default:
+      return <p>Not found</p>;
+  }
+}
+
 function Routes() {
   const path = useRoute();
   const vaultMatch = match("/v/:address", path.split("/").slice(0, 3).join("/"));
@@ -167,31 +203,11 @@ function Routes() {
       // Keyed by address and proposal, so no state (a snapshot, collected signatures, an
       // acknowledgement) carries over from one vault or proposal to the next.
       <VaultLayout key={getAddress(address)} address={getAddress(address)} path={path.split("?")[0]!}>
-        {(snapshot) => {
-          const proposal = match("/proposals/:id", sub);
-          if (proposal && /^\d+$/.test(proposal.id!)) return <ProposalDetail key={proposal.id} snapshot={snapshot} id={BigInt(proposal.id!)} />;
-          switch (sub) {
-            case "":
-            case "/":
-              return <Overview snapshot={snapshot} />;
-            case "/proposals":
-              return <Proposals snapshot={snapshot} />;
-            case "/new":
-              return <NewTransaction snapshot={snapshot} />;
-            case "/signers":
-              return <Signers snapshot={snapshot} />;
-            case "/policies":
-              return <Policies snapshot={snapshot} />;
-            case "/recovery":
-              return <Recovery snapshot={snapshot} />;
-            case "/agents":
-              return <AgentsAI snapshot={snapshot} />;
-            case "/history":
-              return <History snapshot={snapshot} />;
-            default:
-              return <p>Not found</p>;
-          }
-        }}
+        {(snapshot) => (
+          <Suspense fallback={<Loading what="Loading" />}>
+            <VaultTab snapshot={snapshot} sub={sub} />
+          </Suspense>
+        )}
       </VaultLayout>
     );
   }
@@ -267,7 +283,9 @@ function Shell({ platform }: { platform: PlatformOptions }) {
         </header>
         <main className="content">
           <ScreenBoundary path={path}>
-            <Routes />
+            <Suspense fallback={<Loading what="Loading" />}>
+              <Routes />
+            </Suspense>
           </ScreenBoundary>
         </main>
       </div>

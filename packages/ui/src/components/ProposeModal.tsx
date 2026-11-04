@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useApp, useDraftReview, useTransaction } from "@litho-vault/app-core";
-import { LithoVault, proposalIdFromReceipt, type Call } from "@litho-vault/sdk";
+import { roleOf, useApp, useDraftReview, useTransaction } from "@litho-vault/app-core";
+import { LithoVault, proposalIdFromReceipt, shortAccount, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { navigate } from "../router";
 import { Button, ErrorText, Loading, Modal } from "./common";
 import { ReviewPanel, useAcknowledgement } from "./ReviewPanel";
@@ -27,23 +27,36 @@ export function usePropose(vaultAddress: string) {
   return { ...tx, propose };
 }
 
-/** Shows the full review of a batch before proposing it (used by every settings screen). */
-export function ProposeModal({ vault, calls, title, onClose }: { vault: string; calls: Call[]; title: string; onClose: () => void }) {
+/**
+ * Shows the full review of a batch before proposing it (used by every settings screen). Those
+ * screens already show their own trigger only to a signer; `snapshot` lets the modal re-check
+ * that live, so an account switched away after opening — but before confirming — is caught here
+ * too, instead of reaching the chain as a raw NotAuthorized revert.
+ */
+export function ProposeModal({ vault, snapshot, calls, title, onClose }: { vault: string; snapshot: VaultSnapshot; calls: Call[]; title: string; onClose: () => void }) {
+  const { session } = useApp();
   const review = useDraftReview(vault, calls);
   const { propose, pending, error } = usePropose(vault);
   const ack = useAcknowledgement(review.data);
   const [sent, setSent] = useState(false);
+  const role = roleOf(snapshot, session?.address);
+  const canPropose = role === "signer" || role === "agent";
   return (
     <Modal title={title} onClose={onClose}>
       {review.loading && !review.data && <Loading what="Checking and simulating" />}
       <ErrorText error={review.error} />
       {review.data && <ReviewPanel review={review.data} />}
       {ack.box}
+      {!canPropose && (
+        <p className="muted" data-testid="propose-watch-only">
+          {session?.address ? `${shortAccount(session.address)} is no longer a signer of this vault.` : "Connect a wallet that is a signer of this vault."}
+        </p>
+      )}
       <div className="actions">
         <Button
           kind="primary"
           testId="confirm-propose"
-          disabled={!review.data || !review.current || !ack.allowed || pending !== null || sent}
+          disabled={!canPropose || !review.data || !review.current || !ack.allowed || pending !== null || sent}
           onClick={async () => {
             setSent(true);
             const id = await propose(calls, title);
