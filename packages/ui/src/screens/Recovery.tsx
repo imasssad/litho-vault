@@ -5,6 +5,7 @@ import {
   RecoveryGuardClient,
   SignerType,
   adminCalls,
+  displayAccount,
   formatDuration,
   formatTimestamp,
   isHumanSigner,
@@ -116,7 +117,7 @@ export function Recovery({ snapshot }: { snapshot: VaultSnapshot }) {
         <Card title="Start a recovery (guardian)">
           <div className="grid-2">
             <Field label="Signer to replace">
-              <Select value={oldSigner} options={[{ value: "", label: "Choose…" }, ...humans.map((s) => ({ value: s.address, label: s.address }))]} onChange={setOldSigner} />
+              <Select value={oldSigner} options={[{ value: "", label: "Choose…" }, ...humans.map((s) => ({ value: s.address, label: displayAccount(s.address) }))]} onChange={setOldSigner} />
             </Field>
             <Field label="New address">
               <AddressInput value={newSigner} onChange={setNewSigner} />

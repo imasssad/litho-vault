@@ -7,6 +7,7 @@ import {
   AI_MODE_LABEL,
   NATIVE_ASSET,
   adminCalls,
+  displayAccount,
   formatTimestamp,
   parseAmount,
   shortAccount,
@@ -106,7 +107,7 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
       {snapshot.agents.length > 0 && (
         <Card title="Agent envelope">
           <Field label="Agent">
-            <Select value={agent} options={snapshot.agents.map((a) => ({ value: a.address, label: a.address }))} onChange={selectAgent} />
+            <Select value={agent} options={snapshot.agents.map((a) => ({ value: a.address, label: displayAccount(a.address) }))} onChange={selectAgent} />
           </Field>
           <h3>Check permissions</h3>
           <div className="grid-3">

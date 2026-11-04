@@ -918,7 +918,7 @@ select.input {
   font-weight: 600;
 }
 
-/* Full view: the litho1 address, and under it the 0x form, smaller and quieter. */
+/* Full view: the litho1 address, label, copy and explorer link. */
 .address-full {
   align-items: flex-start;
 }
@@ -939,30 +939,6 @@ select.input {
 
 .address-form .mono {
   overflow-wrap: anywhere;
-}
-
-.address-secondary .mono {
-  font-size: 0.86em;
-  color: var(--faint);
-}
-
-/* Compact view: flips this address between litho1 and 0x. */
-.address-switch {
-  padding: 1px 7.5px;
-  border: 1px solid var(--border);
-  border-radius: 7.5px;
-  background: transparent;
-  color: var(--faint);
-  font: inherit;
-  font-size: 0.78em;
-  line-height: 1.5;
-  cursor: pointer;
-}
-
-.address-switch:hover,
-.address-switch[aria-pressed="true"] {
-  color: var(--primary);
-  border-color: var(--primary);
 }
 
 .explorer-link {
@@ -1357,8 +1333,7 @@ tr.me td {
 }
 
 .vault-header .address,
-.vault-header .mono,
-.vault-header .address-secondary .mono {
+.vault-header .mono {
   color: rgba(255, 255, 255, 0.82);
 }
 

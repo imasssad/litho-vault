@@ -13,7 +13,6 @@ import {
   isLithoAddress,
   parseAddress,
   shortAccount,
-  shortEvmAddress,
   toLithoAddress,
   type SignerType,
   type Warning,
@@ -94,8 +93,9 @@ export function TextInput(props: {
 }
 
 /**
- * Address input: takes litho1… or 0x… (the same address), shows the other form and the address-book
- * label as you type. Picks fill in litho1…. Consumers parse the value with `parseAddress`.
+ * Address input: takes litho1… (also accepts a pasted 0x… address, converted on the spot — 0x is
+ * never shown). Confirms a pasted 0x address with its litho1… form, and the address-book label as
+ * you type. Picks fill in litho1…. Consumers parse the value with `parseAddress`.
  */
 export function AddressInput({
   value,
@@ -115,8 +115,8 @@ export function AddressInput({
   const v = value.trim();
   const parsed = parseAddress(v);
   const label = parsed ? registry.lookup(parsed)?.label : null;
-  // The form the user did not type, so both are visible before anything is proposed.
-  const other = parsed ? (isLithoAddress(v) ? parsed : toLithoAddress(parsed)) : null;
+  // Confirms a pasted 0x address with its litho1 form; nothing extra once it already reads litho1.
+  const other = parsed && !isLithoAddress(v) ? toLithoAddress(parsed) : null;
   // Picked rather than pasted: a recipient from the address book, a token from the known list.
   const book =
     picks === "tokens"
@@ -127,7 +127,7 @@ export function AddressInput({
         ];
   return (
     <div className="address-input">
-      <TextInput value={value} onChange={onChange} placeholder={placeholder ?? "litho1… or 0x…"} testId={testId} mono />
+      <TextInput value={value} onChange={onChange} placeholder={placeholder ?? "litho1…"} testId={testId} mono />
       {book.length > 0 && (
         <Select
           className="book-pick"
@@ -210,12 +210,11 @@ export function CoinIcon({ symbol, size = 16 }: { symbol: string; size?: number 
 
 /**
  * An address with its trusted label (if any), copy and the explorer link. Every address (people,
- * vaults, contracts, tokens) shows as litho1…, as in Thanos Wallet. 0x… is the secondary form: its
- * own line under the litho1 address in full views, and the "0x" switch in compact ones.
+ * vaults, contracts, tokens) shows as litho1…, as in Thanos Wallet — the only form Litho Vault
+ * ever displays. The 0x form is never shown; it is only ever an internal signing detail.
  */
 export function AddressText({ address, full }: { address: string; full?: boolean }) {
   const { registry, config } = useApp();
-  const [showEvm, setShowEvm] = useState(false);
   const a = parseAddress(address);
   if (!a) return <span className="mono">{address}</span>;
   const label = registry.lookup(a)?.label;
@@ -228,7 +227,7 @@ export function AddressText({ address, full }: { address: string; full?: boolean
   );
   if (full) {
     return (
-      <span className="address address-full" title={`${litho}\n${a}`}>
+      <span className="address address-full" title={litho}>
         <Identicon address={a} size={18} />
         {label && <span className="address-label">{label}</span>}
         <span className="address-forms">
@@ -237,30 +236,16 @@ export function AddressText({ address, full }: { address: string; full?: boolean
             <CopyButton text={litho} label="⧉" />
             {explorer}
           </span>
-          <span className="address-form address-secondary">
-            <span className="mono" data-testid="address-evm">{a}</span>
-            <CopyButton text={a} label="⧉" />
-          </span>
         </span>
       </span>
     );
   }
-  const shown = showEvm ? a : litho;
   return (
-    <span className="address" title={`${litho}\n${a}`}>
+    <span className="address" title={litho}>
       <Identicon address={a} size={18} />
       {label && <span className="address-label">{label}</span>}
-      <span className="mono">{showEvm ? shortEvmAddress(a, 6) : shortAccount(a, 6)}</span>
-      <CopyButton text={shown} label="⧉" />
-      <button
-        type="button"
-        className="address-switch"
-        aria-pressed={showEvm}
-        title={showEvm ? "Show the litho1 address" : "Show the 0x address"}
-        onClick={() => setShowEvm((x) => !x)}
-      >
-        {showEvm ? "litho1" : "0x"}
-      </button>
+      <span className="mono">{shortAccount(a, 6)}</span>
+      <CopyButton text={litho} label="⧉" />
       {explorer}
     </span>
   );

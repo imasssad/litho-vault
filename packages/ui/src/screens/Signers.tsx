@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { roleOf, useApp } from "@litho-vault/app-core";
-import { isAnyAddress, SIGNER_TYPE_DESCRIPTION, SignerType, adminCalls, formatTimestamp, isHumanSigner, shortAccount, type Call, type VaultSnapshot } from "@litho-vault/sdk";
+import { displayAccount, isAnyAddress, SIGNER_TYPE_DESCRIPTION, SignerType, adminCalls, formatTimestamp, isHumanSigner, shortAccount, type Call, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressInput, AddressText, Badge, Button, Card, Field, Select, SignerTypeBadge } from "../components/common";
 import { ProposeModal } from "../components/ProposeModal";
 
@@ -122,7 +122,7 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
             <p className="field-hint">Swaps one address for another in the same slot and type (e.g. a lost or rotated key).</p>
             <div className="grid-2">
               <Field label="Current signer">
-                <Select value={replaceOld} options={[{ value: "", label: "Choose…" }, ...snapshot.signers.map((s) => ({ value: s.address, label: s.address }))]} onChange={setReplaceOld} />
+                <Select value={replaceOld} options={[{ value: "", label: "Choose…" }, ...snapshot.signers.map((s) => ({ value: s.address, label: displayAccount(s.address) }))]} onChange={setReplaceOld} />
               </Field>
               <Field label="New address">
                 <AddressInput value={replaceNew} onChange={setReplaceNew} />

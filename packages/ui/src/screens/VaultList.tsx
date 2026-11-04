@@ -102,7 +102,7 @@ export function VaultList() {
                   <Link to={`/v/${v.address}`} className="vault-link">
                     {v.name}
                   </Link>
-                  <span className="mono muted small" title={`${displayAccount(v.address)}\n${v.address}`}>{shortAccount(v.address, 8)}</span>
+                  <span className="mono muted small" title={displayAccount(v.address)}>{shortAccount(v.address, 8)}</span>
                 </div>
                 <VaultRowStats summary={summary.get(v.address.toLowerCase())} loading={dashboard.loading && !dashboard.data} />
                 <Link to={`/v/${v.address}`} className="btn btn-secondary btn-small">

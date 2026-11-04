@@ -89,7 +89,7 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
           <span
             className="wallet-address"
             data-testid="wallet-address"
-            title={session.address ? `${toLithoAddress(session.address)}\n${session.address}` : undefined}
+            title={session.address ? toLithoAddress(session.address) : undefined}
           >
             {session.address ? shortAccount(session.address) : "Watch only"}
           </span>

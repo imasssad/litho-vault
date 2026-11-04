@@ -1,7 +1,7 @@
 import { devices, expect, test } from "@playwright/test";
 import { Wallet, formatEther, parseEther } from "ethers";
 // The address module alone: the SDK index also loads JSON token lists, which Node needs import attributes for.
-import { shortAccount, shortEvmAddress, toLithoAddress } from "../../../packages/sdk/src/address";
+import { shortAccount, toLithoAddress } from "../../../packages/sdk/src/address";
 import { addressOf, choose, createVaultViaUi, fund, increaseTime, injectWallet, provider, signerPage, state } from "./fixtures";
 
 const ALICE = 1;
@@ -312,7 +312,7 @@ test.describe("Litho Vault main flows", () => {
 
     await alice.goto(`/#/v/${vault}/new`);
     await alice.getByTestId("draft-to").fill(lithoPayee);
-    await expect(alice.getByTestId("draft-to-hint")).toContainText(payee); // the other form is shown before proposing
+    await expect(alice.getByTestId("draft-to-hint")).toHaveCount(0); // litho1 typed directly: no 0x hint, ever
     await alice.getByTestId("draft-amount").fill("0.25");
     await expect(alice.getByTestId("review-action")).toHaveText("LITHO transfer");
     await expect(alice.getByTestId("review-simulation")).toContainText("succeeded");
@@ -327,27 +327,32 @@ test.describe("Litho Vault main flows", () => {
     expect(await alice.evaluate(() => window.localStorage.getItem("litho-vault:user-data:v1") ?? "")).toContain(payee);
   });
 
-  test("every address shows as litho1 first, with 0x as the secondary form", async ({ browser }) => {
+  test("every address shows only as litho1 — 0x never appears", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     await expect(alice.getByTestId("wallet-address")).toHaveText(shortAccount(addressOf(ALICE)));
+    await expect(alice.getByTestId("wallet-address")).not.toContainText("0x");
 
-    // Full view (Settings): the contract's litho1 address, and its 0x form under it.
+    // Full view (Settings): just the contract's litho1 address, nothing else.
     await alice.goto("/#/settings");
     const factory = alice.getByTestId("contract-Vault factory");
     await expect(factory.getByTestId("address-litho")).toHaveText(toLithoAddress(state.factory));
-    await expect(factory.getByTestId("address-evm")).toHaveText(state.factory);
+    await expect(factory.getByTestId("address-evm")).toHaveCount(0);
+    await expect(factory).not.toContainText("0x");
 
-    // Compact view: litho1, and the 0x switch shows the other form.
+    // Compact view: litho1 only, no 0x switch.
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 1);
     await expect(alice.getByTestId("vault-header")).toContainText(toLithoAddress(vault));
     await alice.goto(`/#/v/${vault}/signers`);
     // Signers are listed in vault order: Alice, then Bob.
     const bob = alice.getByTestId("signer-table").locator("tbody tr").nth(1).locator(".address");
     await expect(bob.locator(".mono")).toHaveText(shortAccount(addressOf(BOB), 6));
-    await bob.getByRole("button", { name: "0x", exact: true }).click();
-    await expect(bob.locator(".mono")).toHaveText(shortEvmAddress(addressOf(BOB), 6));
-    await bob.getByRole("button", { name: "litho1", exact: true }).click();
-    await expect(bob.locator(".mono")).toHaveText(shortAccount(addressOf(BOB), 6));
+    await expect(bob.getByRole("button", { name: "0x", exact: true })).toHaveCount(0);
+    await expect(bob).not.toContainText("0x");
+
+    // Pasting a 0x address still works (the SDK still signs with it) — it's just shown as litho1.
+    await alice.goto(`/#/v/${vault}/new`);
+    await alice.getByTestId("draft-to").fill(addressOf(BOB));
+    await expect(alice.getByTestId("draft-to-hint")).toHaveText(toLithoAddress(addressOf(BOB)));
   });
 
   test("on a phone: the menu folds into a button, and no screen is wider than the phone", async ({ browser }) => {
