@@ -147,7 +147,9 @@ jobs:
 
   web:
     name: Web app — build and browser tests
-    runs-on: ubuntu-latest
+    # Pinned: @playwright/test does not yet support installing chromium on the newer
+    # ubuntu-latest image (ubuntu26.04-x64) — https://github.com/microsoft/playwright/issues (checked 2026-11-04).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -171,7 +173,9 @@ jobs:
 
   extension:
     name: Browser extension — browser tests, build and package
-    runs-on: ubuntu-latest
+    # Pinned: @playwright/test does not yet support installing chromium on the newer
+    # ubuntu-latest image (ubuntu26.04-x64) — https://github.com/microsoft/playwright/issues (checked 2026-11-04).
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -195,7 +199,9 @@ jobs:
 
   desktop:
     name: Desktop — build and Electron security test (Linux)
-    runs-on: ubuntu-latest
+    # Pinned: @playwright/test does not yet support installing chromium on the newer
+    # ubuntu-latest image (ubuntu26.04-x64) — https://github.com/microsoft/playwright/issues (checked 2026-11-04).
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       # Any non-empty value (even "0") skips the download, so unset it for this job.
