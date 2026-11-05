@@ -80,7 +80,7 @@ describe("mainnet approval (docs/MAINNET_APPROVAL.md)", () => {
     schema: 1,
     chainId: 9005,
     build: { tag: "v1.0.1", commit: "c".repeat(40), sourcesSha256: "a".repeat(64) },
-    audit: { auditor: "Auditor", report: "audit/final.pdf", reportSha256: "b".repeat(64), openFindings: 0, acceptedRisks: [], acceptedBy: "Lithosphere Foundation", acceptedOn: "2026-11-02" },
+    audit: { auditor: "Auditor", external: true, report: "audit/final.pdf", reportSha256: "b".repeat(64), openFindings: 0, acceptedRisks: [], acceptedBy: "Lithosphere Foundation", acceptedOn: "2026-11-02" },
     deployer: { address: "0x5fbdb2315678afecb367f032d93f642f64180aa3", fundedBy: "Lithosphere Foundation treasury" },
     deploymentPlan: { document: "docs/LAUNCH_RUNBOOK.md, docs/KEY_CEREMONY.md", approvedOn: "2026-11-03" },
     initialSettings: { ownerOrAdmin: "none" },
@@ -107,6 +107,18 @@ describe("mainnet approval (docs/MAINNET_APPROVAL.md)", () => {
     expect(approvalProblems(null, expected)).toEqual(["The approval record is not a JSON object"]);
     expect(approvalProblems({ ...record(), build: { ...record().build, commit: "e".repeat(40) } }, expected).join()).toMatch(/e+ is not in this checkout's history/);
     expect(approvalProblems({ ...record(), build: { ...record().build, commit: "v1.0.1" } }, expected).join()).toMatch(/full 40-character hash/);
+  });
+
+  it("an internal review needs audit.external named false and the decision recorded as an accepted risk", () => {
+    const internal = record();
+    delete (internal.audit as { external?: boolean }).external;
+    expect(approvalProblems(internal, expected).join()).toMatch(/audit\.external: true only for/);
+
+    const unexplained = { ...record(), audit: { ...record().audit, external: false, acceptedRisks: [] } };
+    expect(approvalProblems(unexplained, expected).join()).toMatch(/audit\.acceptedRisks:.*must be named here/);
+
+    const explained = { ...record(), audit: { ...record().audit, external: false, acceptedRisks: ["No external audit before launch; internal review accepted as a risk"] } };
+    expect(approvalProblems(explained, expected)).toEqual([]);
   });
 
   it("approves a later checkout of the approved commit only while the contract sources are unchanged", () => {

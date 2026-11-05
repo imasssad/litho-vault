@@ -547,24 +547,43 @@ export class Indexer {
       c.getFunction("proposalCount").staticCall(at),
       c.getFunction("getSigners").staticCall(at),
     ]);
-    const row = store.get<{ threshold: number; min_human: number; config_epoch: number; proposal_count: number }>("SELECT threshold, min_human, config_epoch, proposal_count FROM vaults WHERE address = ?", vault);
+    const row = store.get<{ threshold: number; min_human: number; config_epoch: number; proposal_count: number; created_block: number }>(
+      "SELECT threshold, min_human, config_epoch, proposal_count, created_block FROM vaults WHERE address = ?",
+      vault,
+    );
     if (!row) return [];
     const diffs: string[] = [];
     if (row.threshold !== Number(threshold)) diffs.push(`threshold ${row.threshold} → ${threshold}`);
     if (row.min_human !== Number(minHuman)) diffs.push(`minHuman ${row.min_human} → ${minHuman}`);
     if (row.config_epoch !== Number(epoch)) diffs.push(`epoch ${row.config_epoch} → ${epoch}`);
-    if (row.proposal_count > Number(count)) diffs.push(`proposalCount ${row.proposal_count} → ${count}`);
+    // An overcount is self-correcting once the chain catches up; an undercount means this vault's
+    // proposal/calls rows are actually missing (a gap in the event ingest) and must be backfilled,
+    // not just have its counter raised, or a client reading those rows would still see too few.
+    if (row.proposal_count !== Number(count)) diffs.push(`proposalCount ${row.proposal_count} → ${count}`);
     const indexed = store.all<{ signer: string; type: number }>("SELECT signer, type FROM signers WHERE vault = ? ORDER BY signer", vault);
     const actual = (signers as string[]).map((s, i) => ({ signer: getAddress(s), type: Number(types[i]) })).sort((a, b) => (a.signer < b.signer ? -1 : 1));
     if (JSON.stringify(indexed) !== JSON.stringify(actual)) diffs.push("signer set differs");
     if (diffs.length) {
+      if (row.proposal_count < Number(count)) await this.backfillProposals(vault, row.created_block);
       store.transaction(() => {
-        store.run("UPDATE vaults SET threshold = ?, min_human = ?, config_epoch = ?, proposal_count = MIN(proposal_count, ?) WHERE address = ?", Number(threshold), Number(minHuman), Number(epoch), Number(count), vault);
+        store.run("UPDATE vaults SET threshold = ?, min_human = ?, config_epoch = ?, proposal_count = ? WHERE address = ?", Number(threshold), Number(minHuman), Number(epoch), Number(count), vault);
         store.run("DELETE FROM signers WHERE vault = ?", vault);
         for (const s of actual) store.run("INSERT INTO signers(vault, signer, type, since_block) VALUES(?,?,?,?)", vault, s.signer, s.type, this.lastBlock);
       });
       this.log(`Reconciled ${vault}: ${diffs.join(", ")}`);
     }
     return diffs;
+  }
+
+  /**
+   * Re-reads every `ProposalCreated` log for `vault` since its creation and replays it through the
+   * normal per-log handling, so a gap in the original ingest (an undercounted `proposal_count`) is
+   * filled in with the actual missing proposal and call rows, not just a corrected number.
+   */
+  private async backfillProposals(vault: string, createdBlock: number) {
+    const topic = accountInterface.getEvent("ProposalCreated")!.topicHash;
+    const logs = await this.opts.provider.getLogs({ address: vault, topics: [topic], fromBlock: createdBlock, toBlock: this.lastBlock });
+    const vaults = new Set([vault.toLowerCase()]);
+    for (const log of logs) await this.onLog(log, vaults);
   }
 }

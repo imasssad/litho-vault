@@ -115,9 +115,11 @@ export function createApi(opts: ApiOptions): Server {
   const shared = opts.shared ?? new MemoryState();
   const cacheSeconds = opts.cacheSeconds ?? 15;
   const log = opts.log ?? (() => {});
-  // If the shared store is unreachable, serve rather than refuse everyone (fail open), and say so.
+  // If the shared store is unreachable, serve cached reads rather than refuse everyone (fail
+  // open), and say so — but rate limiting falls back to a local, per-process token bucket instead
+  // of unconditionally allowing every request, so an outage cannot be used to bypass quotas.
   let storeDown = false;
-  const guarded = async <T>(what: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
+  const guarded = async <T>(what: string, fn: () => Promise<T>, fallback: () => Promise<T> | T): Promise<T> => {
     try {
       const value = await fn();
       if (storeDown) log(`shared store recovered (${what})`);
@@ -126,10 +128,12 @@ export function createApi(opts: ApiOptions): Server {
     } catch (error) {
       if (!storeDown) log(`shared store unavailable (${what}): ${(error as Error).message}`);
       storeDown = true;
-      return fallback;
+      return fallback();
     }
   };
-  const allow = (ip: string, cost = 1) => guarded("rate limit", () => shared.take(`ip:${ip}`, cost, rateLimit), true);
+  const localLimiter = new MemoryState();
+  const allow = (ip: string, cost = 1) =>
+    guarded("rate limit", () => shared.take(`ip:${ip}`, cost, rateLimit), () => localLimiter.take(`ip:${ip}`, cost, rateLimit));
 
   const cors = (req: IncomingMessage): Record<string, string> => {
     const origin = req.headers.origin;
@@ -372,10 +376,10 @@ export function createApi(opts: ApiOptions): Server {
         if (!route.cache) return send(res, 200, await route.handler(m, url, req), headers);
         // Keyed by the last indexed block: a new block makes every older entry unreachable.
         const key = `api:${opts.chainId}:${store.getMeta("lastBlock") ?? -1}:${url.pathname}${url.search}`;
-        const hit = await guarded("cache read", () => shared.get(key), null);
+        const hit = await guarded("cache read", () => shared.get(key), () => null);
         if (hit !== null) return send(res, 200, null, { ...headers, "x-cache": "hit" }, hit);
         const json = toJson(await route.handler(m, url, req));
-        await guarded("cache write", () => shared.set(key, json, cacheSeconds), undefined);
+        await guarded("cache write", () => shared.set(key, json, cacheSeconds), () => undefined);
         return send(res, 200, null, { ...headers, "x-cache": "miss" }, json);
       }
       throw new HttpError(404, "Not found");

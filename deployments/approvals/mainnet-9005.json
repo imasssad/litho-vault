@@ -8,6 +8,7 @@
   },
   "audit": {
     "auditor": "Internal review, no external audit: contract test suite, LEP100-15 conformance suite, fuzzing and Slither",
+    "external": false,
     "report": "litho-vault-audit-fbc5bae5c680.zip (scripts/audit-package.sh at commit fbc5bae; sent to the client 2026-10-15)",
     "reportSha256": "76f2025ae8954c93adbca35350b9df94325dd500c2012e781d25d1eb907ccfe4",
     "openFindings": 0,

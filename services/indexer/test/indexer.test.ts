@@ -19,7 +19,7 @@ import {
   type ProvenanceReceipt,
 } from "@litho-vault/sdk";
 import { account, addresses, createVault, increaseTime, keys, provider } from "../../../packages/sdk/test/helpers";
-import { Indexer, Store, clientAddress, createApi, redactUrls } from "../src";
+import { Indexer, Store, clientAddress, createApi, redactUrls, type SharedState } from "../src";
 
 const alice = account(1);
 const bob = account(2);
@@ -273,6 +273,28 @@ describe("indexing", () => {
     expect(store.all("SELECT signer FROM signers WHERE vault = ?", vault)).toHaveLength(5);
   });
 
+  it("reconciles an undercounted proposalCount by backfilling the missing proposal and call rows, not just the number", async () => {
+    const { LithoVault } = await import("@litho-vault/sdk");
+    const lv = new LithoVault(vault, { provider });
+    const id = proposalIdFromReceipt(await (await lv.withSigner(alice).propose([callBuilders.native(alice.address, 1n)])).wait());
+    await sync();
+    expect(store.get("SELECT 1 FROM proposals WHERE vault = ? AND id = ?", vault, Number(id))).toBeTruthy();
+    // Simulate a gap in the original ingest: the ProposalCreated event, and the proposal/call rows
+    // derived from it, never made it in (so the counter never reached this proposal either).
+    const before = store.get<{ proposal_count: number }>("SELECT proposal_count FROM vaults WHERE address = ?", vault)!.proposal_count;
+    store.run("DELETE FROM calls WHERE vault = ? AND proposal_id = ?", vault, Number(id));
+    store.run("DELETE FROM proposals WHERE vault = ? AND id = ?", vault, Number(id));
+    store.run("DELETE FROM events WHERE vault = ? AND name = 'ProposalCreated' AND proposal_id = ?", vault, Number(id));
+    store.run("UPDATE vaults SET proposal_count = ? WHERE address = ?", before - 1, vault);
+
+    const diffs = await indexer.reconcile(vault);
+    expect(diffs).toEqual(expect.arrayContaining([`proposalCount ${before - 1} → ${before}`]));
+    expect(store.get<{ proposal_count: number }>("SELECT proposal_count FROM vaults WHERE address = ?", vault)!.proposal_count).toBe(before);
+    expect(store.get("SELECT 1 FROM proposals WHERE vault = ? AND id = ?", vault, Number(id))).toBeTruthy();
+    expect(store.all("SELECT 1 FROM calls WHERE vault = ? AND proposal_id = ?", vault, Number(id))).toHaveLength(1);
+    expect(await indexer.reconcile(vault)).toEqual([]);
+  });
+
   describe("API", () => {
     let base: string;
     let server: ReturnType<typeof createApi>;
@@ -370,6 +392,28 @@ describe("indexing", () => {
       const codes = [];
       for (let i = 0; i < 5; i++) codes.push((await fetch(url)).status);
       await new Promise<void>((r) => limited.close(() => r()));
+      expect(codes).toEqual([200, 200, 200, 429, 429]);
+    });
+
+    it("still bounds request rates with a local fallback when the shared rate-limit store is down", async () => {
+      const broken: SharedState = {
+        kind: "memory",
+        take: () => Promise.reject(new Error("store unavailable")),
+        get: () => Promise.resolve(null),
+        set: () => Promise.resolve(),
+        lock: () => Promise.resolve(true),
+        ping: () => Promise.resolve(false),
+        close: () => Promise.resolve(),
+      };
+      const limited = createApi({ store, provider, chainId: 31337n, rateLimit: 3, shared: broken });
+      await new Promise<void>((r) => limited.listen(0, "127.0.0.1", r));
+      const url = `http://127.0.0.1:${(limited.address() as AddressInfo).port}/health`;
+      const codes = [];
+      for (let i = 0; i < 5; i++) codes.push((await fetch(url)).status);
+      await new Promise<void>((r) => limited.close(() => r()));
+      // Every call hits the broken store first (always rejects) and falls back to the local
+      // limiter, which has the same 3-per-minute capacity — not the unconditional "allow" the
+      // fallback used to be.
       expect(codes).toEqual([200, 200, 200, 429, 429]);
     });
   });

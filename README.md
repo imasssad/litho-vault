@@ -24,6 +24,7 @@ Mainnet deployment and funding follow the independent audit ([docs/LAUNCH_RUNBOO
 | [MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md) | Moving a vault to a future contract version: planner, steps, verification |
 | [AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md) | Automated agents (Quantts or any other) on a vault: envelope setup, the headless SDK path, a verified end-to-end test |
 | [AUDIT_HANDOFF.md](docs/AUDIT_HANDOFF.md) | Scope, threat model, review priorities and reproduction steps for the external audit; the audit package (`scripts/audit-package.sh`, workflow **audit-package**) |
+| [AUTHA_SOURCE_REVIEW_RESPONSE.md](docs/AUTHA_SOURCE_REVIEW_RESPONSE.md) | Response to the 2026-11-02 Autha source review: each finding verified against source, what shipped, and what's blocked on contract size or a product decision |
 | [SECURITY_TEST_MATRIX.md](docs/SECURITY_TEST_MATRIX.md) | Contract security tests and Slither triage (Milestone 1) |
 | [SECURITY_REVIEW_M2_M3.md](docs/SECURITY_REVIEW_M2_M3.md) | Security review and hardening of the apps and services |
 | [CONFORMANCE_REPORT.md](docs/CONFORMANCE_REPORT.md) | All 108 LEP100-15 behaviour vectors and results |

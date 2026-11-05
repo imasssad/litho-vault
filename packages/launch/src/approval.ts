@@ -18,6 +18,13 @@ export interface MainnetApproval {
   build: { tag: string; commit: string; sourcesSha256: string };
   audit: {
     auditor: string;
+    /**
+     * Whether `auditor` is an independent third party. An internal review (self-audit, in-house
+     * tooling, an AI-generated or unsigned source review) is never audit-equivalent: it can
+     * accept a deployment only as an explicit, named risk in `acceptedRisks`, never silently
+     * through a nonempty `auditor` string alone.
+     */
+    external: boolean;
     report: string;
     reportSha256: string;
     /** Findings neither fixed in this build nor accepted as risks: must be 0. */
@@ -73,10 +80,16 @@ export function approvalProblems(record: unknown, expected: ApprovalExpectation)
 
   const a = r.audit;
   if (!text(a?.auditor)) problems.push("audit.auditor");
+  if (typeof a?.external !== "boolean") {
+    problems.push("audit.external: true only for an independent third-party auditor, false for an internal or unsigned review");
+  }
   if (!text(a?.report)) problems.push("audit.report: where the final report is");
   if (!/^[0-9a-f]{64}$/.test(String(a?.reportSha256 ?? ""))) problems.push("audit.reportSha256: SHA-256 of the final report");
   if (a?.openFindings !== 0) problems.push("audit.openFindings must be 0 (each finding fixed in this build or listed in audit.acceptedRisks)");
   if (!Array.isArray(a?.acceptedRisks)) problems.push("audit.acceptedRisks: a list, empty when no risk was accepted");
+  else if (a.external === false && a.acceptedRisks.length === 0) {
+    problems.push("audit.acceptedRisks: audit.external is false, so the decision to deploy without an independent audit must be named here, not left implicit");
+  }
   if (!text(a?.acceptedBy)) problems.push("audit.acceptedBy: who accepted the findings");
   if (!DATE.test(String(a?.acceptedOn ?? ""))) problems.push("audit.acceptedOn: YYYY-MM-DD");
 
