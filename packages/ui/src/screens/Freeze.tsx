@@ -22,7 +22,8 @@ export function FrozenBanner({ snapshot }: { snapshot: VaultSnapshot }) {
   if (!snapshot.freeze.frozen) return null;
   return (
     <div className="frozen-banner" role="alert" data-testid="frozen-banner">
-      <strong>Emergency freeze until {formatTimestamp(snapshot.freeze.frozenUntil)}.</strong> Outgoing transfers and contract calls are blocked. Signers can still change
+      <strong>Emergency freeze until {formatTimestamp(snapshot.freeze.frozenUntil)}.</strong> No new proposal — a transfer, token approval or any other call — can execute
+      from this vault (allowances and signatures it already gave before the freeze are not affected; see Emergency freeze below). Signers can still change
       the configuration (for example, rotate a compromised key) and can lift the freeze early with an approved proposal on the Policies page.
     </div>
   );
@@ -63,8 +64,10 @@ export function FreezeCard({ snapshot }: { snapshot: VaultSnapshot }) {
         <span data-testid="freeze-status">{describeFreeze(snapshot.freeze, snapshot.blockTimestamp)}</span>
       </p>
       <p className="field-hint">
-        If a key may be compromised, signers can freeze the vault at once, without a proposal. While frozen, nothing leaves the vault: no transfers, token approvals or
-        contract calls. Configuration changes still work, so the owners can replace the key. A freeze ends by itself (at most 7 days) or earlier
+        If a key may be compromised, signers can freeze the vault at once, without a proposal. While frozen, the vault itself cannot act: no proposal — a transfer, token
+        approval or any other contract call — can execute. It does <strong>not</strong> revoke a token allowance or an EIP-712/EIP-1271 approval the vault already gave or
+        signed before the freeze: an external contract or spender holding one from before can still use it, so revoke those separately if that's part of your response.
+        Configuration changes still work, so the owners can replace the key. A freeze ends by itself (at most 7 days) or earlier
         through an approved proposal, and the signers who started one cannot start another until the cooldown has passed.
       </p>
 

@@ -34,11 +34,25 @@ or the supporting services. Fill in the contacts before launch and rehearse one 
 ## Playbooks
 
 **A signer key is compromised (a vault owner reports it)**
-1. The other signers cancel every pending proposal the attacker created or approved (cancel is not delayed).
-2. Propose `replaceSigner(compromised, new)` or `removeSigner`; approve with the remaining signers.
+1. If the vault has emergency freeze enabled, any signer votes to freeze it (not a proposal, not
+   delayed) while the rest of this playbook runs — it buys time, it does not replace the steps
+   below. **Scope it correctly to the owners**: freeze stops the vault's *own* calls (any proposal —
+   transfer, token approval, anything else — cannot execute). It does **not** revoke a token
+   allowance or an EIP-712/EIP-1271 approval the vault already gave or signed before the freeze: an
+   external contract or spender already holding one can still use it. If the compromised key already
+   approved something before the freeze, check for a live allowance or a usable signature from it
+   (step 2b) — freezing does not undo that.
+2. The other signers cancel every pending proposal the attacker created or approved (cancel is not delayed).
+   2b. Check whether the compromised key, before being removed, left behind a usable token
+   allowance granted to an attacker-controlled address, or a signed hash an external contract would
+   still accept (`isValidSignature`); revoke or address each one directly (it is not covered by
+   steps 1 or 3).
+3. Propose `replaceSigner(compromised, new)` or `removeSigner`; approve with the remaining signers.
    The configuration change bumps the epoch, voiding every pending approval, including the attacker's.
-3. If the owners cannot reach the threshold, the guardians start recovery; owners cancel any recovery
+4. If the owners cannot reach the threshold, the guardians start recovery; owners cancel any recovery
    request they did not expect.
+5. Once the compromised key is replaced, lift the freeze (an approved proposal, not delayed) if one
+   was started in step 1.
 
 **A malicious proposal is pending**
 1. Any signer who sees it: do not approve. The proposer can cancel directly; any proposal can be
