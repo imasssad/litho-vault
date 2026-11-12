@@ -26,9 +26,10 @@ describe("14 · Emergency freeze (LEP100-15 §74)", function () {
     await deployer.sendTransaction({ to: addr, value: ethers.parseEther("5") });
     const freeze = system.freezeGuard;
     const freezeAddr = await freeze.getAddress();
-    /** Settings go through an ordinary approved proposal that calls the FreezeGuard. */
-    const configure = (c: ReturnType<typeof config>, quorum = [alice, bob]) =>
-      governBatch(account, quorum, [call(freezeAddr, freeze.interface.encodeFunctionData("setConfig", [c]))]);
+    /** Settings go through an ordinary approved proposal that self-calls `configureFreeze`: a
+     * direct proposal call to FreezeGuard.setConfig is refused (AV-05), so this is the only path. */
+    const configure = async (c: ReturnType<typeof config>, quorum = [alice, bob]) =>
+      governBatch(account, quorum, [await selfCall(account, "configureFreeze", [c])]);
     return { ...system, account, addr, freeze, freezeAddr, configure, deployer, alice, bob, carol, guardian, agent, eve, newKey };
   }
 
@@ -198,7 +199,7 @@ describe("14 · Emergency freeze (LEP100-15 §74)", function () {
     const parentAddr = await parent.getAddress();
     const child = await createAccount(f.factory, [parentAddr, f.carol.address], [SignerType.CONTRACT, SignerType.KEY], 1, 1, ethers.id("child"));
     const childAddr = await child.getAddress();
-    await governBatch(child, [f.carol], [call(f.freezeAddr, f.freeze.interface.encodeFunctionData("setConfig", [config({ threshold: 1 })]))]);
+    await governBatch(child, [f.carol], [await selfCall(child, "configureFreeze", [config({ threshold: 1 })])]);
     await governBatch(parent, [f.alice, f.bob], [call(f.freezeAddr, f.freeze.interface.encodeFunctionData("freeze", [childAddr]))]);
     expect(await f.freeze.isFrozen(childAddr)).to.equal(true);
   });

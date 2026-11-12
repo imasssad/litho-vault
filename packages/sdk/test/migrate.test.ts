@@ -69,7 +69,7 @@ describe("migration to a new contract version", () => {
     const snap0 = await old.snapshot();
     const denied = Wallet.createRandom().address;
     await run(old, [
-      freezeCalls(snap0.freezeGuard).configure({ enabled: true, threshold: 2, duration: 86_400n, cooldown: 3_600n }),
+      freezeCalls(old.address, snap0.freezeGuard).configure({ enabled: true, threshold: 2, duration: 86_400n, cooldown: 3_600n }),
       a.setAssetLimit(NATIVE_ASSET, parseEther("1"), parseEther("2")),
       a.setAssetLimit(addresses.token, 0n, parseEther("500")),
       a.setTargetAllowed(addresses.token, true),
@@ -138,7 +138,7 @@ describe("migration to a new contract version", () => {
     const { vault } = await createVault(keys(1, 2), 1, 1, parseEther("1"));
     const next = await deployNextVersion();
     const snap = await vault.snapshot();
-    const pid = proposalIdFromReceipt(await (await vault.withSigner(alice).propose([freezeCalls(snap.freezeGuard).configure({ enabled: true, threshold: 1, duration: 3_600n, cooldown: 0n })])).wait());
+    const pid = proposalIdFromReceipt(await (await vault.withSigner(alice).propose([freezeCalls(vault.address, snap.freezeGuard).configure({ enabled: true, threshold: 1, duration: 3_600n, cooldown: 0n })])).wait());
     await (await vault.withSigner(alice).execute(pid)).wait();
     const freezer = new (await import("../src")).FreezeGuardClient(snap.freezeGuard, provider, alice);
     await (await freezer.vote(vault.address)).wait();

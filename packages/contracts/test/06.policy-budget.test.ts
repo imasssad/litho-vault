@@ -224,13 +224,13 @@ describe("06b · Measured outflows (hardening)", function () {
       await selfCall(acc, "setAgentTarget", [agent.address, tk, true]),
       await selfCall(acc, "setAgentSelector", [agent.address, tacSel, true]),
     ]);
-    const id = await proposeAndApprove(acc, agent, [call(tk, tac(t, frank.address, 5n))], [alice]);
-    await expect(acc.connect(alice).execute(id))
-      .to.be.revertedWithCustomError(acc, "UndeclaredOutflow")
-      .withArgs(tk, 0n, 5n);
-    // With a second human instead, the agent is not needed and the (limited) outflow is charged.
-    await acc.connect(bob).approve(id);
-    await acc.connect(agent).revoke(id);
+    // transferAndCall's spend cannot be decoded, so an agent is refused outright at propose time
+    // (AV-01), even though its target and selector are both explicitly allowed.
+    await expect(acc.connect(agent).propose([call(tk, tac(t, frank.address, 5n))], 0, 0, ZERO_HASH))
+      .to.be.revertedWithCustomError(acc, "AgentUnaccountedCall")
+      .withArgs(agent.address, tacSel);
+    // A human does not need the agent at all; the (limited, measured) outflow is simply charged.
+    const id = await proposeAndApprove(acc, alice, [call(tk, tac(t, frank.address, 5n))], [bob]);
     await acc.connect(alice).execute(id);
     expect(await acc.spentPerDay(tk, await acc.currentDay())).to.equal(5n);
     void deployer;
@@ -243,6 +243,31 @@ describe("06b · Measured outflows (hardening)", function () {
     await govern(account, [alice, bob], "setAssetLimit", [b, 1n, 1n]);
     const id = await proposeAndApprove(account, alice, [call(b, broken.interface.encodeFunctionData("ping"))], [bob]);
     await account.connect(bob).execute(id);
+  });
+
+  it("a balance that goes from readable to unreadable within one execution is caught, but does not brick the account", async function () {
+    const { account, alice, bob, frank } = await loadFixture(outflowFixture);
+    const flaky = await (await ethers.getContractFactory("FlakyBalanceToken")).deploy();
+    const f = await flaky.getAddress();
+    await flaky.mint(await account.getAddress(), 1000n);
+    await govern(account, [alice, bob], "setAssetLimit", [f, 0, 10_000n]);
+    // sneakyTransfer is a selector the spend decoder does not recognize, so the outflow is only
+    // declared via the post-batch balance read — which this same batch then breaks.
+    const id = await proposeAndApprove(
+      account,
+      alice,
+      [call(f, flaky.interface.encodeFunctionData("sneakyTransfer", [frank.address, 5n])), call(f, flaky.interface.encodeFunctionData("setBroken", [true]))],
+      [bob],
+    );
+    await expect(account.connect(alice).execute(id))
+      .to.be.revertedWithCustomError(account, "LimitedAssetBalanceUnreadable")
+      .withArgs(f);
+    // The whole batch reverted, including setBroken, so the token is still readable — but even
+    // if it had been left broken, governance must still be able to recover: a proposal whose
+    // calls do not touch the broken asset's balance (here, dropping its limit) must still execute.
+    await flaky.setBroken(true);
+    await govern(account, [alice, bob], "setAssetLimit", [f, 0, 0]);
+    expect(await account.limitedAssets()).to.deep.equal([]);
   });
 
   it("tracks limited tokens (add, remove) and caps them at 16", async function () {

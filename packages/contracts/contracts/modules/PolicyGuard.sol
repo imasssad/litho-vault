@@ -111,11 +111,19 @@ abstract contract PolicyGuard is LithoVaultBase {
         }
     }
 
-    /// @dev A token whose `balanceOf` fails or returns malformed data reads as zero, so it can only
-    /// ever look like an inflow, never make execution revert.
+    /// @dev Sentinel for a token whose `balanceOf` cannot be read. No real ERC-20 supply reaches
+    /// `type(uint256).max`, so a single `uint256` carries this without a second snapshot array.
+    /// Reading it as zero (the old behavior) would hide a real decrease from the measured-outflow
+    /// guard (see BudgetGuard); reverting unconditionally instead would let one limited asset that
+    /// stops being readable (e.g. a self-destructed or upgraded-away token) permanently block
+    /// every future execution on this account, including the proposal that would remove its limit.
+    /// BudgetGuard's `_chargeSpends` only reverts when a balance that *was* readable before the
+    /// batch stops being readable after it — the actual case this guards against.
+    uint256 internal constant BALANCE_UNREADABLE = type(uint256).max;
+
     function _tokenBalance(address token) internal view returns (uint256) {
         (bool ok, bytes memory ret) = token.staticcall(abi.encodeWithSelector(0x70a08231, address(this)));
-        return ok && ret.length >= 32 ? abi.decode(ret, (uint256)) : 0;
+        return ok && ret.length >= 32 ? abi.decode(ret, (uint256)) : BALANCE_UNREADABLE;
     }
 
     function _checkTargets(Call[] calldata calls) internal view {

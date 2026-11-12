@@ -17,6 +17,15 @@ import {AgentPermission, AssetLimit, Call, SignerType, Spend} from "../core/Lith
 /// - Removing or replacing an agent bumps its generation, so re-adding it later does not revive
 ///   old allowlists or limits.
 abstract contract AgentGuard is LithoVaultBase {
+    // Mirrors PolicyGuard's selectors: the only calldata shapes the budget system can read an
+    // amount out of. An agent call with any other selector cannot be accounted for, so it is
+    // refused outright below rather than allowed through on the hope that the measured-outflow
+    // guard (BudgetGuard) catches it after the fact.
+    bytes4 private constant AGENT_ERC20_TRANSFER = 0xa9059cbb;
+    bytes4 private constant AGENT_ERC20_TRANSFER_FROM = 0x23b872dd;
+    bytes4 private constant AGENT_ERC20_APPROVE = 0x095ea7b3;
+    bytes4 private constant AGENT_ERC20_INCREASE_ALLOWANCE = 0x39509351;
+
     mapping(address agent => AgentPermission) internal _agentPermission;
     mapping(address agent => uint256) public agentGeneration;
     mapping(address agent => mapping(uint256 generation => mapping(address target => bool))) internal _agentTarget;
@@ -39,6 +48,7 @@ abstract contract AgentGuard is LithoVaultBase {
     error AgentTargetNotAllowed(address agent, address target); // LEP15_AGENT_NOT_AUTHORIZED
     error AgentSelectorNotAllowed(address agent, bytes4 selector); // LEP15_AGENT_NOT_AUTHORIZED
     error AgentLimitExceeded(address agent, address asset, uint256 amount, uint256 limit); // LEP15_AGENT_LIMIT_EXCEEDED
+    error AgentUnaccountedCall(address agent, bytes4 selector);
 
     modifier onlyAgentSigner(address agent) {
         if (signerType[agent] != SignerType.AGENT) revert NotAgent(agent);
@@ -132,6 +142,12 @@ abstract contract AgentGuard is LithoVaultBase {
             if (!_agentTarget[agent][generation][target]) revert AgentTargetNotAllowed(agent, target);
             bytes4 selector = _storedSelector(calls[i].data);
             if (!_agentSelector[agent][generation][selector]) revert AgentSelectorNotAllowed(agent, selector);
+            if (
+                selector != bytes4(0) && selector != AGENT_ERC20_TRANSFER && selector != AGENT_ERC20_TRANSFER_FROM
+                    && selector != AGENT_ERC20_APPROVE && selector != AGENT_ERC20_INCREASE_ALLOWANCE
+            ) {
+                revert AgentUnaccountedCall(agent, selector);
+            }
         }
         Spend[] storage spends = _proposalSpends[id];
         for (uint256 i; i < spends.length; ++i) {

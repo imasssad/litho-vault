@@ -511,6 +511,8 @@ function describeAdmin(fn: AdminFunction, v: Result, ctx: DecodeContext): string
     }
     case "cancelRecovery":
       return `Cancel recovery request #${display(v[0])}`;
+    case "configureFreeze":
+      return describeFreezeCall("setConfig", v, ctx)!;
     case "approveHash":
       return `${v[1] ? "Sign" : "Withdraw signature of"} hash ${String(v[0]).slice(0, 18)}… as this vault (EIP-1271)`;
     case "cancel":
@@ -564,6 +566,9 @@ function adminWarnings(fn: AdminFunction, v: Result): Omit<Warning, "callIndex">
       break;
     case "setAIConfig":
       if (Number((v[0] as Result)[0]) === 0) out.push({ level: "warning", code: "ai-off", message: "Turns off AI assessments" });
+      break;
+    case "configureFreeze":
+      if (!(v[0] as Result)[0]) out.push({ level: "warning", code: "freeze-off", message: "Turns off the emergency freeze for this vault" });
       break;
     case "approveHash":
       if (v[1]) {

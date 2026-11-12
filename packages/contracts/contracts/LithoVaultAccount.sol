@@ -13,6 +13,7 @@ import {
     AIConfig,
     OutflowSnapshot,
     Call,
+    FreezeConfig,
     Proposal,
     ProposalStatus,
     RecoveryConfig,
@@ -21,6 +22,7 @@ import {
     Spend
 } from "./core/LithoVaultTypes.sol";
 import {AITransactionGuard} from "./guards/AITransactionGuard.sol";
+import {FreezeGuard} from "./guards/FreezeGuard.sol";
 import {RecoveryGuard} from "./guards/RecoveryGuard.sol";
 import {AgentGuard} from "./modules/AgentGuard.sol";
 import {BudgetGuard} from "./modules/BudgetGuard.sol";
@@ -111,6 +113,11 @@ contract LithoVaultAccount is
             // change this account's AI or recovery settings without the self-call timelock, the
             // epoch bump or the guardian check, so they are only reachable through self-calls.
             if (target == address(0) || target == address(aiGuard) || target == address(recoveryGuard)) {
+                revert InvalidCalls();
+            }
+            // Same reasoning for FreezeGuard.setConfig specifically (not FreezeGuard as a whole:
+            // `lift` is not a configuration change and stays reachable directly, same as today).
+            if (target == address(_freeze()) && _selectorOf(calls[i].data) == FreezeGuard.setConfig.selector) {
                 revert InvalidCalls();
             }
         }
@@ -263,6 +270,20 @@ contract LithoVaultAccount is
 
     function cancelRecovery(uint256 requestId) external onlySelf {
         recoveryGuard.cancelRequest(requestId);
+    }
+
+    /// @notice Set this account's emergency-freeze configuration (shared FreezeGuard). A direct
+    /// proposal call to FreezeGuard.setConfig is refused (see `propose`): only this self-call gets
+    /// the account's own administrative delay and epoch bump, same as any other configuration
+    /// change. Lifting an active freeze (FreezeGuard.lift) is unaffected — it is not itself a
+    /// configuration change that could make any approval stale, so it is still reachable directly.
+    function configureFreeze(FreezeConfig calldata config) external onlySelf {
+        _bumpEpoch();
+        _freeze().setConfig(config);
+    }
+
+    function _freeze() private view returns (FreezeGuard) {
+        return aiGuard.freezeGuard();
     }
 
     /// @notice Called by the RecoveryGuard to replace a KEY or CONTRACT signer after a guardian

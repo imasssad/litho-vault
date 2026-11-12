@@ -7,6 +7,7 @@ import type {
   AIConfig,
   Address,
   Call,
+  FreezeConfig,
   Hex,
   RecoveryConfig,
 } from "./types";
@@ -111,6 +112,7 @@ export const ADMIN_FUNCTIONS = [
   "setAIConfig",
   "configureRecovery",
   "cancelRecovery",
+  "configureFreeze",
   "approveHash",
   "cancel",
 ] as const;
@@ -177,6 +179,9 @@ export function adminCalls(vault: string) {
     setAIConfig: (config: AIConfig) => self("setAIConfig", [{ ...config, attester: addr(config.attester, "attester") }]),
     configureRecovery: (config: RecoveryConfig) => self("configureRecovery", [config]),
     cancelRecovery: (requestId: bigint) => self("cancelRecovery", [requestId]),
+    /** A direct proposal call to FreezeGuard.setConfig is refused; this self-call is the only
+     * path, and is the one `freezeCalls(...).configure` builds. */
+    configureFreeze: (config: FreezeConfig) => self("configureFreeze", [config]),
     approveHash: (hash: Hex, approved: boolean) => self("approveHash", [hash, approved]),
     /** Cancel any pending proposal through quorum (the proposer can also cancel directly). */
     cancelProposal: (proposalId: bigint) => self("cancel", [proposalId]),

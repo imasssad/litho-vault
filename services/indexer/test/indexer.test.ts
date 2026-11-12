@@ -58,7 +58,7 @@ async function sync() {
 describe("emergency freeze events", () => {
   it("indexes freeze settings, votes, the freeze and lifting, and keeps the latest state as policy", async () => {
     const { vault } = await createVault(keys(1, 2, 3), 2, 1, parseEther("1"));
-    const calls = freezeCalls(addresses.freezeGuard);
+    const calls = freezeCalls(vault.address, addresses.freezeGuard);
     const run = async (call: ReturnType<typeof calls.lift>) => {
       const id = proposalIdFromReceipt(await (await vault.withSigner(alice).propose([call])).wait());
       await (await vault.withSigner(bob).approve(id)).wait();

@@ -40,7 +40,7 @@ export function FreezeCard({ snapshot }: { snapshot: VaultSnapshot }) {
   const isHuman = !!me && snapshot.signers.some((s) => s.address.toLowerCase() === me.toLowerCase() && isHumanSigner(s.type));
   const { config, frozen, votes, required } = snapshot.freeze;
   const humans = snapshot.signers.filter((s) => isHumanSigner(s.type)).length;
-  const calls = freezeCalls(snapshot.freezeGuard);
+  const calls = freezeCalls(snapshot.address, snapshot.freezeGuard);
   const mine = useAsync(async () => {
     if (!me || !isHuman) return null;
     const guard = new FreezeGuardClient(snapshot.freezeGuard, readProvider);
