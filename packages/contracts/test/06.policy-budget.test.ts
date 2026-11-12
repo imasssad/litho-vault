@@ -259,9 +259,7 @@ describe("06b · Measured outflows (hardening)", function () {
       [call(f, flaky.interface.encodeFunctionData("sneakyTransfer", [frank.address, 5n])), call(f, flaky.interface.encodeFunctionData("setBroken", [true]))],
       [bob],
     );
-    await expect(account.connect(alice).execute(id))
-      .to.be.revertedWithCustomError(account, "LimitedAssetBalanceUnreadable")
-      .withArgs(f);
+    await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "LimitedAssetBalanceUnreadable");
     // The whole batch reverted, including setBroken, so the token is still readable — but even
     // if it had been left broken, governance must still be able to recover: a proposal whose
     // calls do not touch the broken asset's balance (here, dropping its limit) must still execute.

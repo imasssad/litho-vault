@@ -9,27 +9,14 @@ reading the cited source directly (not by trusting the report) before any fix wa
 
 ## What we need a decision on
 
-Everything that could be shipped without a product call has been. Three things are waiting:
+Everything that could be shipped without a product call has been. Two things are waiting:
 
-1. **AV-01/AV-02/AV-05 (contract size)**: `LithoVaultAccount` is 7 bytes under the EIP-170 limit
-   today, and each fix alone overflows that — even after narrowing all three to their smallest
-   correct form, they cost 597 bytes together (590 over the limit). We tested lowering the global
-   optimizer `runs` setting as a possible partial fix and can now rule it out on its own: even at
-   the most size-aggressive setting (`runs: 1`), it recovers at most ~88 bytes, nowhere near the
-   590 needed, while making every call on every deployed vault permanently more expensive in gas,
-   forever, for every user. Fitting these needs a real size-reduction pass on the contract — we
-   looked at extracting shared logic into a library, but that compiles to `DELEGATECALL`
-   unconditionally (confirmed by the account's own "no DELEGATECALL in its bytecode" test, which
-   we would never weaken to force this through); the viable direction is a genuinely separate
-   helper *contract* reached by an ordinary `CALL` instead, which is real, separately-scoped
-   engineering. **We need confirmation to scope and do that work** — AV-01 is High severity, so
-   we'd prioritize it first either way.
-2. **AV-03/AV-04 (freeze and nested-vault semantics)**: both are the vault's deliberate, documented
+1. **AV-03/AV-04 (freeze and nested-vault semantics)**: both are the vault's deliberate, documented
    design, not bugs the report itself calls a bypass. We've shipped the documentation half of AV-04
    (the UI and incident playbook no longer overclaim what freeze stops). **We need a decision on
    whether either behavior should actually change** — see the recommendation below; our default is
    to leave both as-is.
-3. **"Utilize Lithosphere's multi-VM features"**: the README documents, as of 2026-10-15, that a
+2. **"Utilize Lithosphere's multi-VM features"**: the README documents, as of 2026-10-15, that a
    native Lithic/LithoVM deployment isn't possible yet — missing production compiler/runtime
    identities, the enabled native execution interface, the deployment transaction format and the
    verification procedure, all from the chain team. **We need to know if anything has changed on
@@ -45,12 +32,12 @@ told otherwise. Flagging it here so it isn't a surprise when CI would otherwise 
 
 | ID | Severity | Claim | Verified | Status |
 |---|---|---|---|---|
-| AV-01 | High | Agent asset limits miss outflows through selectors `_tokenSpend` doesn't decode (e.g. ERC-1363 `transferAndCall`) when the asset has no account-wide limit | Confirmed | Fix designed, not yet shipped (contract size) |
+| AV-01 | High | Agent asset limits miss outflows through selectors `_tokenSpend` doesn't decode (e.g. ERC-1363 `transferAndCall`) when the asset has no account-wide limit | Confirmed | **Shipped** |
 | OP-01 | High | The mainnet release gate accepted a nonempty `auditor` string as if it were audit-equivalent | Confirmed | **Shipped** |
-| AV-02 | Medium | `_tokenBalance` reads 0 rather than reverting when `balanceOf` fails, hiding a restricted token's real balance change | Confirmed | Fix designed, not yet shipped (contract size) |
+| AV-02 | Medium | `_tokenBalance` reads 0 rather than reverting when `balanceOf` fails, hiding a restricted token's real balance change | Confirmed | **Shipped** |
 | AV-03 | Medium | A recorded EIP-1271 contract-signer approval isn't revalidated against the parent if the parent later revokes it | Confirmed | Needs a product decision (below) |
 | AV-04 | Medium | Freeze doesn't invalidate already-approved EIP-1271 hashes or preexisting ERC-20 allowances | Confirmed; the report itself calls this intentional, documented behavior, not a bypass | Scope documented (**shipped**); whether to change the behavior needs a decision (below) |
-| AV-05 | Medium | A direct proposal call to `FreezeGuard.setConfig`/`lift` gets only the ordinary payment delay and no epoch bump, unlike every other admin change | Confirmed | Fix designed, not yet shipped (contract size) |
+| AV-05 | Medium | A direct proposal call to `FreezeGuard.setConfig`/`lift` gets only the ordinary payment delay and no epoch bump, unlike every other admin change | Confirmed | **Shipped** |
 | API-01 | Medium | The indexer's rate limiter fails open (unconditionally allows every request) during a Redis outage | Confirmed | **Shipped** |
 | IDX-01 | Low | Reconciliation can lower an overcounted `proposal_count` but never raises an undercounted one | Confirmed | **Shipped** |
 
@@ -84,10 +71,11 @@ told otherwise. Flagging it here so it isn't a surprise when CI would otherwise 
   precisely in UI, docs and incident playbooks" half of the remediation; whether to also change the
   underlying behavior is the open decision below.
 
-## Designed, implemented and tested, but not shipped: AV-01, AV-02, AV-05 (contract size)
+## Shipped: AV-01, AV-02, AV-05 (previously blocked on contract size)
 
 All three fixes are written, tested against the exact cited code paths (167 contract tests pass,
-including a new one added for each fix), and confirmed to close their reported gap:
+including a new one added for each fix), and now shipped — including the separate size-reduction
+engineering this needed, now done:
 
 - **AV-01**: the exact PoC — an agent with a per-asset cap but no account-wide limit, moving funds
   through `transferAndCall` — now reverts at proposal time with a new `AgentUnaccountedCall`
@@ -113,46 +101,51 @@ including a new one added for each fix), and confirmed to close their reported g
   leaving it reachable directly, exactly as today, keeps the fix smaller and its existing tests
   untouched. A direct proposal call to `setConfig` is now refused in `propose()`'s target blocklist.
 
-They still cannot be shipped: `LithoVaultAccount` compiles to **24,569 of the EIP-170-mandated
-24,576-byte limit today — 7 bytes of headroom** (`npm run size -w @litho-vault/contracts`). Each
-fix **individually** already overflows that: AV-02 alone (with the bricking-safe design above) is
-63 bytes over, AV-01 alone 116 bytes over, AV-05 alone 397 bytes over; combined, 590 bytes over —
-at the project's standard optimizer setting, and we re-confirmed lowering it further cannot close
-this (see below). This was confirmed two ways: the sizing script, and the local Hardhat node
-outright refusing to deploy the implementation (the EVM's own EIP-170 rejection, not a Solidity-level
-revert) — we temporarily raised Hardhat's local size limit only to confirm the fixes' *logic* is
-correct (167/167 tests pass); that override is not part of what's proposed to ship and has been
-reverted.
+### The contract-size fix: a shared helper contract, not a library
 
-Shipping any of these needs the implementation shrunk first. We tried extracting the largest piece
-(the ERC-20 spend-decoding logic both AV-01 and the account's `propose()` path share) into a
-Solidity `library` — which did recover enough space to fit all three fixes with room to spare — but
-discovered this compiles to `DELEGATECALL`, *unconditionally*, for any externally-linked library
-function regardless of whether it reads or writes state. The account's own test suite
+`LithoVaultAccount` compiled to 24,569 of the EIP-170-mandated 24,576-byte limit before any of
+these — 7 bytes of headroom — and all three fixes together cost 597 bytes, 590 over. We first
+tried extracting the largest shared piece (the ERC-20 spend-decoding logic both AV-01 and
+`propose()` use, plus the EIP-712 call-hashing `propose()` also needs) into a Solidity `library`,
+which recovered enough space to fit everything with room to spare — but discovered this compiles
+to `DELEGATECALL`, *unconditionally*, for any externally-linked library function regardless of
+whether it reads or writes state. The account's own test suite
 (`packages/contracts/test/10.reentrancy-malicious.test.ts`, "the account bytecode has no
-DELEGATECALL, CALLCODE or SELFDESTRUCT") caught this immediately, and we will not weaken that test
+DELEGATECALL, CALLCODE or SELFDESTRUCT") caught this immediately, and we never weakened that test
 to force a fix through: it is exactly the invariant that makes this account's clone-of-one-fixed-
-implementation design safe. We reverted the library approach in full. The viable direction is a
-genuinely separate helper *contract* (not a `library`) called through an ordinary `CALL`, which
-does not share storage or identity the way `DELEGATECALL` does — real, separately-scoped
-engineering (a new immutable address wired through the constructor, factory, deploy/verify
-tooling and every test fixture that deploys the account) that we'd scope and do on confirmation.
-The three patches are saved and ready to ship once that headroom exists:
-`packages/contracts/contracts/modules/AgentGuard.sol` (AV-01), `.../modules/PolicyGuard.sol` and
-`.../modules/BudgetGuard.sol` (AV-02), `LithoVaultAccount.sol` (AV-05, plus the SDK/UI changes for
-the new `configureFreeze` self-call — `packages/sdk/src/{calls,decode,freeze,migrate}.ts`,
-`apps/mobile/src/components/freeze.tsx`, `packages/ui/src/screens/Freeze.tsx`).
+implementation design safe. We reverted the library approach in full.
 
-**Tried and ruled out as a quick fix**: lowering the global optimizer `runs` setting. Measured
-directly against the final (narrowed, bricking-safe) implementation, not assumed: `runs: 200`
-(today's setting) → 590 bytes over; `runs: 100` → 508 over; `runs: 50` → 503 over; `runs: 20` → 449
-over (the best result found); `runs: 1` → 478 over (worse than `runs: 20` — size vs. `runs` is not
-monotonic). Even the best case recovers only ~88 bytes, nowhere near the 590 needed, while making
-every function on every deployed vault measurably more expensive to call, forever, for every user —
-not worth that permanent cost for a fix that still wouldn't fit. We also tried deduplicating
-`propose()`/`execute()`'s nearly-identical signer-authorization check into one shared internal
-function: at `runs: 200` it made the contract larger, not smaller — the optimizer was already
-inlining that pattern as cheaply as the dedup could.
+The fix that shipped instead: `SpendOracle`, a new, ordinary, stateless **contract**
+(`packages/contracts/contracts/helpers/SpendOracle.sol`) — never a Solidity `library` — deployed
+once and wired into `LithoVaultAccount` through a third immutable constructor argument, the same
+pattern already used for the AI and recovery guards. The account reaches it with an ordinary
+`CALL`, which shares neither storage nor identity with the caller, so the no-DELEGATECALL
+invariant holds exactly as before (still checked by the same test, now against the real shipped
+code). It also folds the call-count bound, the shared-guard target blocklist and the
+`FreezeGuard.setConfig` check into the *same* external call as the spend count, since all three
+already have to walk every call in the batch — a second external call per proposal would have
+cost more than any one of them saved. This needed updating every place that deploys the account
+(it now takes one more constructor argument): the factory/launch deploy and verify tooling, every
+Hardhat and Playwright test fixture, and the SDK's own test setup — all updated and passing.
+
+Two things were measured and explicitly ruled out as inferior to the helper-contract approach,
+rather than assumed:
+- **Lowering the global optimizer `runs` setting.** Tested against the final implementation:
+  `runs: 200` (the project's setting) → 590 bytes over; `runs: 100` → 508 over; `runs: 50` → 503
+  over; `runs: 20` → 449 over (the best result found); `runs: 1` → 478 over (worse than `runs: 20`
+  — size vs. `runs` is not monotonic). Even the best case recovers only ~88 bytes, nowhere near
+  the 590 needed, while making every function on every deployed vault measurably more expensive to
+  call, forever, for every user. Not used.
+- **Deduplicating `propose()`/`execute()`'s nearly-identical signer-authorization check** into one
+  shared internal function: at `runs: 200` it made the contract larger, not smaller — the
+  optimizer was already inlining that pattern as cheaply as the dedup could. Not used.
+
+The final implementation (`LithoVaultAccount` + `SpendOracle` + all three fixes) compiles to
+**24,570 bytes — 6 bytes of headroom** (`npm run size -w @litho-vault/contracts`), confirmed two
+ways: the sizing script, and the local Hardhat node accepting the real deployment (no size
+override of any kind — that only existed transiently while debugging and was never part of what
+shipped). That headroom is thin: a future change to this contract should re-run the size check
+early, not as an afterthought.
 
 ## Needs a product decision, not a silent behavior change: AV-03, AV-04
 

@@ -68,7 +68,8 @@ export async function deploySystem(target: NetworkTarget, provider: Provider, de
   const freezeGuard = await deploy("freezeGuard");
   const aiGuard = await deploy("aiGuard", [freezeGuard]);
   const recoveryGuard = await deploy("recoveryGuard");
-  const implementation = await deploy("implementation", [aiGuard, recoveryGuard]);
+  const spendOracle = await deploy("spendOracle");
+  const implementation = await deploy("implementation", [aiGuard, recoveryGuard, spendOracle]);
   await deploy("factory", [implementation]);
   await deploy("lens");
   return {

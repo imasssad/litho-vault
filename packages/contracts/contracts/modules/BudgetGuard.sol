@@ -13,7 +13,7 @@ abstract contract BudgetGuard is PolicyGuard {
 
     error BudgetExceeded(address asset, uint256 spent, uint256 limit); // LEP15_POLICY_VIOLATION
     error UndeclaredOutflow(address asset, uint256 declared, uint256 actual); // LEP15_AGENT_LIMIT_EXCEEDED
-    error LimitedAssetBalanceUnreadable(address asset);
+    error LimitedAssetBalanceUnreadable();
 
     function currentDay() public view returns (uint256) {
         return block.timestamp / 1 days;
@@ -36,7 +36,7 @@ abstract contract BudgetGuard is PolicyGuard {
             uint256 amount = _declaredAmount(declared, asset);
             if (i != 0 && snapshot.balances[i] != BALANCE_UNREADABLE) {
                 uint256 afterBalance = _tokenBalance(asset);
-                if (afterBalance == BALANCE_UNREADABLE) revert LimitedAssetBalanceUnreadable(asset);
+                if (afterBalance == BALANCE_UNREADABLE) revert LimitedAssetBalanceUnreadable();
                 if (afterBalance < snapshot.balances[i]) {
                     uint256 measured = snapshot.balances[i] - afterBalance;
                     if (measured > amount) {

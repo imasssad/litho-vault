@@ -24,6 +24,7 @@ import {
 import {AITransactionGuard} from "./guards/AITransactionGuard.sol";
 import {FreezeGuard} from "./guards/FreezeGuard.sol";
 import {RecoveryGuard} from "./guards/RecoveryGuard.sol";
+import {SpendOracle} from "./helpers/SpendOracle.sol";
 import {AgentGuard} from "./modules/AgentGuard.sol";
 import {BudgetGuard} from "./modules/BudgetGuard.sol";
 import {SignatureValidator} from "./modules/SignatureValidator.sol";
@@ -49,6 +50,11 @@ contract LithoVaultAccount is
     /// @notice Shared guard contracts. Their per-account settings are written only by self-calls.
     AITransactionGuard public immutable aiGuard;
     RecoveryGuard public immutable recoveryGuard;
+    /// @notice Stateless spend-decoding/call-hashing helper, shared by every clone and reached by
+    /// an ordinary external call (never a Solidity `library`, never DELEGATECALL — see its own
+    /// doc comment). Exists only because the account's own bytecode cannot fit this logic and
+    /// still stay under the EIP-170 deployment limit.
+    SpendOracle public immutable spendOracle;
 
     error AIAssessmentRequired(); // LEP15_AI_REQUIRED / LEP15_AI_ASSESSMENT_EXPIRED
     error AIRiskTooHigh(); // LEP15_AI_RISK_EXCEEDED
@@ -57,10 +63,16 @@ contract LithoVaultAccount is
 
     /// @dev Locks the implementation contract; clones are initialized by the factory. Clones share
     /// the implementation's code, so they share these immutable guard addresses.
-    constructor(AITransactionGuard aiGuard_, RecoveryGuard recoveryGuard_) EIP712("LithoVault", "1") {
-        if (address(aiGuard_).code.length == 0 || address(recoveryGuard_).code.length == 0) revert NotAuthorized();
+    constructor(AITransactionGuard aiGuard_, RecoveryGuard recoveryGuard_, SpendOracle spendOracle_)
+        EIP712("LithoVault", "1")
+    {
+        if (
+            address(aiGuard_).code.length == 0 || address(recoveryGuard_).code.length == 0
+                || address(spendOracle_).code.length == 0
+        ) revert NotAuthorized();
         aiGuard = aiGuard_;
         recoveryGuard = recoveryGuard_;
+        spendOracle = spendOracle_;
         _initialized = true;
     }
 
@@ -106,24 +118,12 @@ contract LithoVaultAccount is
                 revert NotAuthorized();
             }
         }
-        if (calls.length == 0 || calls.length > MAX_CALLS) revert InvalidCalls();
-        for (uint256 i; i < calls.length; ++i) {
-            address target = calls[i].target;
-            // The shared guards key settings by caller. Calling them directly from a proposal would
-            // change this account's AI or recovery settings without the self-call timelock, the
-            // epoch bump or the guardian check, so they are only reachable through self-calls.
-            if (target == address(0) || target == address(aiGuard) || target == address(recoveryGuard)) {
-                revert InvalidCalls();
-            }
-            // Same reasoning for FreezeGuard.setConfig specifically (not FreezeGuard as a whole:
-            // `lift` is not a configuration change and stays reachable directly, same as today).
-            if (target == address(_freeze()) && _selectorOf(calls[i].data) == FreezeGuard.setConfig.selector) {
-                revert InvalidCalls();
-            }
-        }
-
+        // The call-count bound, the shared-guard target blocklist and the FreezeGuard.setConfig
+        // check are all enforced inside SpendOracle.collectSpends (folded into the same external
+        // call as the spend count below, since all three already need to walk every call).
         _checkTargets(calls);
-        Spend[] memory spends = _collectSpends(calls);
+        Spend[] memory spends =
+            spendOracle.collectSpends(calls, address(this), address(aiGuard), address(recoveryGuard), address(_freeze()));
         _checkTxLimits(spends);
 
         uint64 earliest = uint64(block.timestamp) + delayFor(calls);
@@ -138,7 +138,7 @@ contract LithoVaultAccount is
         p.createdAt = uint64(block.timestamp);
         p.executableAt = executableAt;
         p.validUntil = validUntil;
-        p.callsHash = hashCalls(calls);
+        p.callsHash = spendOracle.hashCalls(calls);
         p.metadataHash = metadataHash;
 
         Call[] storage storedCalls = _proposalCalls[id];

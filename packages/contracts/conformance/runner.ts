@@ -105,6 +105,7 @@ interface System {
   freezeGuard: Contract;
   aiGuard: Contract;
   recoveryGuard: Contract;
+  spendOracle: Contract;
   factory: Contract;
   implementation: Contract;
   lens: Contract;
@@ -126,7 +127,12 @@ export async function deployConformanceSystem(): Promise<System> {
   const freezeGuard = await d("FreezeGuard");
   const aiGuard = await d("AITransactionGuard", [await freezeGuard.getAddress()]);
   const recoveryGuard = await d("RecoveryGuard");
-  const implementation = await d("LithoVaultAccount", [await aiGuard.getAddress(), await recoveryGuard.getAddress()]);
+  const spendOracle = await d("SpendOracle");
+  const implementation = await d("LithoVaultAccount", [
+    await aiGuard.getAddress(),
+    await recoveryGuard.getAddress(),
+    await spendOracle.getAddress(),
+  ]);
   const factory = await d("LithoVaultFactory", [await implementation.getAddress()]);
   const lens = await d("LithoVaultLens");
   const recorder = await d("CallRecorder");
@@ -137,6 +143,7 @@ export async function deployConformanceSystem(): Promise<System> {
     freezeGuard,
     aiGuard,
     recoveryGuard,
+    spendOracle,
     factory,
     implementation,
     lens,

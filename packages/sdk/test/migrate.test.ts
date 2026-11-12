@@ -36,7 +36,8 @@ async function deployNextVersion() {
   const freezeGuard = await deploy("guards/FreezeGuard.sol/FreezeGuard.json");
   const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json", [freezeGuard]);
   const recoveryGuard = await deploy("guards/RecoveryGuard.sol/RecoveryGuard.json");
-  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [aiGuard, recoveryGuard]);
+  const spendOracle = await deploy("helpers/SpendOracle.sol/SpendOracle.json");
+  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [aiGuard, recoveryGuard, spendOracle]);
   const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation]);
   return { factory: new VaultFactory(factory, provider, deployer), implementation };
 }
