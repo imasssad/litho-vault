@@ -260,4 +260,57 @@ describe("07 · Agent guard", function () {
       "NotAuthorized",
     );
   });
+
+  // LV-01 / AV-01. The per-asset cap is checked against the amount the vault decodes from the
+  // call's calldata, and it only decodes transfer/transferFrom/approve/increaseAllowance. Any
+  // other shape — ERC-1363 transferAndCall, a DEX router, a multicall — decodes as a spend of
+  // zero. The measured-outflow guard would catch that afterwards, but it only weighs assets on
+  // the account-wide limited list, so a token with an agent cap and no account-wide limit was
+  // constrained by neither layer. The fix refuses that configuration outright.
+  describe("LV-01 · an agent cap the outflow guard cannot back", function () {
+    async function erc1363Fixture() {
+      const base = await loadFixture(agentFixture);
+      const token = await (await ethers.getContractFactory("MockToken1363")).deploy();
+      await token.mint(await base.account.getAddress(), 1000n);
+      return { ...base, token1363: token };
+    }
+
+    it("refuses a cap on an asset the measured-outflow guard does not weigh", async function () {
+      const { account, alice, bob, agent, token1363 } = await erc1363Fixture();
+      // The setter is a self-call through a proposal, so the refusal surfaces wrapped: assert the
+      // inner reason too, or this would pass for any failure at all.
+      await expect(govern(account, [alice, bob], "setAgentAssetLimit", [agent.address, await token1363.getAddress(), 100n, 100n]))
+        .to.be.revertedWithCustomError(account, "CallFailed")
+        .withArgs(0, account.interface.encodeErrorResult("AgentAssetNotMeasured", []));
+    });
+
+    it("accepts the same cap once the asset carries an account-wide limit", async function () {
+      const { account, alice, bob, agent, token1363 } = await erc1363Fixture();
+      const asset = await token1363.getAddress();
+      await governBatch(account, [alice, bob], [
+        await selfCall(account, "setAssetLimit", [asset, 500n, 500n]),
+        await selfCall(account, "setAgentAssetLimit", [agent.address, asset, 100n, 100n]),
+      ]);
+      expect((await account.agentAssetLimit(agent.address, asset)).maxPerTx).to.equal(100n);
+    });
+
+    it("and then an outflow the vault cannot decode is caught by measurement, not by the decoder", async function () {
+      const { account, alice, bob, agent, frank, token1363 } = await erc1363Fixture();
+      const asset = await token1363.getAddress();
+      await governBatch(account, [alice, bob], [
+        await selfCall(account, "setAgentPermission", [agent.address, permission()]),
+        await selfCall(account, "setAgentTarget", [agent.address, asset, true]),
+        await selfCall(account, "setAgentSelector", [agent.address, token1363.interface.getFunction("transferAndCall")!.selector, true]),
+        await selfCall(account, "setAssetLimit", [asset, 500n, 500n]),
+        await selfCall(account, "setAgentAssetLimit", [agent.address, asset, 100n, 100n]),
+      ]);
+
+      // 400 tokens leave through a shape the decoder reads as a spend of zero, far over the
+      // agent's cap of 100. The balance delta is what refuses it.
+      const data = token1363.interface.encodeFunctionData("transferAndCall", [frank.address, 400n, "0x"]);
+      const id = await proposeAndApprove(account, agent, [call(asset, data)], [alice]);
+      await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "UndeclaredOutflow");
+    });
+  });
+
 });

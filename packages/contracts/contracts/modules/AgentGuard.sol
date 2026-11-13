@@ -30,6 +30,8 @@ abstract contract AgentGuard is LithoVaultBase {
     event AgentTargetSet(address indexed agent, address indexed target, bool allowed);
     event AgentSelectorSet(address indexed agent, bytes4 indexed selector, bool allowed);
     event AgentAssetLimitSet(address indexed agent, address indexed asset, uint128 maxPerTx, uint128 maxPerDay);
+
+    error AgentAssetNotMeasured(); // LEP15_POLICY_VIOLATION
     event AgentRevoked(address indexed agent);
     event AgentActivity(address indexed agent, uint256 indexed proposalId);
 
@@ -81,6 +83,11 @@ abstract contract AgentGuard is LithoVaultBase {
         onlySelf
         onlyAgentSigner(agent)
     {
+        // LV-01: a cap is only real if the measured-outflow guard weighs this asset after the
+        // batch. Without an account-wide limit it is checked against the amount decoded from
+        // calldata alone, so any shape the decoder does not know (transferAndCall, a router,
+        // multicall) decodes as zero and the cap binds to nothing.
+        if ((maxPerTx | maxPerDay) != 0 && !_assetMeasured(asset)) revert AgentAssetNotMeasured();
         _agentAssetLimit[agent][agentGeneration[agent]][asset] = AssetLimit(maxPerTx, maxPerDay);
         emit AgentAssetLimitSet(agent, asset, maxPerTx, maxPerDay);
         _bumpEpoch();

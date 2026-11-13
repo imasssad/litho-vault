@@ -180,6 +180,11 @@ abstract contract LithoVaultBase {
     /// @dev Hook for modules that keep per-signer state (agent envelopes).
     function _onSignerRemoved(address signer, SignerType t) internal virtual;
 
+    /// @dev Whether the measured-outflow guard actually weighs this asset after a batch
+    /// (PolicyGuard). An agent cap on an asset this returns false for cannot be enforced
+    /// against anything the vault did not decode from calldata, which is LV-01.
+    function _assetMeasured(address asset) internal view virtual returns (bool);
+
     /// @dev Configuration invariants checked after every signer, threshold or guard change.
     /// The threshold is capped by the number of human signers: agents can never approve
     /// configuration changes, so a threshold that needs agents would lock the account's settings.

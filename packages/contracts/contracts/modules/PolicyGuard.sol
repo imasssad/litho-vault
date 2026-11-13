@@ -72,6 +72,15 @@ abstract contract PolicyGuard is LithoVaultBase {
     // Internal checks
     // ---------------------------------------------------------------------------------------------
 
+    /// @dev Native LITHO is index 0 of every snapshot, so it is always measured. A token is
+    /// measured only while it carries an account-wide limit, which is exactly the condition
+    /// `setAssetLimit` tracks it on.
+    function _assetMeasured(address asset) internal view virtual override returns (bool) {
+        if (asset == address(0)) return true;
+        AssetLimit storage l = assetLimit[asset];
+        return l.maxPerTx != 0 || l.maxPerDay != 0;
+    }
+
     function _trackLimitedAsset(address asset, bool limited) private {
         uint256 n = _limitedAssets.length;
         for (uint256 i; i < n; ++i) {
