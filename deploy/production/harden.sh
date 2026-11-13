@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One-time hardening of the staging server (Ubuntu/Debian). Safe to run again.
+# One-time hardening of the production server behind https://lithovault.ai (Ubuntu/Debian).
+# Safe to run again.
 #
 #   ADMIN_SSH_PUBKEY="ssh-ed25519 AAAA… you@laptop" bash harden.sh
 #
@@ -27,8 +28,10 @@ export DEBIAN_FRONTEND=noninteractive
 step() { printf '\n==> %s\n' "$*"; }
 SUMMARY=()
 
-# Ports the app publishes, read from the staging .env (defaults as in docker-compose.yml).
-env_value() { grep -E "^$1=" "$APP_DIR/deploy/staging/.env" 2>/dev/null | tail -1 | cut -d= -f2 || true; }
+# Ports the app publishes, read from the server's .env (defaults as in docker-compose.yml).
+# The old path is still tried: that file is not in the repository, so it may not have been moved
+# by a deploy yet.
+env_value() { grep -hE "^$1=" "$APP_DIR/deploy/production/.env" "$APP_DIR/deploy/staging/.env" 2>/dev/null | tail -1 | cut -d= -f2 || true; }
 WEB_PORT="$(env_value WEB_PORT)"; WEB_PORT="${WEB_PORT:-8080}"
 INDEXER_PORT="$(env_value INDEXER_PORT)"; INDEXER_PORT="${INDEXER_PORT:-8081}"
 
@@ -113,7 +116,7 @@ fi
 step "SSH"
 mkdir -p /etc/ssh/sshd_config.d
 {
-  echo "# Written by deploy/staging/harden.sh"
+  echo "# Written by deploy/production/harden.sh"
   echo "PermitRootLogin prohibit-password"
   echo "MaxAuthTries 3"
   echo "LoginGraceTime 30"

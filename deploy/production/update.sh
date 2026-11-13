@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Updates the staging server: pulls main (fast-forward only), optionally sets values in
-# deploy/staging/.env, rebuilds the stack and checks it is healthy.
+# Updates the production server (lithovault.ai, mainnet chain 9005): pulls main (fast-forward
+# only), optionally sets values in deploy/production/.env, rebuilds the stack and checks it is
+# healthy.
 #
 #   update.sh                         pull and rebuild
 #   update.sh FACTORY=0x… LENS=0x…    also set these keys in .env first
@@ -14,11 +15,21 @@ set -euo pipefail
 {
 
 APP_DIR="${APP_DIR:-/var/www/litho-vault}"
-ENV_FILE="deploy/staging/.env"
-COMPOSE=(docker compose -f deploy/staging/docker-compose.yml --env-file "$ENV_FILE")
+ENV_FILE="deploy/production/.env"
+COMPOSE=(docker compose -f deploy/production/docker-compose.yml --env-file "$ENV_FILE")
 
 cd "$APP_DIR"
-[ -f "$ENV_FILE" ] || { echo "Missing $APP_DIR/$ENV_FILE (copy deploy/staging/.env.example)"; exit 1; }
+
+# This directory used to be called "staging", although it has always deployed the production site
+# against mainnet. The .env holding this server's settings is deliberately not in the repository,
+# so it is still sitting at the old path after the rename: move it rather than failing. Safe to
+# run forever — after the first deploy there is nothing at the old path to move.
+if [ ! -f "$ENV_FILE" ] && [ -f deploy/staging/.env ]; then
+  echo "==> Carrying deploy/staging/.env over to $ENV_FILE (the directory was renamed)"
+  mkdir -p deploy/production
+  mv deploy/staging/.env "$ENV_FILE"
+fi
+[ -f "$ENV_FILE" ] || { echo "Missing $APP_DIR/$ENV_FILE (copy deploy/production/.env.example)"; exit 1; }
 
 echo "==> Pulling main"
 git fetch --quiet origin main
@@ -115,7 +126,7 @@ docker image prune -f >/dev/null
 # The Caddyfile is a bind mount: a pulled change replaces the file, which a running container keeps
 # not seeing. Recreate the proxy whenever the config it runs differs from the checkout.
 running="$( ("${COMPOSE[@]}" exec -T proxy sha256sum /etc/caddy/Caddyfile </dev/null 2>/dev/null || true) | cut -d' ' -f1)"
-wanted="$(sha256sum deploy/staging/Caddyfile | cut -d' ' -f1)"
+wanted="$(sha256sum deploy/production/Caddyfile | cut -d' ' -f1)"
 if [ "$running" != "$wanted" ]; then
   echo "    proxy config changed: recreating the proxy"
   "${COMPOSE[@]}" up -d --force-recreate --no-deps proxy

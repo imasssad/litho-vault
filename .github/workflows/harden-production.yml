@@ -1,8 +1,9 @@
-name: harden-staging
+name: harden-production
 
-# One-time (repeatable) hardening of the staging server: firewall, fail2ban, SSH keys only,
+# One-time (repeatable) hardening of the production server: firewall, fail2ban, SSH keys only,
 # automatic security updates, a non-root deploy user, Docker log rotation.
-# Runs deploy/staging/harden.sh as root over the staging SSH key. See that script for details.
+# Runs deploy/production/harden.sh as root over the deploy SSH key, on the production server
+# behind https://lithovault.ai. See that script for details.
 on:
   workflow_dispatch:
     inputs:
@@ -23,12 +24,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-staging
+  group: deploy-production
   cancel-in-progress: false
 
 jobs:
   harden:
-    name: Harden the staging server
+    name: Harden the production server
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: staging
@@ -47,23 +48,23 @@ jobs:
           fi
       - name: SSH key
         env:
-          KEY: ${{ secrets.STAGING_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+          KEY: ${{ secrets.PRODUCTION_SSH_KEY || secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS || secrets.STAGING_SSH_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/id_staging && chmod 600 ~/.ssh/id_staging
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
       - name: Run harden.sh as root
         env:
-          HOST: ${{ vars.STAGING_HOST }}
-          APP_DIR: ${{ vars.STAGING_APP_DIR || '/var/www/litho-vault' }}
+          HOST: ${{ vars.PRODUCTION_HOST || vars.STAGING_HOST }}
+          APP_DIR: ${{ vars.PRODUCTION_APP_DIR || vars.STAGING_APP_DIR || '/var/www/litho-vault' }}
           PUBKEY: ${{ inputs.admin_ssh_pubkey }}
           PORTS: ${{ inputs.extra_ports }}
           FORCE: ${{ inputs.firewall_force && 'yes' || 'no' }}
         run: |
-          ssh -i ~/.ssh/id_staging -o StrictHostKeyChecking=yes -o BatchMode=yes "root@$HOST" \
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o BatchMode=yes "root@$HOST" \
             "APP_DIR='$APP_DIR' ADMIN_SSH_PUBKEY='$PUBKEY' EXTRA_PORTS='$PORTS' FIREWALL_FORCE='$FORCE' bash -s" \
-            < deploy/staging/harden.sh | tee harden.log
+            < deploy/production/harden.sh | tee harden.log
       - name: Summary
         if: always()
         run: |

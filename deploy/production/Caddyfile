@@ -1,4 +1,4 @@
-# The public entry point of the staging stack (the `proxy` service in docker-compose.yml).
+# The public entry point of the production stack (the `proxy` service in docker-compose.yml).
 #
 # - https://SITE_DOMAIN (default lithovault.ai): Caddy obtains and renews a Let's Encrypt
 #   certificate by itself as soon as the domain's DNS points at this server (directly, or through
@@ -63,8 +63,8 @@ www.{$SITE_DOMAIN:lithovault.ai}, http://www.{$SITE_DOMAIN:lithovault.ai} {
 
 # Any other name on port 80 — in practice the raw server IP — must not serve the app or the
 # indexer. A funded wallet on a plaintext origin can have both the page and the transaction it
-# displays rewritten in transit, and staging has reached funded wallets before. Reachability for a
+# displays rewritten in transit, and this host serves funded wallets. Reachability for a
 # pre-DNS smoke test is kept, as a plain-text notice only: nothing executable, no API, no wallet.
 http:// {
-	respond "Litho Vault staging is served over HTTPS only, at https://{$SITE_DOMAIN:lithovault.ai}. If DNS has not propagated to this host yet, add a local hosts entry for that name rather than using this address: a wallet must never be connected over plaintext http." 403
+	respond "Litho Vault is served over HTTPS only, at https://{$SITE_DOMAIN:lithovault.ai}. If DNS has not propagated to this host yet, add a local hosts entry for that name rather than using this address: a wallet must never be connected over plaintext http." 403
 }
