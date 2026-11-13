@@ -1746,11 +1746,10 @@ a.btn {
   font-size: 15px;
 }
 
+/* The theme switch used to sit in the top bar and carried the margin that pushed everything to
+   the right edge; it lives in Settings now, so the wallet carries it instead. Without this the
+   wallet sits against the title with the whole right half of the bar empty. */
 .wallet {
-  margin-left: 0;
-}
-
-.topbar .theme-toggle {
   margin-left: auto;
 }
 
@@ -2074,12 +2073,6 @@ a.btn {
     min-width: 0;
     margin-left: 0;
     gap: 5px;
-  }
-
-  .topbar .theme-toggle {
-    order: 2;
-    flex: none;
-    margin-left: 0;
   }
 
   .theme-toggle button {
