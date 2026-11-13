@@ -1,35 +1,31 @@
-import { useState } from "react";
-import { useOpenProposals, useProposalList } from "@litho-vault/app-core";
+import { useOpenProposals } from "@litho-vault/app-core";
 import { formatTimestamp, type VaultSnapshot } from "@litho-vault/sdk";
-import { AddressText, Button, Card, Empty, ErrorText, Loading, StateBadge } from "../components/common";
+import { AddressText, Card, Empty, ErrorText, Loading, StateBadge } from "../components/common";
 import { Link } from "../router";
 
+/**
+ * What is still waiting: proposals that can still be approved, are in their timelock, or are ready
+ * to execute. Everything finished — executed, cancelled, expired, or voided by a configuration
+ * change — belongs to the vault's past and is on the History tab, which records each one with a
+ * link back to the proposal. Keeping both in one table buried the handful that need a signature
+ * under every proposal the vault had ever had.
+ *
+ * This lists every open proposal, not a page of them: a vault with hundreds of open proposals is
+ * not a state to paginate through, and the count is the whole answer.
+ */
 export function Proposals({ snapshot }: { snapshot: VaultSnapshot }) {
-  const [page, setPage] = useState(0);
-  const [filter, setFilter] = useState<"open" | "all">("all");
-  const all = useProposalList(snapshot.address, page, 10);
-  // "Open" lists every open proposal, not only the open ones on the current page.
-  const open = useOpenProposals(filter === "open" ? snapshot.address : undefined);
-  const list = filter === "open" ? open : all;
+  const list = useOpenProposals(snapshot.address);
   const rows = list.data ?? [];
-  const total = Number(snapshot.proposalCount);
   return (
-    <Card
-      title={`Proposals (${total})`}
-      actions={
-        <div className="segmented">
-          <button type="button" className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>
-            All
-          </button>
-          <button type="button" className={filter === "open" ? "active" : ""} onClick={() => setFilter("open")}>
-            Open
-          </button>
-        </div>
-      }
-    >
+    <Card title={`Open proposals${list.data ? ` (${rows.length})` : ""}`}>
       {list.loading && !list.data && <Loading />}
       <ErrorText error={list.error} />
-      {list.data && rows.length === 0 && <Empty>No proposals here.</Empty>}
+      {list.data && rows.length === 0 && (
+        <Empty>
+          Nothing waiting for approval. Proposals that have been executed, cancelled or expired are on the{" "}
+          <Link to={`/v/${snapshot.address}/history`}>History</Link> tab.
+        </Empty>
+      )}
       {rows.length > 0 && (
         <table className="table" data-testid="proposal-table">
           <thead>
@@ -64,16 +60,11 @@ export function Proposals({ snapshot }: { snapshot: VaultSnapshot }) {
           </tbody>
         </table>
       )}
-      {filter === "all" && (
-        <div className="actions">
-          <Button kind="ghost" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0}>
-            Newer
-          </Button>
-          <span className="muted">Page {page + 1}</span>
-          <Button kind="ghost" onClick={() => setPage((p) => p + 1)} disabled={(page + 1) * 10 >= total}>
-            Older
-          </Button>
-        </div>
+      {rows.length > 0 && (
+        <p className="field-hint">
+          {Number(snapshot.proposalCount)} proposal{Number(snapshot.proposalCount) === 1 ? " has" : "s have"} been made on this vault in total. The finished
+          ones are on the <Link to={`/v/${snapshot.address}/history`}>History</Link> tab.
+        </p>
       )}
     </Card>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   explainReadiness,
   roleOf,
@@ -115,6 +115,31 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
     };
   }, [bundle, identity?.digest, details, readProvider, snapshot.signers]);
 
+  // tx.pending covers sending a transaction, but it clears the moment the receipt arrives, while
+  // the proposal is still being re-read. In that gap the buttons would go live again against data
+  // that has not caught up — a second tap sends the same transaction a second time. `acted` holds
+  // them disabled from the tap until the re-read actually shows the change.
+  //
+  // Declared above the early returns below: hooks have to run on every render, and this component
+  // returns early while the proposal is loading.
+  const [acted, setActed] = useState(false);
+  // A ref as well as the state: two taps in the same tick both run their handler before React
+  // re-renders, so both would read the old `acted` and send the transaction twice. A ref is
+  // updated synchronously, so the second tap sees it.
+  const acting = useRef(false);
+  const approvedByMe = details?.approvals.find((a) => a.signer.toLowerCase() === me?.toLowerCase())?.approved;
+  useEffect(() => {
+    setActed(false);
+    acting.current = false;
+  }, [approvedByMe, details?.state, details?.proposal.status]);
+  useEffect(() => {
+    // The action was refused or failed: let them try again.
+    if (tx.error) {
+      setActed(false);
+      acting.current = false;
+    }
+  }, [tx.error]);
+
   if (data.loading && !data.data) return <Loading what="Reading the proposal and simulating it" />;
   if (data.error && !data.data) return <ErrorText error={data.error} />;
   if (!review || !details || !identity) return null;
@@ -123,6 +148,14 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
   const open = details.state === ProposalState.PENDING || details.state === ProposalState.QUEUED || details.state === ProposalState.READY;
   const myApproval = details.approvals.find((a) => a.signer.toLowerCase() === me?.toLowerCase());
   const canApprove = open && myApproval && !myApproval.approved && (role === "signer" || role === "agent");
+  const busy = tx.pending !== null || acted;
+  /** Runs an action and keeps every action on this proposal disabled until the data catches up. */
+  const act = (label: string, send: Parameters<typeof tx.run>[1]) => {
+    if (acting.current) return;
+    acting.current = true;
+    setActed(true);
+    void tx.run(label, send);
+  };
   const isProposer = me?.toLowerCase() === details.proposal.proposer.toLowerCase();
   const pendingValid = (check?.valid ?? []).filter((s) => !details.approvals.find((a) => a.signer === s.signer)?.approved);
   const approvedOnChain = details.approvals.filter((a) => a.approved).length;
@@ -218,26 +251,26 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
           <div className="actions">
             {canApprove && (
               <>
-                <Button kind="primary" disabled={!ack.allowed || tx.pending !== null} onClick={() => void tx.run("Approve", (s) => vaultWith(s).approve(id))} testId="approve">
+                <Button kind="primary" disabled={!ack.allowed || busy} onClick={() => act("Approve", (s) => vaultWith(s).approve(id))} testId="approve">
                   Approve
                 </Button>
-                <Button disabled={!ack.allowed} onClick={() => void signOffchain()} testId="sign-offchain">
+                <Button disabled={!ack.allowed || busy} onClick={() => void signOffchain()} testId="sign-offchain">
                   Sign off-chain (no gas)
                 </Button>
               </>
             )}
             {myApproval?.approved && (
-              <Button onClick={() => void tx.run("Revoke approval", (s) => vaultWith(s).revoke(id))} disabled={tx.pending !== null} testId="revoke">
+              <Button onClick={() => act("Revoke approval", (s) => vaultWith(s).revoke(id))} disabled={busy} testId="revoke">
                 Revoke my approval
               </Button>
             )}
             {details.state === ProposalState.READY && role !== "watcher" && role !== "guardian" && (
-              <Button kind="primary" disabled={!ack.allowed || tx.pending !== null || review.blocked} onClick={() => void tx.run("Execute", (s) => vaultWith(s).execute(id))} testId="execute">
+              <Button kind="primary" disabled={!ack.allowed || busy || review.blocked} onClick={() => act("Execute", (s) => vaultWith(s).execute(id))} testId="execute">
                 Execute
               </Button>
             )}
             {isProposer && (
-              <Button kind="danger" onClick={() => void tx.run("Cancel proposal", (s) => vaultWith(s).cancel(id))} disabled={tx.pending !== null} testId="cancel">
+              <Button kind="danger" onClick={() => act("Cancel proposal", (s) => vaultWith(s).cancel(id))} disabled={busy} testId="cancel">
                 Cancel
               </Button>
             )}

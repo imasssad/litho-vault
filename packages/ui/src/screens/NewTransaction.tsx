@@ -270,8 +270,8 @@ export function NewTransaction({ snapshot }: { snapshot: VaultSnapshot }) {
           {!canPropose && (
             <p className="muted" data-testid="propose-watch-only">
               {session?.address
-                ? `${shortAccount(session.address)} is ${role === "guardian" ? "a recovery guardian" : "not a signer"} of this vault — connect with a signer to propose.`
-                : "Connect a wallet that is a signer of this vault to propose."}
+                ? `Connect signer wallet to manage this vault — ${shortAccount(session.address)} is ${role === "guardian" ? "a recovery guardian" : "not a signer"} of it.`
+                : "Connect signer wallet to manage this vault."}
             </p>
           )}
           <div className="actions">

@@ -51,6 +51,71 @@ test.describe("Litho Vault main flows", () => {
     await expect(bob.getByTestId("history-table")).toContainText(`Proposal #${id} executed`);
   });
 
+  test("the open-proposals list offers Sign, then Execute, to a signer who can act — and nothing to a watcher", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 2);
+    await fund(vault, "3");
+    const recipient = Wallet.createRandom().address;
+    const id = await proposeTransfer(alice, vault, recipient, "0.5");
+
+    // Alice proposed, so her approval is already in: nothing for her to sign, and it is not ready.
+    await alice.goto(`/#/v/${vault}`);
+    await expect(alice.getByTestId(`proposal-action-${id}`)).toHaveCount(0);
+
+    // Bob has not approved yet, so his list offers Sign and it opens that proposal.
+    const bob = await signerPage(browser, BOB, `/v/${vault}`);
+    await expect(bob.getByTestId(`proposal-action-${id}`)).toHaveText("Sign");
+    await bob.getByTestId(`proposal-action-${id}`).click();
+    await bob.waitForURL(new RegExp(`/v/${vault}/proposals/${id}$`));
+
+    // Once he approves, the proposal is ready and the list offers Execute to a signer instead.
+    await bob.getByTestId("approve").click();
+    await expect(bob.getByTestId("state-badge").first()).toHaveText("Ready to execute");
+    await bob.goto(`/#/v/${vault}`);
+    await expect(bob.getByTestId(`proposal-action-${id}`)).toHaveText("Execute");
+    await alice.reload();
+    await expect(alice.getByTestId(`proposal-action-${id}`)).toHaveText("Execute");
+
+    // Someone who is not a signer is offered nothing, however the proposal stands.
+    const watcher = await browser.newPage();
+    await watcher.goto(`/#/v/${vault}`);
+    await expect(watcher.getByText("Open proposals")).toBeVisible();
+    await expect(watcher.getByTestId(`proposal-action-${id}`)).toHaveCount(0);
+    await watcher.close();
+  });
+
+  test("Approve goes dead on the first tap and stays dead until the vault confirms it", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 2);
+    await fund(vault, "2");
+    const id = await proposeTransfer(alice, vault, Wallet.createRandom().address, "0.25");
+
+    const bob = await signerPage(browser, BOB, `/v/${vault}/proposals/${id}`);
+    const approve = bob.getByTestId("approve");
+    await expect(approve).toBeEnabled();
+
+    // Two taps in one tick, dispatched straight at the element: Playwright's own click() waits for
+    // the button to be actionable between calls, which is exactly the wait an impatient double-tap
+    // does not do. Both handlers run before React re-renders, so only a synchronous guard stops the
+    // second one sending the approval again.
+    await bob.evaluate(() => {
+      const b = document.querySelector<HTMLButtonElement>('[data-testid="approve"]')!;
+      b.click();
+      b.click();
+    });
+
+    await expect(approve).toBeDisabled();
+    await expect(bob.getByTestId("state-badge").first()).toHaveText("Ready to execute");
+    await expect(bob.getByTestId(`approved-${addressOf(BOB)}`)).toHaveText("✔ Yes");
+    // Approved now, so the button is gone entirely rather than merely disabled.
+    await expect(approve).toHaveCount(0);
+
+    // Exactly one approval reached the vault, and no second transaction was sent: a duplicate
+    // approve reverts, which would have raised an error notice.
+    await expect(bob.getByTestId("readiness")).not.toContainText("more approval");
+    await expect(bob.getByTestId("notice-error")).toHaveCount(0);
+  });
+
   test("off-chain approvals: sign without gas, share a link, execute with the collected signatures", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 3);
@@ -436,7 +501,7 @@ test.describe("Litho Vault main flows", () => {
 
     // Building and reviewing a batch stays available (useful to hand off to a real signer), but
     // Propose is disabled with an explanation instead of reaching the chain as a raw NotAuthorized
-    // revert ("This address is not allowed to do that on this vault").
+    // revert ("This account is not allowed to do that on this vault").
     await watcher.goto(`/#/v/${vault}/new`);
     await watcher.getByTestId("draft-to").fill(Wallet.createRandom().address);
     await watcher.getByTestId("draft-amount").fill("0.1");
@@ -618,7 +683,10 @@ test.describe("wallet safety", () => {
 test.describe("appearance", () => {
   test("dark / light / system theme switch, remembered on this device", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
-    await page.goto("/");
+    // The switch lives in Settings → Appearance, not in the top bar: it is a per-device
+    // preference rather than something about the vault on screen.
+    await page.goto("/#/settings");
+    await expect(page.getByTestId("theme-system")).toBeVisible();
     const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const theme = () => page.evaluate(() => document.documentElement.getAttribute("data-theme"));
     // System (default) follows the OS: light here.
@@ -630,6 +698,8 @@ test.describe("appearance", () => {
     await page.reload();
     expect(await theme()).toBe("dark");
     await expect(page.getByTestId("theme-dark")).toHaveAttribute("aria-pressed", "true");
+    // And it is gone from the top bar, which is what the move was for.
+    await expect(page.locator(".topbar").getByTestId("theme-dark")).toHaveCount(0);
     await page.getByTestId("theme-light").click();
     expect(await bg()).toBe("rgb(244, 244, 247)");
     await page.emulateMedia({ colorScheme: "dark" });

@@ -955,6 +955,18 @@ select.input {
   flex: none;
 }
 
+/* The Sign / Execute button on a row of the open-proposals list: pushed to the end of the row so
+   the rows line up whether or not this account has something to do about a proposal. */
+.proposal-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.proposal-action {
+  margin-left: auto;
+}
+
 .coin-icon {
   display: inline-flex;
   align-items: center;
@@ -965,6 +977,13 @@ select.input {
   font-weight: 700;
   line-height: 1;
   margin-right: 0.35em;
+}
+
+/* A bundled logo (brand/coinLogos.ts) keeps the same round footprint as the lettered coin, so
+   swapping one in never moves the amount next to it. object-fit keeps a non-square mark whole. */
+.coin-icon-logo {
+  object-fit: contain;
+  background: var(--surface-2, transparent);
 }
 
 .amount {

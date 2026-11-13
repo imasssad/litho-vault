@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useApp } from "@litho-vault/app-core";
+import { coinLogo } from "../brand/coinLogos";
 import {
   PROPOSAL_STATE_LABEL,
   ProposalState,
@@ -40,6 +41,7 @@ export function Button({
   type = "button",
   testId,
   title,
+  className,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -48,9 +50,11 @@ export function Button({
   type?: "button" | "submit";
   testId?: string;
   title?: string;
+  /** Extra classes, for size or placement; the kind still decides the colour. */
+  className?: string;
 }) {
   return (
-    <button type={type} className={`btn btn-${kind}`} onClick={onClick} disabled={disabled} data-testid={testId} title={title}>
+    <button type={type} className={`btn btn-${kind}${className ? ` ${className}` : ""}`} onClick={onClick} disabled={disabled} data-testid={testId} title={title}>
       {children}
     </button>
   );
@@ -192,14 +196,23 @@ function symbolHue(symbol: string): number {
 }
 
 /**
- * A small coin badge next to an amount or a token picker row: the symbol's first letter on a
- * color unique to that symbol, so the same token reads the same color everywhere in the app.
- * LITHO, the native asset, always gets the brand color. No image, no fetch — this app loads
- * nothing from outside its own origin, so there is no per-token logo to download.
+ * A small coin next to an amount or a token picker row.
+ *
+ * A logo is shown when one is bundled for the symbol (see brand/coinLogos.ts). Otherwise the coin
+ * is drawn from the symbol itself: its first letter on a color unique to that symbol, so the same
+ * token reads the same everywhere in the app, and LITHO, the native asset, always gets the brand
+ * color. Nothing is ever fetched — the CSP is `img-src 'self' data:`, and loading a logo from a
+ * token list or a CDN would both fail and tell that host which vault is being looked at.
  */
 export function CoinIcon({ symbol, size = 16 }: { symbol: string; size?: number }) {
   const px = Math.round(size * UI_SCALE);
   const upper = (symbol || "?").trim().toUpperCase();
+  const logo = coinLogo(upper);
+  if (logo) {
+    // Bundled with the app, so there is no load failure to handle and no layout shift: the box is
+    // the same size as the lettered coin it replaces.
+    return <img className="coin-icon coin-icon-logo" style={{ width: px, height: px }} src={logo} alt="" title={symbol} />;
+  }
   const background = upper === "LITHO" ? "var(--primary)" : `hsl(${symbolHue(upper)}, 60%, 40%)`;
   return (
     <span className="coin-icon" style={{ width: px, height: px, fontSize: Math.round(px * 0.56), background }} title={symbol} aria-hidden="true">
