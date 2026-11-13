@@ -121,10 +121,25 @@ if [ "$running" != "$wanted" ]; then
   "${COMPOSE[@]}" up -d --force-recreate --no-deps proxy
 fi
 
-echo "==> Health (through the proxy)"
+# The domain is read here rather than further down: since LV-07 the proxy refuses to serve the
+# app or the indexer over plaintext http, so the only path that reaches them is the https vhost,
+# and that is what health has to be measured on. Probing http://127.0.0.1/ now gets the
+# HTTPS-only notice (403) and would never pass.
+DOMAIN="$(grep -E '^SITE_DOMAIN=' "$ENV_FILE" | tail -1 | cut -d= -f2 || true)"
+DOMAIN="${DOMAIN:-lithovault.ai}"
+
+# Through the proxy on loopback, with the domain's name so the request lands on the https vhost
+# rather than the catch-all. -k because what is being checked here is that the proxy routes to web
+# and to the indexer, not that the certificate is publicly trusted; the DNS and certificate check
+# further down is the one that reports on that, and is allowed to fail.
+proxied() {
+  curl -fsS --max-time 10 -k --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN$1"
+}
+
+echo "==> Health (through the proxy, https://$DOMAIN on this host)"
 healthy=false
 for i in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1/indexer/health" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1/" -o /dev/null 2>&1; then
+  if proxied /indexer/health >/dev/null 2>&1 && proxied / >/dev/null 2>&1; then
     healthy=true
     break
   fi
@@ -132,17 +147,22 @@ for i in $(seq 1 30); do
 done
 if [ "$healthy" != true ]; then
   echo "Services did not become healthy; recent logs:" >&2
+  # Distinguish "the proxy is down" from "the proxy is up but has no certificate yet": on a new
+  # server the second is the expected state until ACME succeeds, and it is the reason health
+  # cannot be read over plaintext any more.
+  if curl -sS --max-time 10 -o /dev/null "http://127.0.0.1/" 2>/dev/null; then
+    echo "The proxy answers on :80 (the HTTPS-only notice), so it is running but https://$DOMAIN did not serve on this host." >&2
+    echo "On a server whose certificate has not been issued yet, point DNS at it and re-run." >&2
+  fi
   "${COMPOSE[@]}" ps >&2
   redacted_logs proxy web indexer >&2
   exit 1
 fi
-echo "    web and indexer are up: $(curl -fsS http://127.0.0.1/indexer/health)"
+echo "    web and indexer are up: $(proxied /indexer/health)"
 "${COMPOSE[@]}" ps
 
 # Report whether the domain is live. Not an error when it is not: the IP keeps working, and the
 # proxy obtains the certificate by itself once the DNS points here.
-DOMAIN="$(grep -E '^SITE_DOMAIN=' "$ENV_FILE" | tail -1 | cut -d= -f2 || true)"
-DOMAIN="${DOMAIN:-lithovault.ai}"
 # (getent exits 2 for a name without records; with pipefail that must not end the script.)
 SERVER_IP="$( (ip -4 route get 1.1.1.1 2>/dev/null || true) | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')"
 DNS_IPS="$( (getent ahostsv4 "$DOMAIN" 2>/dev/null || true) | awk '{print $1}' | sort -u | tr '\n' ' ' | sed 's/ $//')"
