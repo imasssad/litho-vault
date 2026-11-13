@@ -112,22 +112,6 @@ export const LithoVaultAccountAbi = [
     "type": "error"
   },
   {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "agent",
-        "type": "address"
-      },
-      {
-        "internalType": "bytes4",
-        "name": "selector",
-        "type": "bytes4"
-      }
-    ],
-    "name": "AgentUnaccountedCall",
-    "type": "error"
-  },
-  {
     "inputs": [],
     "name": "AlreadyApproved",
     "type": "error"

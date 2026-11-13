@@ -55,7 +55,8 @@ function expectedImmutables(key: SystemContract, record: DeploymentRecord): Reco
   if (key === "implementation") {
     expected.aiGuard = word(record.contracts.aiGuard.address);
     expected.recoveryGuard = word(record.contracts.recoveryGuard.address);
-    expected.spendOracle = word(record.contracts.spendOracle.address);
+    // Same as publish: a record from before the spend oracle has no entry to expect.
+    if (record.contracts.spendOracle) expected.spendOracle = word(record.contracts.spendOracle.address);
   }
   if (key === "aiGuard" && record.contracts.freezeGuard) expected.freezeGuard = word(record.contracts.freezeGuard.address);
   if (key === "factory") expected.implementation = word(record.contracts.implementation.address);
