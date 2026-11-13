@@ -1,6 +1,6 @@
 import { getAddress, isAddress } from "ethers";
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
-import { VaultAppProvider, accountProblem, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
+import { VaultAppProvider, accountProblem, refreshAccounts, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
 import { parseChainId, shortAccount, toLithoAddress, type VaultSnapshot } from "@litho-vault/sdk";
 import { Button, Loading, TxLink } from "./components/common";
 import { ConnectDialog, useAutoReconnect } from "./connect/ConnectDialog";
@@ -67,7 +67,33 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
     provider.on?.("chainChanged", onChain);
     provider.on?.("disconnect", onDisconnect);
     provider.on?.("accountsChanged", onAccounts as (...args: unknown[]) => void);
+
+    // While the wallet is pointed at an account this site is not connected to, keep asking it
+    // rather than waiting for a second announcement. Switching back, or granting the new account,
+    // then clears the state on its own — the user never has to reconnect by hand. Bounded so a
+    // wallet that simply stays on another account is not polled forever.
+    let settle: ReturnType<typeof setInterval> | undefined;
+    if (session.announcedAccount) {
+      let left = 20;
+      settle = setInterval(() => {
+        if (--left <= 0) {
+          clearInterval(settle);
+          return;
+        }
+        void refreshAccounts(session).then((next) => {
+          setSession((current) => {
+            if (!current || current.provider !== session.provider) return current;
+            if (!next) return null;
+            const announced = next.announcedAccount ?? null;
+            if (current.address === next.address && (current.announcedAccount ?? null) === announced) return current;
+            return { ...current, address: next.address, announcedAccount: announced };
+          });
+        });
+      }, 1_500);
+    }
+
     return () => {
+      if (settle) clearInterval(settle);
       provider.removeListener?.("chainChanged", onChain);
       provider.removeListener?.("disconnect", onDisconnect);
       provider.removeListener?.("accountsChanged", onAccounts as (...args: unknown[]) => void);
@@ -78,8 +104,8 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
     <div className="wallet">
       {session?.address && !chainOk && <span className="badge badge-danger">Wallet on wrong network</span>}
       {session && accountProblem(session) ? (
-        <span className="badge badge-danger" data-testid="wallet-account-mismatch" title={accountProblem(session) ?? undefined}>
-          Wallet on another account
+        <span className="badge badge-warning" data-testid="wallet-account-mismatch" title={accountProblem(session) ?? undefined}>
+          Waiting for {shortAccount(session.address!)}
         </span>
       ) : null}
       {session?.flags.length ? <span className="badge badge-danger" title={session.flags.join("\n")}>Wallet warnings</span> : null}

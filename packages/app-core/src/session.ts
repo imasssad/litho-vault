@@ -100,6 +100,20 @@ export async function syncAccounts(session: WalletSession, announced: unknown): 
   return { ...session, address: current, announcedAccount };
 }
 
+/**
+ * Re-reads the wallet's accounts without waiting for another `accountsChanged`.
+ *
+ * Recovery from a mismatch otherwise depends on the wallet announcing a second time. Thanos Wallet
+ * usually does, but a wallet that grants the newly selected account quietly, or one whose event is
+ * missed while the tab is in the background, would leave the site showing a stale mismatch that the
+ * user cannot clear from this side. Asking `eth_accounts` again settles it either way: the
+ * announced account becomes the connected one, or it is still not connected and nothing changes.
+ */
+export async function refreshAccounts(session: WalletSession): Promise<WalletSession | null> {
+  if (!session.provider) return session;
+  return syncAccounts(session, session.announcedAccount ? [session.announcedAccount] : []);
+}
+
 /** Why the wallet cannot sign for the session right now, or null. */
 export function accountProblem(session: WalletSession): string | null {
   if (!session.address || !session.announcedAccount || session.announcedAccount === session.address) return null;

@@ -14,8 +14,8 @@ added to the vault as a `SignerType.AGENT` signer, with an envelope naming exact
 - which target contracts it may call (`setAgentTarget`),
 - which function selectors (`setAgentSelector`) — the **native** signature for a plain value
   transfer is selector `0x00000000`, not an ERC-20/LEP100 `transfer`,
-- a per-asset limit, per transaction and per day (`setAgentAssetLimit`) — **read the open finding
-  below before relying on this one**,
+- a per-asset limit, per transaction and per day (`setAgentAssetLimit`) — the token must also
+  carry an account-wide `setAssetLimit`, which the contract now enforces; see below,
 - how many human cosigners every one of its proposals needs before it can execute
   (`minHumanCosigners`, inside `setAgentPermission`) — this is enforced on-chain and cannot be
   configured to zero for a vault's only agent signer in a useful way: an agent's own approval of
@@ -39,31 +39,34 @@ const receipt = await (await vault.propose([callBuilders.native(recipient, amoun
 No wallet extension, no `window.ethereum`, nothing UI-specific — the SDK needs only a `Provider`
 and a `Signer`, so it works the same inside a long-running bot process as inside a browser tab.
 
-## Open finding: the per-asset cap does not bind to every call (LV-01 / AV-01)
+## The per-asset cap, and the one rule it puts on your configuration (LV-01 / AV-01, fixed)
 
-**Set this up with the compensating control below, not on the cap alone.** The per-asset limit is
-enforced against the amount the vault decodes from the call's calldata, and it only decodes the
-four ERC-20/LEP100 shapes `transfer`, `transferFrom`, `approve` and `increaseAllowance`. A call in
-any other shape — ERC-1363 `transferAndCall`, a DEX router, a multicall — decodes as a spend of
-zero, so the agent's cap has nothing to bind to.
+An agent's per-asset limit is enforced two ways. The amount the vault decodes from the call's
+calldata is checked against the cap directly, and that decoder knows four ERC-20/LEP100 shapes:
+`transfer`, `transferFrom`, `approve` and `increaseAllowance`. A call in any other shape — ERC-1363
+`transferAndCall`, a DEX router, a multicall — decodes as a spend of zero, so the cap alone has
+nothing to bind to.
 
-The measured-outflow guard normally catches that afterwards, but it only measures tokens on the
-**account-wide** limited list (`setAssetLimit`), not tokens the *agent* alone is capped on. If a
-token has an agent cap and no account-wide limit, neither layer constrains it.
+What catches those is the measured-outflow guard, which compares the account's balance before and
+after the batch and, when an agent's approval counted, refuses any outflow larger than what was
+declared (`UndeclaredOutflow`). It only weighs assets that carry an **account-wide** limit
+(`setAssetLimit`), though — not assets the *agent* alone is capped on.
 
-Until this is fixed, for every token an agent can reach:
+So the two had to be kept in step, and now the contract keeps them in step for you:
+**`setAgentAssetLimit` refuses a cap on an asset that has no account-wide limit.** Set
+`setAssetLimit` on the token first — in the same batch is fine — and the agent cap is accepted;
+without it the call reverts with `AgentAssetNotMeasured`. Native LITHO needs nothing extra: it is
+always measured.
 
-- set an account-wide `setAssetLimit` on it as well as the agent's own cap, so the measured-outflow
-  guard has something to enforce, and
-- keep the agent's `setAgentTarget` / `setAgentSelector` allowlists to methods whose amounts the
-  vault can actually read, and avoid allowlisting routers or multicall contracts.
+This closed LV-01. It is worth knowing the shape of the fix, because it is a constraint on how you
+configure an agent, not just an internal change: a vault that today holds an agent cap on a token
+with no account-wide limit will find its next `setAgentAssetLimit` refused until a `setAssetLimit`
+is added. That configuration was the vulnerable one, which is why it is refused.
 
-A first attempt at fixing this in the contract — refusing any agent call whose selector the vault
-cannot decode — was reverted: it also refused ordinary non-token calls such as `record(uint256)`,
-which broke LEP100-15 conformance (the vendor vector `agent-target` requires them to work) and
-would have made agents useless for anything but those four methods. The remediation being scoped
-instead is to measure post-execution balance deltas for the assets the agent is capped on, not only
-the account-wide limited set. Tracked in `docs/AUTHA_REVIEW_REPLY_2026-11-13.md` §3.
+An earlier attempt refused any agent call whose selector the vault could not decode. It was
+withdrawn: it also refused ordinary non-token calls such as `record(uint256)`, which broke
+LEP100-15 conformance (the vendor vector `agent-target` requires them to work) and would have left
+agents useless for anything but those four methods.
 
 ## Verified
 
