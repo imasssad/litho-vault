@@ -41,15 +41,18 @@ const OPTIONS: { value: ThemeChoice; label: string; icon: string }[] = [
   { value: "light", label: "Light", icon: "☀" },
 ];
 
-/** Dark / light / follow-the-system switch. */
-export function ThemeToggle() {
+/**
+ * Dark / light / follow-the-system switch. Lives in Settings → Appearance; it is a per-device
+ * preference, so it is deliberately not in the top bar next to the vault's own controls.
+ */
+export function ThemeToggle({ labelledBy }: { labelledBy?: string } = {}) {
   const [choice, setChoice] = useState<ThemeChoice>(readTheme);
   useEffect(() => {
     applyTheme(choice);
     saveTheme(choice);
   }, [choice]);
   return (
-    <div className="segmented theme-toggle" role="group" aria-label="Theme">
+    <div className="segmented theme-toggle" role="group" aria-label={labelledBy ? undefined : "Theme"} aria-labelledby={labelledBy}>
       {OPTIONS.map((o) => (
         <button
           key={o.value}

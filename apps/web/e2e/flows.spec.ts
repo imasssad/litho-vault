@@ -618,7 +618,10 @@ test.describe("wallet safety", () => {
 test.describe("appearance", () => {
   test("dark / light / system theme switch, remembered on this device", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
-    await page.goto("/");
+    // The switch lives in Settings → Appearance, not in the top bar: it is a per-device
+    // preference rather than something about the vault on screen.
+    await page.goto("/#/settings");
+    await expect(page.getByTestId("theme-system")).toBeVisible();
     const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const theme = () => page.evaluate(() => document.documentElement.getAttribute("data-theme"));
     // System (default) follows the OS: light here.
@@ -630,6 +633,8 @@ test.describe("appearance", () => {
     await page.reload();
     expect(await theme()).toBe("dark");
     await expect(page.getByTestId("theme-dark")).toHaveAttribute("aria-pressed", "true");
+    // And it is gone from the top bar, which is what the move was for.
+    await expect(page.locator(".topbar").getByTestId("theme-dark")).toHaveCount(0);
     await page.getByTestId("theme-light").click();
     expect(await bg()).toBe("rgb(244, 244, 247)");
     await page.emulateMedia({ colorScheme: "dark" });
