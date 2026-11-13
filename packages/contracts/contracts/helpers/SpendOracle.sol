@@ -2,6 +2,7 @@
 pragma solidity 0.8.36;
 
 import {Call, Spend} from "../core/LithoVaultTypes.sol";
+import {AITransactionGuard} from "../guards/AITransactionGuard.sol";
 import {FreezeGuard} from "../guards/FreezeGuard.sol";
 
 /// @title SpendOracle
@@ -41,10 +42,12 @@ contract SpendOracle {
         Call[] calldata calls,
         address account,
         address aiGuard,
-        address recoveryGuard,
-        address freezeGuard
-    ) external pure returns (Spend[] memory spends) {
+        address recoveryGuard
+    ) external view returns (Spend[] memory spends) {
         if (calls.length == 0 || calls.length > MAX_CALLS) revert InvalidCalls();
+        // Read the freeze guard here rather than in the account: one fewer external-call site in
+        // the account's own bytecode, which is the scarce resource (EIP-170), at the same cost.
+        address freezeGuard = address(AITransactionGuard(aiGuard).freezeGuard());
         Spend[] memory buffer = new Spend[](calls.length * 2);
         uint256 count;
         for (uint256 i; i < calls.length; ++i) {

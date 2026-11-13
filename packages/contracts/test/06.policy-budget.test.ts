@@ -236,13 +236,21 @@ describe("06b · Measured outflows (hardening)", function () {
     void deployer;
   });
 
-  it("a limited token whose balanceOf fails cannot block execution", async function () {
+  it("a limited token whose balanceOf fails blocks outgoing batches, but can still be governed away", async function () {
     const { account, alice, bob } = await loadFixture(outflowFixture);
     const broken = await (await ethers.getContractFactory("BrokenBalanceToken")).deploy();
     const b = await broken.getAddress();
     await govern(account, [alice, bob], "setAssetLimit", [b, 1n, 1n]);
+    // Anything that calls out of the vault fails closed while a limited balance is unreadable: an
+    // outflow of exactly this token could be hiding behind the failed read (LV-02).
     const id = await proposeAndApprove(account, alice, [call(b, broken.interface.encodeFunctionData("ping"))], [bob]);
-    await account.connect(bob).execute(id);
+    await expect(account.connect(bob).execute(id)).to.be.revertedWithCustomError(account, "LimitedAssetBalanceUnreadable");
+    // A configuration-only proposal moves nothing, so it still executes and the limit can be
+    // dropped — one permanently broken token can never strand the account.
+    await govern(account, [alice, bob], "setAssetLimit", [b, 0, 0]);
+    expect(await account.limitedAssets()).to.deep.equal([]);
+    const id2 = await proposeAndApprove(account, alice, [call(b, broken.interface.encodeFunctionData("ping"))], [bob]);
+    await account.connect(bob).execute(id2);
   });
 
   it("a balance that goes from readable to unreadable within one execution is caught, but does not brick the account", async function () {
@@ -266,6 +274,30 @@ describe("06b · Measured outflows (hardening)", function () {
     await flaky.setBroken(true);
     await govern(account, [alice, bob], "setAssetLimit", [f, 0, 0]);
     expect(await account.limitedAssets()).to.deep.equal([]);
+  });
+
+  it("a limited token unreadable before the batch cannot hide an outflow either (LV-02)", async function () {
+    const { account, alice, bob, frank } = await loadFixture(outflowFixture);
+    const flaky = await (await ethers.getContractFactory("FlakyBalanceToken")).deploy();
+    const f = await flaky.getAddress();
+    await flaky.mint(await account.getAddress(), 1000n);
+    await govern(account, [alice, bob], "setAssetLimit", [f, 0, 10n]);
+    // The reverse of the sequence above, and the one that actually hides funds: balanceOf already
+    // fails when the pre-batch snapshot is taken, and works again by the time the post-batch read
+    // happens, so a naive "before vs after" sees no decrease at all.
+    await flaky.setBroken(true);
+    const id = await proposeAndApprove(
+      account,
+      alice,
+      [
+        call(f, flaky.interface.encodeFunctionData("setBroken", [false])),
+        call(f, flaky.interface.encodeFunctionData("sneakyTransfer", [frank.address, 100n])),
+      ],
+      [bob],
+    );
+    await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "LimitedAssetBalanceUnreadable");
+    await flaky.setBroken(false);
+    expect(await flaky.balanceOf(frank.address)).to.equal(0n);
   });
 
   it("tracks limited tokens (add, remove) and caps them at 16", async function () {

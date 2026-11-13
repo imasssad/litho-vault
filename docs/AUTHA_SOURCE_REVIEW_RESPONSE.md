@@ -1,32 +1,136 @@
-# Response to the Autha source review (2026-11-02)
+# Response to the Autha source reviews (2026-11-02, 2026-11-13)
 
-An unsigned, AI-generated source review ("Thanos Vault / Litho Vault — Security source-code
-assessment for the requested Autha audit process", dated November 2, 2026) was submitted against
-commit `f0f3dd47bcd3`. It is explicit that it is **not** an Autha Audits certificate, could not
-install dependencies or run the test suite, and did not verify deployed bytecode — its 8 findings
-are static-analysis claims, not independently reproduced results. Each one was re-verified here by
-reading the cited source directly (not by trusting the report) before any fix was written.
+Two unsigned, AI-generated source reviews have been submitted against an Autha audit request. The
+second (LV-SR-2026-11-13-R1) is handled in the section immediately below; the rest of this document
+is the response to the first, which the second review quotes and builds on.
+
+The first ("Thanos Vault / Litho Vault — Security source-code assessment for the requested Autha
+audit process", dated November 2, 2026) was submitted against commit `f0f3dd47bcd3`. It is explicit
+that it is **not** an Autha Audits certificate, could not install dependencies or run the test
+suite, and did not verify deployed bytecode — its 8 findings are static-analysis claims, not
+independently reproduced results. Each one was re-verified here by reading the cited source
+directly (not by trusting the report) before any fix was written. Neither review is a signed
+opinion, and neither should be presented as one.
+
+## Second review: LV-SR-2026-11-13-R1 (13 Nov 2026)
+
+A second unsigned review arrived on 13 November, disposition **NOT APPROVED**, against artifact
+`litho-vault-d7ddfd86966f.tar.gz`. It assessed the source **as of our 2 November response** — it
+quotes that document's own statement that AV-01/AV-02/AV-05 were unshipped, and it could not
+install dependencies, compile, or run a single test, so none of its three code findings reflect
+what is in the repository now. Its `LV-01`/`LV-02`/`LV-03` are our `AV-01`/`AV-02`/`AV-05`.
+
+| New ID | Our ID | Status now |
+|---|---|---|
+| LV-01 High (agent token outflow via undecoded calls) | AV-01 | **Fixed and shipped** before this review was written (commits `0cbed3a`, `e3b4535`) |
+| LV-02 Medium (failed balance read suppresses measurement) | AV-02 | **Was still open — this review was right and we were wrong.** Now fixed properly (below) |
+| LV-03 Medium (freeze settings bypass epoch/delay) | AV-05 | **Fixed and shipped** before this review was written |
+| LV-04 Medium (nested EIP-1271 approvals persist) | AV-03 | Open decision — unchanged, still yours |
+| LV-05 Medium (freeze is not a blanket quarantine) | AV-04 | Open decision — unchanged, scope already documented in-product |
+| LV-06 Low (dependency exceptions expired) | new | **Fixed**, and it found two advisories we had no entry for at all |
+| LV-07 Low (staging serves the app over plaintext HTTP) | new | **Fixed** |
+
+### LV-02: the one that was genuinely still open
+
+This is the finding worth reading carefully, because our first AV-02 fix did **not** close it and
+we did not notice until this review made the direction explicit: *"If a failed **post**-read
+follows a valid pre-read, the contract overestimates outflow rather than hiding it; the relevant
+bypass is the opposite sequence."*
+
+That is exactly backwards from what we had built. Our fix reverted when a balance went from
+readable to unreadable (the safe direction, where nothing is hidden) and deliberately **skipped
+measurement entirely** when the pre-batch read had already failed — which is the direction that
+hides funds. We had reasoned ourselves into that exemption to avoid a bricking bug (a token whose
+`balanceOf` breaks for good would otherwise revert every future execution, including the proposal
+needed to remove its limit), and in doing so re-created the hole in a new shape.
+
+We reproduced it first, as a test, before changing anything: with an account-wide cap of 10, a
+token whose `balanceOf` fails at snapshot time and works again by the end of the batch moved 100
+out and was charged nothing. The fix separates the two concerns properly:
+
+- `_chargeSpends` now fails closed on an unreadable limited-asset balance on **either** side of the
+  batch — no exemption, no sentinel escape hatch.
+- The bricking case is handled where it actually belongs: a batch of nothing but self-calls moves
+  no funds by construction, so the account skips the whole charge step for it. Dropping a broken
+  token's limit is itself a self-call, so governance can always recover, and nothing that calls out
+  of the vault is ever exempt.
+
+Tests: `a limited token unreadable before the batch cannot hide an outflow either (LV-02)` (the
+reproduction, inverted into an assertion that it must revert) and `a limited token whose balanceOf
+fails blocks outgoing batches, but can still be governed away`. The second one replaces a test that
+had previously asserted the fail-open behaviour as if it were intended — the review was right to
+call that out as evidence of the bug rather than evidence against it.
+
+This cost bytes we did not have (the account had 6 bytes of headroom). We found them by moving the
+freeze-guard lookup out of the account and into `SpendOracle`, which already receives the AI guard
+address and can read `freezeGuard()` from it: one fewer external-call site in the account's own
+bytecode at identical cost. Final size **24,562 bytes, 14 bytes of headroom** — more than before
+this fix. 168 contract tests, 88 SDK, 14 launch and 35 indexer tests pass; every workspace
+typechecks.
+
+### LV-06 and LV-07
+
+- **LV-06**: confirmed, and worse than the review could see — it could not run `npm audit`, we can.
+  The gate was failing on **ten** high advisories, and two of them (`GHSA-rhr8-3pm8-cq29`,
+  `GHSA-6qrw-m8cv-hcxf`, both node-forge ≤1.4.0) had no exception entry at all. We retried the
+  upgrade rather than just renewing: a root override to node-forge 1.4.3 and decode-uri-component
+  0.5.1 is still not applied by npm in this workspace, even after deleting `package-lock.json` and
+  resolving from scratch, so the upgrade remains blocked on Expo's own pins and not on a missing
+  release. All ten now carry a dated, re-verified entry expiring 2026-12-11. Worth being explicit
+  about `GHSA-6qrw-m8cv-hcxf`, since "RSA signature forgery" reads alarmingly: it is not in the
+  custody path. Vault approvals are secp256k1/EIP-712 through ethers; node-forge is reached only by
+  build-time Expo CLI tooling, and no app, extension, desktop or service code imports it.
+- **LV-07**: confirmed and fixed. `deploy/staging/Caddyfile`'s catch-all `http://` block served the
+  full app and the indexer over plaintext on the raw server IP. It now answers with a plain-text
+  HTTPS-only notice and nothing executable — no app, no API, no wallet surface — keeping
+  reachability for a pre-DNS smoke test. Caddy is not installed in our build environment, so this
+  one is reviewed but not machine-validated; it wants a `caddy validate` on the staging host.
+
+### Where we disagree with the framing, not the findings
+
+The report treats the 24,569-byte size claim as "documentary evidence only" and every gate as NOT
+VERIFIED. That is fair given it could not install dependencies — but all of it is reproducible from
+the repository with `npm ci && npm run compile -w @litho-vault/contracts && npm test` and
+`npm run size -w @litho-vault/contracts`. The blocker on their side was
+`@openzeppelin/contracts@5.0.2` missing from an offline cache, not anything absent from the
+archive. For the retest we should ship a build manifest plus a prebuilt artifact set so none of
+this depends on their network.
+
+We agree with the release framing: these are immutable contracts, so the fixes above need a **new
+account implementation and factory deployment plus a migration**, not just a merge. That work is
+not done and is the real remaining gate.
 
 ## What we need a decision on
 
-Everything that could be shipped without a product call has been. Two things are waiting:
+Everything that could be shipped without a product call has been. Three things are waiting:
 
-1. **AV-03/AV-04 (freeze and nested-vault semantics)**: both are the vault's deliberate, documented
+1. **Redeploy and migrate (the real gate)**: every contract fix above — AV-01/LV-01, AV-02/LV-02,
+   AV-05/LV-03 — is in the source, tested and size-compliant, but the deployed clones are
+   immutable. Existing vaults are only protected once a **new account implementation and factory
+   are deployed and accounts migrate to them**. **We need a go-ahead on that deployment and
+   migration**, including whether to pause or narrow agent permissions on existing mainnet vaults
+   in the meantime (the 13 Nov review's P0 asks for exactly that, and the LV-01 preconditions —
+   an agent with an allowlisted opaque selector — are checkable per vault).
+2. **AV-03/AV-04 (freeze and nested-vault semantics)**: both are the vault's deliberate, documented
    design, not bugs the report itself calls a bypass. We've shipped the documentation half of AV-04
    (the UI and incident playbook no longer overclaim what freeze stops). **We need a decision on
    whether either behavior should actually change** — see the recommendation below; our default is
-   to leave both as-is.
-2. **"Utilize Lithosphere's multi-VM features"**: the README documents, as of 2026-10-15, that a
+   to leave both as-is. The second review restates these as LV-04/LV-05 and likewise asks for an
+   explicit, recorded decision rather than a code change.
+3. **"Utilize Lithosphere's multi-VM features"**: the README documents, as of 2026-10-15, that a
    native Lithic/LithoVM deployment isn't possible yet — missing production compiler/runtime
    identities, the enabled native execution interface, the deployment transaction format and the
    verification procedure, all from the chain team. **We need to know if anything has changed on
    the chain side** (a doc, an announcement, contacts) since then; otherwise this stays blocked on
    Lithosphere, not on us.
 
-Also: the dependency audit exceptions in `.github/audit-exceptions.json` expire soon (zod
-2026-11-10; the node-forge/decode-uri-component group 2026-11-11) — no fixed, non-breaking release
-exists yet for any of them (see each entry's reason), so we'll renew the exceptions again unless
-told otherwise. Flagging it here so it isn't a surprise when CI would otherwise start failing.
+Also: the dependency audit exceptions in `.github/audit-exceptions.json` had all expired (10 and 11
+November), so CI was failing until 13 November, when we re-verified each one, added the two
+node-forge advisories that had no entry at all, and set them to expire 2026-12-11 — see LV-06
+above for what was retried and why the upgrade is still blocked. Renewing a waiver is a risk
+acceptance; **tell us if you would rather we drop the mobile app's Expo tooling from the audited
+dependency set instead**, which is the only way to remove these entirely before Expo moves its
+pins.
 
 ## Findings
 

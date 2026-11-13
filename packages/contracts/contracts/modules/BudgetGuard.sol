@@ -24,21 +24,25 @@ abstract contract BudgetGuard is PolicyGuard {
     /// swaps, bridge burns and `transferAndCall`-style outflows count too. It is checked against the
     /// per-transaction limit and charged to the daily budget, using the limits captured before the
     /// batch. When an agent's approval counted, any undeclared outflow is refused (`strict`).
-    /// A token whose balance was unreadable before the batch stays unmeasured (nothing to compare
-    /// against, and it must stay possible to govern this account out of that state); one that was
-    /// readable before and stops being readable after reverts the whole batch — that is the actual
-    /// hidden-decrease case this guards against. A failed check reverts the whole batch, including
-    /// every call.
+    /// A limited token whose balance cannot be read on *either* side of the batch can hide an
+    /// arbitrary outflow — a read that fails before and succeeds after never shows a decrease —
+    /// so an unreadable balance always fails closed here. The caller skips this step entirely for
+    /// a batch of nothing but self-calls, which moves no funds by construction; that is what keeps
+    /// a token that has stopped being readable for good from freezing the account permanently,
+    /// since dropping its limit is itself a self-call.
     function _chargeSpends(Spend[] storage declared, OutflowSnapshot memory snapshot, bool strict) internal {
         uint256 day = currentDay();
         for (uint256 i; i < snapshot.assets.length; ++i) {
             address asset = snapshot.assets[i];
             uint256 amount = _declaredAmount(declared, asset);
-            if (i != 0 && snapshot.balances[i] != BALANCE_UNREADABLE) {
+            if (i != 0) {
+                uint256 before = snapshot.balances[i];
                 uint256 afterBalance = _tokenBalance(asset);
-                if (afterBalance == BALANCE_UNREADABLE) revert LimitedAssetBalanceUnreadable();
-                if (afterBalance < snapshot.balances[i]) {
-                    uint256 measured = snapshot.balances[i] - afterBalance;
+                if (before == BALANCE_UNREADABLE || afterBalance == BALANCE_UNREADABLE) {
+                    revert LimitedAssetBalanceUnreadable();
+                }
+                if (afterBalance < before) {
+                    uint256 measured = before - afterBalance;
                     if (measured > amount) {
                         if (strict) revert UndeclaredOutflow(asset, amount, measured);
                         amount = measured;

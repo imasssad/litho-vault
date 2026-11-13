@@ -4,50 +4,62 @@
     {
       "advisory": "GHSA-mrhx-c7xc-m3w5",
       "package": "zod",
-      "reason": "Memory exhaustion when validating oversized constrained collections. Fixed only in zod 4.6.6; the dependents pin zod 3 (latest 3.25.76, affected). Reached through Expo CLI tooling for the mobile app (@expo/cli validates its own config at build time) and as abitype's optional peer, used only by abitype/zod, which nothing imports; no app, extension, desktop or service code imports zod.",
-      "expires": "2026-11-10"
+      "reason": "Memory exhaustion when validating oversized constrained collections. Fixed only in zod 4.6.6; the dependents pin zod 3 (latest 3.25.76, affected). Reached through Expo CLI tooling for the mobile app (@expo/cli validates its own config at build time) and as abitype's optional peer, used only by abitype/zod, which nothing imports; no app, extension, desktop or service code imports zod. Re-verified 2026-11-13: still no non-breaking fixed release reachable from the pinned dependents.",
+      "expires": "2026-12-11"
     },
     {
       "advisory": "GHSA-86w9-cpqp-85rv",
       "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. A fixed release exists (1.4.3), but forcing it with a root npm override broke npm's dependency resolution across this workspace (Arborist crash, 2026-11-04) rather than just bumping the one package; reverted. Accepted until Expo's own dependency pins move.",
-      "expires": "2026-11-11"
+      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
+      "expires": "2026-12-11"
     },
     {
       "advisory": "GHSA-7wch-p9px-956x",
       "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. A fixed release exists (1.4.3), but forcing it with a root npm override broke npm's dependency resolution across this workspace (Arborist crash, 2026-11-04) rather than just bumping the one package; reverted. Accepted until Expo's own dependency pins move.",
-      "expires": "2026-11-11"
+      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
+      "expires": "2026-12-11"
     },
     {
       "advisory": "GHSA-jc66-7q78-782g",
       "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. A fixed release exists (1.4.3), but forcing it with a root npm override broke npm's dependency resolution across this workspace (Arborist crash, 2026-11-04) rather than just bumping the one package; reverted. Accepted until Expo's own dependency pins move.",
-      "expires": "2026-11-11"
+      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
+      "expires": "2026-12-11"
     },
     {
       "advisory": "GHSA-8hrf-8g6f-7xwp",
       "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. A fixed release exists (1.4.3), but forcing it with a root npm override broke npm's dependency resolution across this workspace (Arborist crash, 2026-11-04) rather than just bumping the one package; reverted. Accepted until Expo's own dependency pins move.",
-      "expires": "2026-11-11"
+      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
+      "expires": "2026-12-11"
     },
     {
       "advisory": "GHSA-hqq3-7jhf-c5jx",
       "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. A fixed release exists (1.4.3), but forcing it with a root npm override broke npm's dependency resolution across this workspace (Arborist crash, 2026-11-04) rather than just bumping the one package; reverted. Accepted until Expo's own dependency pins move.",
-      "expires": "2026-11-11"
+      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
+      "expires": "2026-12-11"
     },
     {
       "advisory": "GHSA-5x38-2vff-x55p",
       "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. A fixed release exists (1.4.3), but forcing it with a root npm override broke npm's dependency resolution across this workspace (Arborist crash, 2026-11-04) rather than just bumping the one package; reverted. Accepted until Expo's own dependency pins move.",
-      "expires": "2026-11-11"
+      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
+      "expires": "2026-12-11"
+    },
+    {
+      "advisory": "GHSA-rhr8-3pm8-cq29",
+      "package": "node-forge",
+      "reason": "New on 2026-11-13 (no previous entry; it was failing CI unaccepted). ASN.1 resource exhaustion via BIT STRING decoding in asn1.fromDer, affecting <=1.4.0. Same reachability as the other node-forge entries: build-time Expo CLI tooling only, pinned at 1.4.0, no app, extension, desktop or service code imports it, and it is not in the vault's signing path (that is ethers/secp256k1). Fixed in 1.4.3, which the workspace cannot resolve to; see the override note above.",
+      "expires": "2026-12-11"
+    },
+    {
+      "advisory": "GHSA-6qrw-m8cv-hcxf",
+      "package": "node-forge",
+      "reason": "New on 2026-11-13 (no previous entry; it was failing CI unaccepted). RSA PKCS#1 v1.5 signature forgery via non-canonical DigestInfo encoding, affecting <=1.4.0. It does not touch vault custody: no app, extension, desktop or service code imports node-forge, proposal and approval signatures are secp256k1/EIP-712 through ethers, and node-forge is reached only by build-time Expo CLI tooling (code-signing certificates, dev server). Fixed in 1.4.3, which the workspace cannot resolve to; see the override note above. Worth re-checking first when Expo's pins move.",
+      "expires": "2026-12-11"
     },
     {
       "advisory": "GHSA-qr28-fpjm-wq7f",
       "package": "decode-uri-component",
-      "reason": "Denial of service via quadratic replacement of percent-encoded runs. No app, extension, desktop or service code imports decode-uri-component; reached only through expo-router's query-string dependency for the mobile app, pinned at 0.2.2. A fixed release exists (0.5.1), but forcing it with a root npm override broke npm's dependency resolution across this workspace (see the node-forge entries); reverted. Accepted until expo-router's own pin moves.",
-      "expires": "2026-11-11"
+      "reason": "Denial of service via quadratic replacement of percent-encoded runs. No app, extension, desktop or service code imports decode-uri-component; reached only through expo-router's query-string dependency for the mobile app, pinned at 0.2.2. Fixed in 0.5.1. Re-verified 2026-11-13: a root npm override to 0.5.1 is still not applied by npm in this workspace, even from a clean lockfile, so this stays blocked on expo-router's own pin.",
+      "expires": "2026-12-11"
     }
   ]
 }

@@ -123,7 +123,7 @@ contract LithoVaultAccount is
         // call as the spend count below, since all three already need to walk every call).
         _checkTargets(calls);
         Spend[] memory spends =
-            spendOracle.collectSpends(calls, address(this), address(aiGuard), address(recoveryGuard), address(_freeze()));
+            spendOracle.collectSpends(calls, address(this), address(aiGuard), address(recoveryGuard));
         _checkTxLimits(spends);
 
         uint64 earliest = uint64(block.timestamp) + delayFor(calls);
@@ -395,14 +395,20 @@ contract LithoVaultAccount is
 
         Call[] storage calls = _proposalCalls[id];
         results = new bytes[](calls.length);
+        bool outgoing;
         for (uint256 i; i < calls.length; ++i) {
-            (bool ok, bytes memory ret) = calls[i].target.call{value: calls[i].value}(calls[i].data);
+            address target = calls[i].target;
+            if (target != address(this)) outgoing = true;
+            (bool ok, bytes memory ret) = target.call{value: calls[i].value}(calls[i].data);
             if (!ok) revert CallFailed(i, ret);
             results[i] = ret;
         }
         // Charge the account's budgets with declared and measured outflows; for agent-approved
-        // executions, refuse any limited-token outflow the calldata did not declare.
-        _chargeSpends(_proposalSpends[id], snapshot, agents != 0);
+        // executions, refuse any limited-token outflow the calldata did not declare. A batch of
+        // nothing but self-calls moved no funds, so there is nothing to charge and nothing to
+        // measure — and skipping it is what keeps an unreadable token from freezing the account
+        // out of its own configuration (see BudgetGuard).
+        if (outgoing) _chargeSpends(_proposalSpends[id], snapshot, agents != 0);
         emit ProposalExecuted(id, msg.sender);
     }
 
