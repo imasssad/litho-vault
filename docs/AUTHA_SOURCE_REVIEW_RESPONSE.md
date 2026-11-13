@@ -14,6 +14,9 @@ opinion, and neither should be presented as one.
 
 ## Second review: LV-SR-2026-11-13-R1 (13 Nov 2026)
 
+> The reply we send back to the reviewer is `docs/AUTHA_REVIEW_REPLY_2026-11-13.md`. This section
+> is the internal version of the same ground; the reply is the sendable one.
+
 A second unsigned review arrived on 13 November, disposition **NOT APPROVED**, against artifact
 `litho-vault-d7ddfd86966f.tar.gz`. It assessed the source **as of our 2 November response** — it
 quotes that document's own statement that AV-01/AV-02/AV-05 were unshipped, and it could not
