@@ -7,6 +7,7 @@ import type {
   LithoVaultFactory,
   LithoVaultLens,
   RecoveryGuard,
+  SpendOracle,
 } from "../typechain-types";
 
 export const SignerType = { NONE: 0, KEY: 1, CONTRACT: 2, AGENT: 3, RECOVERY: 4 } as const;
@@ -35,14 +36,16 @@ export async function deploySystem() {
     await freezeGuard.getAddress(),
   )) as unknown as AITransactionGuard;
   const recoveryGuard = (await (await ethers.getContractFactory("RecoveryGuard")).deploy()) as unknown as RecoveryGuard;
+  const spendOracle = (await (await ethers.getContractFactory("SpendOracle")).deploy()) as unknown as SpendOracle;
   const implementation = (await (await ethers.getContractFactory("LithoVaultAccount")).deploy(
     await aiGuard.getAddress(),
     await recoveryGuard.getAddress(),
+    await spendOracle.getAddress(),
   )) as unknown as LithoVaultAccount;
   const factory = (await (await ethers.getContractFactory("LithoVaultFactory")).deploy(
     await implementation.getAddress(),
   )) as unknown as LithoVaultFactory;
-  return { freezeGuard, aiGuard, recoveryGuard, implementation, factory };
+  return { freezeGuard, aiGuard, recoveryGuard, spendOracle, implementation, factory };
 }
 
 export async function createAccount(

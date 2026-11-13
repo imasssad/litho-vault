@@ -13,6 +13,7 @@ export interface Check {
 const ACCOUNT_ABI = [
   "function aiGuard() view returns (address)",
   "function recoveryGuard() view returns (address)",
+  "function spendOracle() view returns (address)",
   "function standard() pure returns (string)",
   "function standardVersion() pure returns (uint32)",
   "function initialize(address[] signers, uint8[] types, uint256 threshold, uint256 minHumanApprovals)",
@@ -54,6 +55,8 @@ function expectedImmutables(key: SystemContract, record: DeploymentRecord): Reco
   if (key === "implementation") {
     expected.aiGuard = word(record.contracts.aiGuard.address);
     expected.recoveryGuard = word(record.contracts.recoveryGuard.address);
+    // Same as publish: a record from before the spend oracle has no entry to expect.
+    if (record.contracts.spendOracle) expected.spendOracle = word(record.contracts.spendOracle.address);
   }
   if (key === "aiGuard" && record.contracts.freezeGuard) expected.freezeGuard = word(record.contracts.freezeGuard.address);
   if (key === "factory") expected.implementation = word(record.contracts.implementation.address);
@@ -109,14 +112,15 @@ export async function verifyDeployment(provider: Provider, record: DeploymentRec
     check("AI guard → freeze guard", ok, String(freeze));
     check("AI guard constructor argument recorded", c.aiGuard.constructorArgs.join() === c.freezeGuard.address, c.aiGuard.constructorArgs.join());
   }
-  if (c.implementation && c.factory && c.aiGuard && c.recoveryGuard) {
+  if (c.implementation && c.factory && c.aiGuard && c.recoveryGuard && c.spendOracle) {
     const account = new Contract(c.implementation.address, ACCOUNT_ABI, provider);
     const factory = new Contract(c.factory.address, FACTORY_ABI, provider);
     // A wrong address may not implement these functions at all: that is a failed check, not a crash.
     const read = (c: Contract, fn: string) => c.getFunction(fn).staticCall().catch(() => "unreadable");
-    const [ai, rec, impl, standard, version] = await Promise.all([
+    const [ai, rec, oracle, impl, standard, version] = await Promise.all([
       read(account, "aiGuard"),
       read(account, "recoveryGuard"),
+      read(account, "spendOracle"),
       read(factory, "implementation"),
       read(account, "standard"),
       read(account, "standardVersion"),
@@ -124,6 +128,7 @@ export async function verifyDeployment(provider: Provider, record: DeploymentRec
     const same = (a: unknown, b: string) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a) && getAddress(a) === getAddress(b);
     check("implementation → AI guard", same(ai, c.aiGuard.address), String(ai));
     check("implementation → recovery guard", same(rec, c.recoveryGuard.address), String(rec));
+    check("implementation → spend oracle", same(oracle, c.spendOracle.address), String(oracle));
     check("factory → implementation", same(impl, c.implementation.address), String(impl));
     check("standard", standard === "LEP100-15" && Number(version) === 1, `${standard} v${version}`);
     let locked = false;
@@ -136,8 +141,9 @@ export async function verifyDeployment(provider: Provider, record: DeploymentRec
     const coder = AbiCoder.defaultAbiCoder();
     check(
       "constructor arguments recorded",
-      c.implementation.constructorArgs.join() === [c.aiGuard.address, c.recoveryGuard.address].join() && c.factory.constructorArgs.join() === c.implementation.address,
-      coder.encode(["address", "address"], [c.aiGuard.address, c.recoveryGuard.address]),
+      c.implementation.constructorArgs.join() === [c.aiGuard.address, c.recoveryGuard.address, c.spendOracle.address].join()
+        && c.factory.constructorArgs.join() === c.implementation.address,
+      coder.encode(["address", "address", "address"], [c.aiGuard.address, c.recoveryGuard.address, c.spendOracle.address]),
     );
   }
   return checks;

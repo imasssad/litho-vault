@@ -72,6 +72,9 @@ export function renderAddressesDoc(records: DeploymentRecord[], explorer: (chain
     lines.push("| Contract | Address | Runtime code hash (keccak256) | Deployment tx |", "|---|---|---|---|");
     for (const key of Object.keys(SYSTEM_CONTRACTS) as SystemContract[]) {
       const c = r.contracts[key];
+      // A record written before a system contract existed simply has no entry for it (the live
+      // mainnet record predates the spend oracle). Leave it out rather than crash on it.
+      if (!c) continue;
       const addr = base ? `[\`${c.address}\`](${base}/address/${c.address})` : `\`${c.address}\``;
       const tx = base ? `[${c.tx.slice(0, 10)}…](${base}/tx/${c.tx})` : `\`${c.tx}\``;
       lines.push(`| ${c.name} | ${addr} | \`${c.codeHash}\` | ${tx} |`);

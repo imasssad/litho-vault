@@ -1,5 +1,5 @@
 import { Contract, getAddress, type ContractTransactionResponse, type Provider, type Signer } from "ethers";
-import { FreezeGuardAbi, freezeGuardInterface } from "./abi";
+import { FreezeGuardAbi, accountInterface, freezeGuardInterface } from "./abi";
 import { formatDuration } from "./format";
 import type { Address, Call, FreezeConfig, FreezeState } from "./types";
 
@@ -21,13 +21,18 @@ export function freezeConfigErrors(config: FreezeConfig, humans: number): string
 }
 
 /**
- * Proposal calls for the freeze settings. They target the FreezeGuard directly and still need the
- * vault's normal approvals and timelock; they also run while the vault is frozen.
+ * Proposal calls for the freeze settings. `configure` is a self-call (`configureFreeze` on the
+ * vault itself): a direct proposal call to FreezeGuard.setConfig is refused on-chain, so only
+ * this self-call gets the vault's own administrative delay and epoch bump, same as any other
+ * configuration change. `lift` and `voteFor` target the FreezeGuard directly, same as before —
+ * lifting isn't a configuration change, so it stays reachable without that wrapper, and both
+ * still need the vault's normal approvals and timelock, and run while the vault is frozen.
  */
-export function freezeCalls(freezeGuard: string) {
+export function freezeCalls(account: string, freezeGuard: string) {
+  const vault = getAddress(account);
   const target = getAddress(freezeGuard);
   return {
-    configure: (config: FreezeConfig): Call => ({ target, value: 0n, data: freezeGuardInterface.encodeFunctionData("setConfig", [config]) }),
+    configure: (config: FreezeConfig): Call => ({ target: vault, value: 0n, data: accountInterface.encodeFunctionData("configureFreeze", [config]) }),
     lift: (): Call => ({ target, value: 0n, data: freezeGuardInterface.encodeFunctionData("lift") }),
     /** A parent vault that signs for `child` votes to freeze it through its own proposal. */
     voteFor: (child: string): Call => ({ target, value: 0n, data: freezeGuardInterface.encodeFunctionData("freeze", [getAddress(child)]) }),

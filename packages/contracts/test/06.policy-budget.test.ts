@@ -236,13 +236,90 @@ describe("06b · Measured outflows (hardening)", function () {
     void deployer;
   });
 
-  it("a limited token whose balanceOf fails cannot block execution", async function () {
+  it("an agent may still call an ordinary contract method it is allowlisted for", async function () {
+    const { factory, alice, bob, recorder } = await loadFixture(outflowFixture);
+    const [, , , , , , , , agent] = await ethers.getSigners();
+    const acc = await createAccount(factory, [alice.address, bob.address, agent.address], [SignerType.KEY, SignerType.KEY, SignerType.AGENT], 2, 1, ethers.id("agent-plain-call"));
+    const target = await recorder.getAddress();
+    const sel = recorder.interface.getFunction("record")!.selector;
+    await governBatch(acc, [alice, bob], [
+      await selfCall(acc, "setAgentPermission", [
+        agent.address,
+        { enabled: true, canPropose: true, canApprove: true, canExecute: true, requireAIAssessment: false, minHumanCosigners: 1, maxTxPerDay: 0, validAfter: 0, validUntil: 0 },
+      ]),
+      await selfCall(acc, "setAgentTarget", [agent.address, target, true]),
+      await selfCall(acc, "setAgentSelector", [agent.address, sel, true]),
+    ]);
+    // Guards the LEP100-15 vendor vector `agent-target`: an agent allowlisted for an ordinary,
+    // non-token contract method must be able to use it. A propose-time blocklist on selectors the
+    // budget decoder does not know would break this, which is why AV-01 is not fixed that way.
+    await acc.connect(agent).propose([call(target, recorder.interface.encodeFunctionData("record", [1n]))], 0, 0, ZERO_HASH);
+    const id = await acc.proposalCount();
+    expect((await acc.proposal(id)).proposer).to.equal(agent.address);
+  });
+
+  it("a limited token whose balanceOf fails blocks outgoing batches, but can still be governed away", async function () {
     const { account, alice, bob } = await loadFixture(outflowFixture);
     const broken = await (await ethers.getContractFactory("BrokenBalanceToken")).deploy();
     const b = await broken.getAddress();
     await govern(account, [alice, bob], "setAssetLimit", [b, 1n, 1n]);
+    // Anything that calls out of the vault fails closed while a limited balance is unreadable: an
+    // outflow of exactly this token could be hiding behind the failed read (LV-02).
     const id = await proposeAndApprove(account, alice, [call(b, broken.interface.encodeFunctionData("ping"))], [bob]);
-    await account.connect(bob).execute(id);
+    await expect(account.connect(bob).execute(id)).to.be.revertedWithCustomError(account, "LimitedAssetBalanceUnreadable");
+    // A configuration-only proposal moves nothing, so it still executes and the limit can be
+    // dropped — one permanently broken token can never strand the account.
+    await govern(account, [alice, bob], "setAssetLimit", [b, 0, 0]);
+    expect(await account.limitedAssets()).to.deep.equal([]);
+    const id2 = await proposeAndApprove(account, alice, [call(b, broken.interface.encodeFunctionData("ping"))], [bob]);
+    await account.connect(bob).execute(id2);
+  });
+
+  it("a balance that goes from readable to unreadable within one execution is caught, but does not brick the account", async function () {
+    const { account, alice, bob, frank } = await loadFixture(outflowFixture);
+    const flaky = await (await ethers.getContractFactory("FlakyBalanceToken")).deploy();
+    const f = await flaky.getAddress();
+    await flaky.mint(await account.getAddress(), 1000n);
+    await govern(account, [alice, bob], "setAssetLimit", [f, 0, 10_000n]);
+    // sneakyTransfer is a selector the spend decoder does not recognize, so the outflow is only
+    // declared via the post-batch balance read — which this same batch then breaks.
+    const id = await proposeAndApprove(
+      account,
+      alice,
+      [call(f, flaky.interface.encodeFunctionData("sneakyTransfer", [frank.address, 5n])), call(f, flaky.interface.encodeFunctionData("setBroken", [true]))],
+      [bob],
+    );
+    await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "LimitedAssetBalanceUnreadable");
+    // The whole batch reverted, including setBroken, so the token is still readable — but even
+    // if it had been left broken, governance must still be able to recover: a proposal whose
+    // calls do not touch the broken asset's balance (here, dropping its limit) must still execute.
+    await flaky.setBroken(true);
+    await govern(account, [alice, bob], "setAssetLimit", [f, 0, 0]);
+    expect(await account.limitedAssets()).to.deep.equal([]);
+  });
+
+  it("a limited token unreadable before the batch cannot hide an outflow either (LV-02)", async function () {
+    const { account, alice, bob, frank } = await loadFixture(outflowFixture);
+    const flaky = await (await ethers.getContractFactory("FlakyBalanceToken")).deploy();
+    const f = await flaky.getAddress();
+    await flaky.mint(await account.getAddress(), 1000n);
+    await govern(account, [alice, bob], "setAssetLimit", [f, 0, 10n]);
+    // The reverse of the sequence above, and the one that actually hides funds: balanceOf already
+    // fails when the pre-batch snapshot is taken, and works again by the time the post-batch read
+    // happens, so a naive "before vs after" sees no decrease at all.
+    await flaky.setBroken(true);
+    const id = await proposeAndApprove(
+      account,
+      alice,
+      [
+        call(f, flaky.interface.encodeFunctionData("setBroken", [false])),
+        call(f, flaky.interface.encodeFunctionData("sneakyTransfer", [frank.address, 100n])),
+      ],
+      [bob],
+    );
+    await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "LimitedAssetBalanceUnreadable");
+    await flaky.setBroken(false);
+    expect(await flaky.balanceOf(frank.address)).to.equal(0n);
   });
 
   it("tracks limited tokens (add, remove) and caps them at 16", async function () {

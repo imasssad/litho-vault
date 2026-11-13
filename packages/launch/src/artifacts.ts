@@ -8,11 +8,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const CONTRACTS_DIR = path.resolve(here, "../../contracts");
 export const REPO_ROOT = path.resolve(here, "../../..");
 
-/** The six system contracts, in deployment order. */
+/** The seven system contracts, in deployment order. */
 export const SYSTEM_CONTRACTS = {
   freezeGuard: { name: "FreezeGuard", source: "contracts/guards/FreezeGuard.sol" },
   aiGuard: { name: "AITransactionGuard", source: "contracts/guards/AITransactionGuard.sol" },
   recoveryGuard: { name: "RecoveryGuard", source: "contracts/guards/RecoveryGuard.sol" },
+  spendOracle: { name: "SpendOracle", source: "contracts/helpers/SpendOracle.sol" },
   implementation: { name: "LithoVaultAccount", source: "contracts/LithoVaultAccount.sol" },
   factory: { name: "LithoVaultFactory", source: "contracts/LithoVaultFactory.sol" },
   lens: { name: "LithoVaultLens", source: "contracts/LithoVaultLens.sol" },

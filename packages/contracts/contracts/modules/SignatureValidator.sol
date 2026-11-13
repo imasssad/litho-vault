@@ -5,7 +5,7 @@ import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
 import {LithoVaultBase} from "../core/LithoVaultBase.sol";
-import {Call, Proposal} from "../core/LithoVaultTypes.sol";
+import {Proposal} from "../core/LithoVaultTypes.sol";
 
 /// @title SignatureValidator
 /// @notice EIP-712 approval digests, signer verification (EOA and EIP-1271 contract signers) and
@@ -29,19 +29,6 @@ abstract contract SignatureValidator is LithoVaultBase, EIP712, IERC1271 {
 
     error InvalidSignature(address signer); // LEP15_INVALID_SIGNATURE
     error UnsortedSignatures(); // LEP15_DUPLICATE_APPROVAL for duplicated signers in a bundle
-
-    function hashCall(Call calldata c) internal pure returns (bytes32) {
-        return keccak256(abi.encode(CALL_TYPEHASH, c.target, c.value, keccak256(c.data)));
-    }
-
-    /// @notice EIP-712 hash of a call array, as stored in each proposal.
-    function hashCalls(Call[] calldata calls) internal pure returns (bytes32) {
-        bytes32[] memory hashes = new bytes32[](calls.length);
-        for (uint256 i; i < calls.length; ++i) {
-            hashes[i] = hashCall(calls[i]);
-        }
-        return keccak256(abi.encodePacked(hashes));
-    }
 
     /// @notice The digest each signer signs (EIP-712 typed data) to approve a proposal off-chain.
     function approvalDigest(uint256 proposalId) public view returns (bytes32) {

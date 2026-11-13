@@ -13,6 +13,7 @@ import {
     AIConfig,
     OutflowSnapshot,
     Call,
+    FreezeConfig,
     Proposal,
     ProposalStatus,
     RecoveryConfig,
@@ -21,7 +22,9 @@ import {
     Spend
 } from "./core/LithoVaultTypes.sol";
 import {AITransactionGuard} from "./guards/AITransactionGuard.sol";
+import {FreezeGuard} from "./guards/FreezeGuard.sol";
 import {RecoveryGuard} from "./guards/RecoveryGuard.sol";
+import {SpendOracle} from "./helpers/SpendOracle.sol";
 import {AgentGuard} from "./modules/AgentGuard.sol";
 import {BudgetGuard} from "./modules/BudgetGuard.sol";
 import {SignatureValidator} from "./modules/SignatureValidator.sol";
@@ -47,6 +50,11 @@ contract LithoVaultAccount is
     /// @notice Shared guard contracts. Their per-account settings are written only by self-calls.
     AITransactionGuard public immutable aiGuard;
     RecoveryGuard public immutable recoveryGuard;
+    /// @notice Stateless spend-decoding/call-hashing helper, shared by every clone and reached by
+    /// an ordinary external call (never a Solidity `library`, never DELEGATECALL — see its own
+    /// doc comment). Exists only because the account's own bytecode cannot fit this logic and
+    /// still stay under the EIP-170 deployment limit.
+    SpendOracle public immutable spendOracle;
 
     error AIAssessmentRequired(); // LEP15_AI_REQUIRED / LEP15_AI_ASSESSMENT_EXPIRED
     error AIRiskTooHigh(); // LEP15_AI_RISK_EXCEEDED
@@ -55,10 +63,16 @@ contract LithoVaultAccount is
 
     /// @dev Locks the implementation contract; clones are initialized by the factory. Clones share
     /// the implementation's code, so they share these immutable guard addresses.
-    constructor(AITransactionGuard aiGuard_, RecoveryGuard recoveryGuard_) EIP712("LithoVault", "1") {
-        if (address(aiGuard_).code.length == 0 || address(recoveryGuard_).code.length == 0) revert NotAuthorized();
+    constructor(AITransactionGuard aiGuard_, RecoveryGuard recoveryGuard_, SpendOracle spendOracle_)
+        EIP712("LithoVault", "1")
+    {
+        if (
+            address(aiGuard_).code.length == 0 || address(recoveryGuard_).code.length == 0
+                || address(spendOracle_).code.length == 0
+        ) revert NotAuthorized();
         aiGuard = aiGuard_;
         recoveryGuard = recoveryGuard_;
+        spendOracle = spendOracle_;
         _initialized = true;
     }
 
@@ -104,19 +118,12 @@ contract LithoVaultAccount is
                 revert NotAuthorized();
             }
         }
-        if (calls.length == 0 || calls.length > MAX_CALLS) revert InvalidCalls();
-        for (uint256 i; i < calls.length; ++i) {
-            address target = calls[i].target;
-            // The shared guards key settings by caller. Calling them directly from a proposal would
-            // change this account's AI or recovery settings without the self-call timelock, the
-            // epoch bump or the guardian check, so they are only reachable through self-calls.
-            if (target == address(0) || target == address(aiGuard) || target == address(recoveryGuard)) {
-                revert InvalidCalls();
-            }
-        }
-
+        // The call-count bound, the shared-guard target blocklist and the FreezeGuard.setConfig
+        // check are all enforced inside SpendOracle.collectSpends (folded into the same external
+        // call as the spend count below, since all three already need to walk every call).
         _checkTargets(calls);
-        Spend[] memory spends = _collectSpends(calls);
+        Spend[] memory spends =
+            spendOracle.collectSpends(calls, address(this), address(aiGuard), address(recoveryGuard));
         _checkTxLimits(spends);
 
         uint64 earliest = uint64(block.timestamp) + delayFor(calls);
@@ -131,7 +138,7 @@ contract LithoVaultAccount is
         p.createdAt = uint64(block.timestamp);
         p.executableAt = executableAt;
         p.validUntil = validUntil;
-        p.callsHash = hashCalls(calls);
+        p.callsHash = spendOracle.hashCalls(calls);
         p.metadataHash = metadataHash;
 
         Call[] storage storedCalls = _proposalCalls[id];
@@ -265,6 +272,20 @@ contract LithoVaultAccount is
         recoveryGuard.cancelRequest(requestId);
     }
 
+    /// @notice Set this account's emergency-freeze configuration (shared FreezeGuard). A direct
+    /// proposal call to FreezeGuard.setConfig is refused (see `propose`): only this self-call gets
+    /// the account's own administrative delay and epoch bump, same as any other configuration
+    /// change. Lifting an active freeze (FreezeGuard.lift) is unaffected — it is not itself a
+    /// configuration change that could make any approval stale, so it is still reachable directly.
+    function configureFreeze(FreezeConfig calldata config) external onlySelf {
+        _bumpEpoch();
+        _freeze().setConfig(config);
+    }
+
+    function _freeze() private view returns (FreezeGuard) {
+        return aiGuard.freezeGuard();
+    }
+
     /// @notice Called by the RecoveryGuard to replace a KEY or CONTRACT signer after a guardian
     /// quorum and delay.
     function applyRecovery(address oldSigner, address newSigner) external nonReentrant {
@@ -374,14 +395,20 @@ contract LithoVaultAccount is
 
         Call[] storage calls = _proposalCalls[id];
         results = new bytes[](calls.length);
+        bool outgoing;
         for (uint256 i; i < calls.length; ++i) {
-            (bool ok, bytes memory ret) = calls[i].target.call{value: calls[i].value}(calls[i].data);
+            address target = calls[i].target;
+            if (target != address(this)) outgoing = true;
+            (bool ok, bytes memory ret) = target.call{value: calls[i].value}(calls[i].data);
             if (!ok) revert CallFailed(i, ret);
             results[i] = ret;
         }
         // Charge the account's budgets with declared and measured outflows; for agent-approved
-        // executions, refuse any limited-token outflow the calldata did not declare.
-        _chargeSpends(_proposalSpends[id], snapshot, agents != 0);
+        // executions, refuse any limited-token outflow the calldata did not declare. A batch of
+        // nothing but self-calls moved no funds, so there is nothing to charge and nothing to
+        // measure — and skipping it is what keeps an unreadable token from freezing the account
+        // out of its own configuration (see BudgetGuard).
+        if (outgoing) _chargeSpends(_proposalSpends[id], snapshot, agents != 0);
         emit ProposalExecuted(id, msg.sender);
     }
 

@@ -154,3 +154,30 @@ contract BrokenBalanceToken {
         return true;
     }
 }
+
+/// @dev ERC-20 whose `balanceOf` can be switched to revert mid-batch, and which moves tokens
+/// through a selector the spend decoder does not recognize. Used to test that a balance going
+/// from readable to unreadable within one execution is caught (the measured-outflow guard's
+/// actual hidden-decrease defense), as opposed to a token unreadable from the start.
+contract FlakyBalanceToken is ERC20 {
+    bool public broken;
+
+    constructor() ERC20("Flaky", "FLK") {}
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
+
+    function setBroken(bool b) external {
+        broken = b;
+    }
+
+    function balanceOf(address account) public view override returns (uint256) {
+        require(!broken, "broken");
+        return super.balanceOf(account);
+    }
+
+    function sneakyTransfer(address to, uint256 amount) external {
+        _transfer(msg.sender, to, amount);
+    }
+}

@@ -42,7 +42,7 @@ describe("emergency freeze", () => {
     expect(describeFreeze(snap.freeze, snap.blockTimestamp)).toBe("Off");
 
     // Settings: an ordinary proposal calling the FreezeGuard, decoded as configuration (no unknown-contract warning).
-    const calls = freezeCalls(snap.freezeGuard);
+    const calls = freezeCalls(vault.address, snap.freezeGuard);
     const draft = await reviewDraft(vault, [calls.configure(config)], { registry, snapshot: snap });
     expect(draft.decodedCalls[0]!.summary).toBe("Turn on the emergency freeze: 2 signers can freeze it for 1 day, cooldown 2 days");
     expect(draft.warnings.map((w) => w.code)).not.toContain("unknown-contract-call");
@@ -88,7 +88,7 @@ describe("emergency freeze", () => {
   it("freeze ends by itself and validates settings", async () => {
     const { vault } = await createVault(keys(1, 2, 3), 2, 1, parseEther("1"));
     const snap = await vault.snapshot();
-    await govern(vault, [freezeCalls(snap.freezeGuard).configure({ ...config, threshold: 1, duration: HOUR })]);
+    await govern(vault, [freezeCalls(vault.address, snap.freezeGuard).configure({ ...config, threshold: 1, duration: HOUR })]);
     await (await new FreezeGuardClient(snap.freezeGuard, provider).withSigner(carol).vote(vault.address)).wait();
     expect((await vault.snapshot()).freeze.frozen).toBe(true);
     await increaseTime(Number(HOUR) + 1);

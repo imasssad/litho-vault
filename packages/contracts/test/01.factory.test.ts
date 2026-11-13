@@ -45,14 +45,13 @@ describe("01 · Factory and initialization", function () {
   });
 
   it("refuses an implementation or guards without code", async function () {
-    const { implementation, deployer } = await loadFixture(systemFixture);
+    const { implementation, spendOracle, deployer } = await loadFixture(systemFixture);
     const Factory = await ethers.getContractFactory("LithoVaultFactory");
     await expect(Factory.deploy(deployer.address)).to.be.revertedWithCustomError(Factory, "InvalidImplementation");
     const Account = await ethers.getContractFactory("LithoVaultAccount");
-    await expect(Account.deploy(deployer.address, await implementation.getAddress())).to.be.revertedWithCustomError(
-      implementation,
-      "NotAuthorized",
-    );
+    await expect(
+      Account.deploy(deployer.address, await implementation.getAddress(), await spendOracle.getAddress()),
+    ).to.be.revertedWithCustomError(implementation, "NotAuthorized");
   });
 
   it("initializes signers, threshold, human minimum and epoch", async function () {

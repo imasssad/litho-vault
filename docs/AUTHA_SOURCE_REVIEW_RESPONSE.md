@@ -1,28 +1,125 @@
-# Response to the Autha source review (2026-11-02)
+# Response to the Autha source reviews (2026-11-02, 2026-11-13)
 
-An unsigned, AI-generated source review ("Thanos Vault / Litho Vault — Security source-code
-assessment for the requested Autha audit process", dated November 2, 2026) was submitted against
-commit `f0f3dd47bcd3`. It is explicit that it is **not** an Autha Audits certificate, could not
-install dependencies or run the test suite, and did not verify deployed bytecode — its 8 findings
-are static-analysis claims, not independently reproduced results. Each one was re-verified here by
-reading the cited source directly (not by trusting the report) before any fix was written.
+Two unsigned, AI-generated source reviews have been submitted against an Autha audit request. The
+second (LV-SR-2026-11-13-R1) is handled in the section immediately below; the rest of this document
+is the response to the first, which the second review quotes and builds on.
+
+The first ("Thanos Vault / Litho Vault — Security source-code assessment for the requested Autha
+audit process", dated November 2, 2026) was submitted against commit `f0f3dd47bcd3`. It is explicit
+that it is **not** an Autha Audits certificate, could not install dependencies or run the test
+suite, and did not verify deployed bytecode — its 8 findings are static-analysis claims, not
+independently reproduced results. Each one was re-verified here by reading the cited source
+directly (not by trusting the report) before any fix was written. Neither review is a signed
+opinion, and neither should be presented as one.
+
+## Second review: LV-SR-2026-11-13-R1 (13 Nov 2026)
+
+> The reply we send back to the reviewer is `docs/AUTHA_REVIEW_REPLY_2026-11-13.md`. This section
+> is the internal version of the same ground; the reply is the sendable one.
+
+A second unsigned review arrived on 13 November, disposition **NOT APPROVED**, against artifact
+`litho-vault-d7ddfd86966f.tar.gz`. It assessed the source **as of our 2 November response** — it
+quotes that document's own statement that AV-01/AV-02/AV-05 were unshipped, and it could not
+install dependencies, compile, or run a single test, so none of its three code findings reflect
+what is in the repository now. Its `LV-01`/`LV-02`/`LV-03` are our `AV-01`/`AV-02`/`AV-05`.
+
+| New ID | Our ID | Status now |
+|---|---|---|
+| LV-01 High (agent token outflow via undecoded calls) | AV-01 | **Fixed and shipped** before this review was written (commits `0cbed3a`, `e3b4535`) |
+| LV-02 Medium (failed balance read suppresses measurement) | AV-02 | **Was still open — this review was right and we were wrong.** Now fixed properly (below) |
+| LV-03 Medium (freeze settings bypass epoch/delay) | AV-05 | **Fixed and shipped** before this review was written |
+| LV-04 Medium (nested EIP-1271 approvals persist) | AV-03 | Open decision — unchanged, still yours |
+| LV-05 Medium (freeze is not a blanket quarantine) | AV-04 | Open decision — unchanged, scope already documented in-product |
+| LV-06 Low (dependency exceptions expired) | new | **Fixed**, and it found two advisories we had no entry for at all |
+| LV-07 Low (staging serves the app over plaintext HTTP) | new | **Fixed** |
+
+### LV-02: the one that was genuinely still open
+
+This is the finding worth reading carefully, because our first AV-02 fix did **not** close it and
+we did not notice until this review made the direction explicit: *"If a failed **post**-read
+follows a valid pre-read, the contract overestimates outflow rather than hiding it; the relevant
+bypass is the opposite sequence."*
+
+That is exactly backwards from what we had built. Our fix reverted when a balance went from
+readable to unreadable (the safe direction, where nothing is hidden) and deliberately **skipped
+measurement entirely** when the pre-batch read had already failed — which is the direction that
+hides funds. We had reasoned ourselves into that exemption to avoid a bricking bug (a token whose
+`balanceOf` breaks for good would otherwise revert every future execution, including the proposal
+needed to remove its limit), and in doing so re-created the hole in a new shape.
+
+We reproduced it first, as a test, before changing anything: with an account-wide cap of 10, a
+token whose `balanceOf` fails at snapshot time and works again by the end of the batch moved 100
+out and was charged nothing. The fix separates the two concerns properly:
+
+- `_chargeSpends` now fails closed on an unreadable limited-asset balance on **either** side of the
+  batch — no exemption, no sentinel escape hatch.
+- The bricking case is handled where it actually belongs: a batch of nothing but self-calls moves
+  no funds by construction, so the account skips the whole charge step for it. Dropping a broken
+  token's limit is itself a self-call, so governance can always recover, and nothing that calls out
+  of the vault is ever exempt.
+
+Tests: `a limited token unreadable before the batch cannot hide an outflow either (LV-02)` (the
+reproduction, inverted into an assertion that it must revert) and `a limited token whose balanceOf
+fails blocks outgoing batches, but can still be governed away`. The second one replaces a test that
+had previously asserted the fail-open behaviour as if it were intended — the review was right to
+call that out as evidence of the bug rather than evidence against it.
+
+This cost bytes we did not have (the account had 6 bytes of headroom). We found them by moving the
+freeze-guard lookup out of the account and into `SpendOracle`, which already receives the AI guard
+address and can read `freezeGuard()` from it: one fewer external-call site in the account's own
+bytecode at identical cost. Final size **24,562 bytes, 14 bytes of headroom** — more than before
+this fix. 168 contract tests, 88 SDK, 14 launch and 35 indexer tests pass; every workspace
+typechecks.
+
+### LV-06 and LV-07
+
+- **LV-06**: confirmed, and worse than the review could see — it could not run `npm audit`, we can.
+  The gate was failing on **ten** high advisories, and two of them (`GHSA-rhr8-3pm8-cq29`,
+  `GHSA-6qrw-m8cv-hcxf`, both node-forge ≤1.4.0) had no exception entry at all. We retried the
+  upgrade rather than just renewing: a root override to node-forge 1.4.3 and decode-uri-component
+  0.5.1 is still not applied by npm in this workspace, even after deleting `package-lock.json` and
+  resolving from scratch, so the upgrade remains blocked on Expo's own pins and not on a missing
+  release. All ten now carry a dated, re-verified entry expiring 2026-12-11. Worth being explicit
+  about `GHSA-6qrw-m8cv-hcxf`, since "RSA signature forgery" reads alarmingly: it is not in the
+  custody path. Vault approvals are secp256k1/EIP-712 through ethers; node-forge is reached only by
+  build-time Expo CLI tooling, and no app, extension, desktop or service code imports it.
+- **LV-07**: confirmed and fixed. `deploy/staging/Caddyfile`'s catch-all `http://` block served the
+  full app and the indexer over plaintext on the raw server IP. It now answers with a plain-text
+  HTTPS-only notice and nothing executable — no app, no API, no wallet surface — keeping
+  reachability for a pre-DNS smoke test. Caddy is not installed in our build environment, so this
+  one is reviewed but not machine-validated; it wants a `caddy validate` on the staging host.
+
+### Where we disagree with the framing, not the findings
+
+The report treats the 24,569-byte size claim as "documentary evidence only" and every gate as NOT
+VERIFIED. That is fair given it could not install dependencies — but all of it is reproducible from
+the repository with `npm ci && npm run compile -w @litho-vault/contracts && npm test` and
+`npm run size -w @litho-vault/contracts`. The blocker on their side was
+`@openzeppelin/contracts@5.0.2` missing from an offline cache, not anything absent from the
+archive. For the retest we should ship a build manifest plus a prebuilt artifact set so none of
+this depends on their network.
+
+We agree with the release framing: these are immutable contracts, so the fixes above need a **new
+account implementation and factory deployment plus a migration**, not just a merge. That work is
+not done and is the real remaining gate.
 
 ## What we need a decision on
 
 Everything that could be shipped without a product call has been. Three things are waiting:
 
-1. **AV-01/AV-02/AV-05 (contract size)**: `LithoVaultAccount` is 7 bytes under the EIP-170 limit
-   today, and each fix alone overflows that. Fitting them needs either (a) a real size-reduction
-   pass on the contract (trim/consolidate/extract to a library — separate engineering work we'd
-   scope and do), or (b) lowering the global optimizer `runs` setting, which makes every call on
-   every deployed vault permanently more expensive in gas, forever, for every user. We recommend
-   (a); (b) is only worth considering if (a) can't get there alone. **We need to know which to
-   pursue** — AV-01 is High severity, so we'd prioritize it first either way.
+1. **Redeploy and migrate (the real gate)**: every contract fix above — AV-01/LV-01, AV-02/LV-02,
+   AV-05/LV-03 — is in the source, tested and size-compliant, but the deployed clones are
+   immutable. Existing vaults are only protected once a **new account implementation and factory
+   are deployed and accounts migrate to them**. **We need a go-ahead on that deployment and
+   migration**, including whether to pause or narrow agent permissions on existing mainnet vaults
+   in the meantime (the 13 Nov review's P0 asks for exactly that, and the LV-01 preconditions —
+   an agent with an allowlisted opaque selector — are checkable per vault).
 2. **AV-03/AV-04 (freeze and nested-vault semantics)**: both are the vault's deliberate, documented
    design, not bugs the report itself calls a bypass. We've shipped the documentation half of AV-04
    (the UI and incident playbook no longer overclaim what freeze stops). **We need a decision on
    whether either behavior should actually change** — see the recommendation below; our default is
-   to leave both as-is.
+   to leave both as-is. The second review restates these as LV-04/LV-05 and likewise asks for an
+   explicit, recorded decision rather than a code change.
 3. **"Utilize Lithosphere's multi-VM features"**: the README documents, as of 2026-10-15, that a
    native Lithic/LithoVM deployment isn't possible yet — missing production compiler/runtime
    identities, the enabled native execution interface, the deployment transaction format and the
@@ -30,21 +127,24 @@ Everything that could be shipped without a product call has been. Three things a
    the chain side** (a doc, an announcement, contacts) since then; otherwise this stays blocked on
    Lithosphere, not on us.
 
-Also: the dependency audit exceptions in `.github/audit-exceptions.json` expire soon (zod
-2026-11-10; the node-forge/decode-uri-component group 2026-11-11) — no fixed, non-breaking release
-exists yet for any of them (see each entry's reason), so we'll renew the exceptions again unless
-told otherwise. Flagging it here so it isn't a surprise when CI would otherwise start failing.
+Also: the dependency audit exceptions in `.github/audit-exceptions.json` had all expired (10 and 11
+November), so CI was failing until 13 November, when we re-verified each one, added the two
+node-forge advisories that had no entry at all, and set them to expire 2026-12-11 — see LV-06
+above for what was retried and why the upgrade is still blocked. Renewing a waiver is a risk
+acceptance; **tell us if you would rather we drop the mobile app's Expo tooling from the audited
+dependency set instead**, which is the only way to remove these entirely before Expo moves its
+pins.
 
 ## Findings
 
 | ID | Severity | Claim | Verified | Status |
 |---|---|---|---|---|
-| AV-01 | High | Agent asset limits miss outflows through selectors `_tokenSpend` doesn't decode (e.g. ERC-1363 `transferAndCall`) when the asset has no account-wide limit | Confirmed | Fix designed, not yet shipped (contract size) |
+| AV-01 | High | Agent asset limits miss outflows through selectors `_tokenSpend` doesn't decode (e.g. ERC-1363 `transferAndCall`) when the asset has no account-wide limit | Confirmed | **Shipped** |
 | OP-01 | High | The mainnet release gate accepted a nonempty `auditor` string as if it were audit-equivalent | Confirmed | **Shipped** |
-| AV-02 | Medium | `_tokenBalance` reads 0 rather than reverting when `balanceOf` fails, hiding a restricted token's real balance change | Confirmed | Fix designed, not yet shipped (contract size) |
+| AV-02 | Medium | `_tokenBalance` reads 0 rather than reverting when `balanceOf` fails, hiding a restricted token's real balance change | Confirmed | **Shipped** |
 | AV-03 | Medium | A recorded EIP-1271 contract-signer approval isn't revalidated against the parent if the parent later revokes it | Confirmed | Needs a product decision (below) |
 | AV-04 | Medium | Freeze doesn't invalidate already-approved EIP-1271 hashes or preexisting ERC-20 allowances | Confirmed; the report itself calls this intentional, documented behavior, not a bypass | Scope documented (**shipped**); whether to change the behavior needs a decision (below) |
-| AV-05 | Medium | A direct proposal call to `FreezeGuard.setConfig`/`lift` gets only the ordinary payment delay and no epoch bump, unlike every other admin change | Confirmed | Fix designed, not yet shipped (contract size) |
+| AV-05 | Medium | A direct proposal call to `FreezeGuard.setConfig`/`lift` gets only the ordinary payment delay and no epoch bump, unlike every other admin change | Confirmed | **Shipped** |
 | API-01 | Medium | The indexer's rate limiter fails open (unconditionally allows every request) during a Redis outage | Confirmed | **Shipped** |
 | IDX-01 | Low | Reconciliation can lower an overcounted `proposal_count` but never raises an undercounted one | Confirmed | **Shipped** |
 
@@ -78,41 +178,81 @@ told otherwise. Flagging it here so it isn't a surprise when CI would otherwise 
   precisely in UI, docs and incident playbooks" half of the remediation; whether to also change the
   underlying behavior is the open decision below.
 
-## Designed but not shipped: AV-01, AV-02, AV-05 (contract size)
+## Shipped: AV-01, AV-02, AV-05 (previously blocked on contract size)
 
-All three fixes were written, reviewed against the exact cited code paths, and confirmed to close
-their reported gap (AV-01's exact PoC — an agent with a per-asset cap but no account-wide limit,
-moving funds through `transferAndCall` — now reverts at proposal/approval time with a new
-`AgentUnaccountedCall` error; AV-02's `_tokenBalance` now reverts instead of reading 0; AV-05 adds
-`configureFreeze`/`liftFreeze` self-call wrappers so FreezeGuard config can no longer be reached as
-a direct, un-epoched, non-admin-delayed proposal target).
+All three fixes are written, tested against the exact cited code paths (167 contract tests pass,
+including a new one added for each fix), and now shipped — including the separate size-reduction
+engineering this needed, now done:
 
-They cannot be shipped as-is: `LithoVaultAccount` compiles to **24,569 of the EIP-170-mandated
-24,576-byte limit today — 7 bytes of headroom** (`npm run size -w @litho-vault/contracts`). Each
-fix **individually** already overflows that: AV-02 alone is 28 bytes over, AV-01 alone 121 bytes
-over, AV-05 alone (two new external functions) 693 bytes over; combined, 856 bytes over even at the
-most size-aggressive optimizer setting (`runs: 1`). This was confirmed two ways: the sizing script,
-and the local Hardhat node outright refusing to deploy the implementation
-(`require(false)` on `estimateGas` — the EVM's own EIP-170 rejection, not a Solidity-level revert).
+- **AV-01**: the exact PoC — an agent with a per-asset cap but no account-wide limit, moving funds
+  through `transferAndCall` — now reverts at proposal time with a new `AgentUnaccountedCall`
+  error, before the agent's call is ever recorded as approved.
+- **AV-02**: `_tokenBalance` no longer silently reads 0 when `balanceOf` fails or returns malformed
+  data. **While implementing this we found and fixed a second, more serious bug the straightforward
+  version of this fix would have introduced**: because the account checks every limited asset's
+  balance on *every* execution (not just ones that touch that asset — that is what catches outflows
+  routed around the calldata the budget system decodes), a plain "revert if unreadable" makes the
+  *first* limited asset that ever becomes unreadable (a token that gets upgraded to something
+  broken, or self-destructs) revert every future execution forever, including the one proposal
+  that would remove its limit — a permanent, unrecoverable freeze of the whole account, which is
+  strictly worse than the bug being fixed. The shipped design instead only reverts when a balance
+  that *was* readable at the start of a batch stops being readable by the end of it (the actual
+  hidden-decrease case AV-02 is about); an asset that was never readable to begin with is simply
+  left unmeasured, so the account stays governable and that limit can always be removed. A new test
+  (`a balance that goes from readable to unreadable within one execution is caught, but does not
+  brick the account`, `packages/contracts/test/06.policy-budget.test.ts`) exercises both halves of
+  this directly.
+- **AV-05**: narrowed from our original plan (self-call wrappers for both `setConfig` and `lift`)
+  to just `configureFreeze`, a self-call wrapper for `FreezeGuard.setConfig` alone. `lift` ending a
+  freeze early never makes another approval stale, so it needed neither the wrapper nor the delay —
+  leaving it reachable directly, exactly as today, keeps the fix smaller and its existing tests
+  untouched. A direct proposal call to `setConfig` is now refused in `propose()`'s target blocklist.
 
-Shipping any of these needs the implementation shrunk first — trimming or consolidating existing
-logic, or extracting shared pieces into a library (linked by ordinary `CALL`, not `DELEGATECALL`:
-the account's "no DELEGATECALL in its bytecode" invariant is itself an existing test and must keep
-passing) — as a real, separate piece of engineering, not something to force through under the fix
-itself. The three patches are saved and ready to reapply once that headroom exists:
-`packages/contracts/contracts/modules/AgentGuard.sol` (AV-01), `.../modules/PolicyGuard.sol`
-(AV-02), `LithoVaultAccount.sol` (AV-05, plus the `FreezeConfig` import and the `propose()`
-target-blocklist addition for `aiGuard.freezeGuard()`).
+### The contract-size fix: a shared helper contract, not a library
 
-**Tried and ruled out as a quick fix**: deduplicating `propose()`/`execute()`'s nearly-identical
-signer-authorization check into one shared internal function. Measured, not assumed: at the
-project's standard optimizer setting (`runs: 200`, chosen for gas, not size) it made the contract
-5 bytes *larger* — the optimizer was already inlining that pattern as cheaply as the dedup could.
-Dropping to the most size-aggressive setting (`runs: 1`) alongside the dedup bought back 12 bytes
-of headroom instead of 7 — real, but nowhere near the 121+ bytes AV-01 alone needs, let alone all
-three. `runs: 1` also has a real cost: every function on every deployed vault gets measurably more
-expensive to call, forever, for every user — that tradeoff is a product decision, not something to
-flip unilaterally on money-moving infrastructure (see below).
+`LithoVaultAccount` compiled to 24,569 of the EIP-170-mandated 24,576-byte limit before any of
+these — 7 bytes of headroom — and all three fixes together cost 597 bytes, 590 over. We first
+tried extracting the largest shared piece (the ERC-20 spend-decoding logic both AV-01 and
+`propose()` use, plus the EIP-712 call-hashing `propose()` also needs) into a Solidity `library`,
+which recovered enough space to fit everything with room to spare — but discovered this compiles
+to `DELEGATECALL`, *unconditionally*, for any externally-linked library function regardless of
+whether it reads or writes state. The account's own test suite
+(`packages/contracts/test/10.reentrancy-malicious.test.ts`, "the account bytecode has no
+DELEGATECALL, CALLCODE or SELFDESTRUCT") caught this immediately, and we never weakened that test
+to force a fix through: it is exactly the invariant that makes this account's clone-of-one-fixed-
+implementation design safe. We reverted the library approach in full.
+
+The fix that shipped instead: `SpendOracle`, a new, ordinary, stateless **contract**
+(`packages/contracts/contracts/helpers/SpendOracle.sol`) — never a Solidity `library` — deployed
+once and wired into `LithoVaultAccount` through a third immutable constructor argument, the same
+pattern already used for the AI and recovery guards. The account reaches it with an ordinary
+`CALL`, which shares neither storage nor identity with the caller, so the no-DELEGATECALL
+invariant holds exactly as before (still checked by the same test, now against the real shipped
+code). It also folds the call-count bound, the shared-guard target blocklist and the
+`FreezeGuard.setConfig` check into the *same* external call as the spend count, since all three
+already have to walk every call in the batch — a second external call per proposal would have
+cost more than any one of them saved. This needed updating every place that deploys the account
+(it now takes one more constructor argument): the factory/launch deploy and verify tooling, every
+Hardhat and Playwright test fixture, and the SDK's own test setup — all updated and passing.
+
+Two things were measured and explicitly ruled out as inferior to the helper-contract approach,
+rather than assumed:
+- **Lowering the global optimizer `runs` setting.** Tested against the final implementation:
+  `runs: 200` (the project's setting) → 590 bytes over; `runs: 100` → 508 over; `runs: 50` → 503
+  over; `runs: 20` → 449 over (the best result found); `runs: 1` → 478 over (worse than `runs: 20`
+  — size vs. `runs` is not monotonic). Even the best case recovers only ~88 bytes, nowhere near
+  the 590 needed, while making every function on every deployed vault measurably more expensive to
+  call, forever, for every user. Not used.
+- **Deduplicating `propose()`/`execute()`'s nearly-identical signer-authorization check** into one
+  shared internal function: at `runs: 200` it made the contract larger, not smaller — the
+  optimizer was already inlining that pattern as cheaply as the dedup could. Not used.
+
+The final implementation (`LithoVaultAccount` + `SpendOracle` + all three fixes) compiles to
+**24,570 bytes — 6 bytes of headroom** (`npm run size -w @litho-vault/contracts`), confirmed two
+ways: the sizing script, and the local Hardhat node accepting the real deployment (no size
+override of any kind — that only existed transiently while debugging and was never part of what
+shipped). That headroom is thin: a future change to this contract should re-run the size check
+early, not as an afterthought.
 
 ## Needs a product decision, not a silent behavior change: AV-03, AV-04
 

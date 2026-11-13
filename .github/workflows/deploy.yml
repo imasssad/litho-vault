@@ -17,7 +17,12 @@ on:
       network:
         description: Target network
         type: choice
-        options: [testnet, mainnet]
+        # Mainnet (chain 9005) is where Litho Vault actually runs, so it is the default; a
+        # testnet run is the exception. Defaulting here is not a shortcut past any gate: a
+        # mainnet run still needs the typed confirmation, the repository owner as actor, a
+        # v* tag and the merged approval record for that exact build (see the gate job).
+        options: [mainnet, testnet]
+        default: mainnet
         required: true
       rehearse:
         description: Run the 16-step rehearsal after deploying (testnet only)

@@ -17,11 +17,6 @@ import {AssetLimit, Call, OutflowSnapshot, Spend} from "../core/LithoVaultTypes.
 /// Self-calls are configuration changes and are exempt from the target lists, but still pass the
 /// timelock and quorum.
 abstract contract PolicyGuard is LithoVaultBase {
-    bytes4 internal constant ERC20_TRANSFER = 0xa9059cbb;
-    bytes4 internal constant ERC20_TRANSFER_FROM = 0x23b872dd;
-    bytes4 internal constant ERC20_APPROVE = 0x095ea7b3;
-    bytes4 internal constant ERC20_INCREASE_ALLOWANCE = 0x39509351;
-
     /// @notice Spending limits per asset; address(0) is native LITHO. Zero means no limit.
     mapping(address asset => AssetLimit) public assetLimit;
     uint256 public constant MAX_LIMITED_ASSETS = 16;
@@ -111,11 +106,19 @@ abstract contract PolicyGuard is LithoVaultBase {
         }
     }
 
-    /// @dev A token whose `balanceOf` fails or returns malformed data reads as zero, so it can only
-    /// ever look like an inflow, never make execution revert.
+    /// @dev Sentinel for a token whose `balanceOf` cannot be read. No real ERC-20 supply reaches
+    /// `type(uint256).max`, so a single `uint256` carries this without a second snapshot array.
+    /// Reading it as zero (the old behavior) would hide a real decrease from the measured-outflow
+    /// guard (see BudgetGuard); reverting unconditionally instead would let one limited asset that
+    /// stops being readable (e.g. a self-destructed or upgraded-away token) permanently block
+    /// every future execution on this account, including the proposal that would remove its limit.
+    /// BudgetGuard's `_chargeSpends` only reverts when a balance that *was* readable before the
+    /// batch stops being readable after it — the actual case this guards against.
+    uint256 internal constant BALANCE_UNREADABLE = type(uint256).max;
+
     function _tokenBalance(address token) internal view returns (uint256) {
         (bool ok, bytes memory ret) = token.staticcall(abi.encodeWithSelector(0x70a08231, address(this)));
-        return ok && ret.length >= 32 ? abi.decode(ret, (uint256)) : 0;
+        return ok && ret.length >= 32 ? abi.decode(ret, (uint256)) : BALANCE_UNREADABLE;
     }
 
     function _checkTargets(Call[] calldata calls) internal view {
@@ -134,58 +137,5 @@ abstract contract PolicyGuard is LithoVaultBase {
                 revert TxLimitExceeded(spends[i].asset, spends[i].amount, limit.maxPerTx);
             }
         }
-    }
-
-    /// @dev Total amount per asset a call list moves out of this account.
-    function _collectSpends(Call[] calldata calls) internal view returns (Spend[] memory spends) {
-        Spend[] memory buffer = new Spend[](calls.length * 2);
-        uint256 count;
-        for (uint256 i; i < calls.length; ++i) {
-            if (calls[i].target == address(this)) continue;
-            if (calls[i].value != 0) count = _addSpend(buffer, count, address(0), calls[i].value);
-            uint256 tokenAmount = _tokenSpend(calls[i].data);
-            if (tokenAmount != 0) count = _addSpend(buffer, count, calls[i].target, tokenAmount);
-        }
-        spends = new Spend[](count);
-        for (uint256 i; i < count; ++i) {
-            spends[i] = buffer[i];
-        }
-    }
-
-    /// @dev Malformed (short) token calldata counts as the maximum amount, so it can never slip
-    /// under a configured limit.
-    function _tokenSpend(bytes calldata data) internal view returns (uint256) {
-        if (data.length < 4) return 0;
-        bytes4 selector = bytes4(data[:4]);
-        if (selector == ERC20_TRANSFER || selector == ERC20_APPROVE || selector == ERC20_INCREASE_ALLOWANCE) {
-            if (data.length < 68) return type(uint256).max;
-            return uint256(bytes32(data[36:68]));
-        }
-        if (selector == ERC20_TRANSFER_FROM) {
-            if (data.length < 100) return type(uint256).max;
-            address from = address(uint160(uint256(bytes32(data[4:36]))));
-            if (from != address(this)) return 0;
-            return uint256(bytes32(data[68:100]));
-        }
-        return 0;
-    }
-
-    function _addSpend(Spend[] memory buffer, uint256 count, address asset, uint256 amount)
-        private
-        pure
-        returns (uint256)
-    {
-        for (uint256 i; i < count; ++i) {
-            if (buffer[i].asset == asset) {
-                // Saturate instead of overflowing: an absurd total must still hit the limit check.
-                unchecked {
-                    uint256 sum = buffer[i].amount + amount;
-                    buffer[i].amount = sum < amount ? type(uint256).max : sum;
-                }
-                return count;
-            }
-        }
-        buffer[count] = Spend(asset, amount);
-        return count + 1;
     }
 }

@@ -135,7 +135,7 @@ export function settingsCalls(snapshot: VaultSnapshot, lists: PolicyLists, newVa
   const admin = adminCalls(newVault);
   const calls: Call[] = [];
   // Calls to the freeze guard come first: an allow list switched on later in the batch cannot refuse them.
-  if (snapshot.freeze.config.enabled && newFreezeGuard) calls.push(freezeCalls(newFreezeGuard).configure(snapshot.freeze.config));
+  if (snapshot.freeze.config.enabled && newFreezeGuard) calls.push(freezeCalls(newVault, newFreezeGuard).configure(snapshot.freeze.config));
   if (!isZeroLimit(snapshot.nativeLimit)) calls.push(admin.setAssetLimit(NATIVE_ASSET, snapshot.nativeLimit.maxPerTx, snapshot.nativeLimit.maxPerDay));
   for (const a of snapshot.limitedAssets) if (!isZeroLimit(a.limit)) calls.push(admin.setAssetLimit(a.asset, a.limit.maxPerTx, a.limit.maxPerDay));
   for (const t of lists.deniedTargets) calls.push(admin.setTargetDenied(t, true));

@@ -12,6 +12,11 @@ export const LithoVaultAccountAbi = [
         "internalType": "contract RecoveryGuard",
         "name": "recoveryGuard_",
         "type": "address"
+      },
+      {
+        "internalType": "contract SpendOracle",
+        "name": "spendOracle_",
+        "type": "address"
       }
     ],
     "stateMutability": "nonpayable",
@@ -225,6 +230,11 @@ export const LithoVaultAccountAbi = [
   {
     "inputs": [],
     "name": "InvalidValidity",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "LimitedAssetBalanceUnreadable",
     "type": "error"
   },
   {
@@ -1547,6 +1557,41 @@ export const LithoVaultAccountAbi = [
             "type": "uint8"
           },
           {
+            "internalType": "uint32",
+            "name": "duration",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "cooldown",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct FreezeConfig",
+        "name": "config",
+        "type": "tuple"
+      }
+    ],
+    "name": "configureFreeze",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "bool",
+            "name": "enabled",
+            "type": "bool"
+          },
+          {
+            "internalType": "uint8",
+            "name": "threshold",
+            "type": "uint8"
+          },
+          {
             "internalType": "uint64",
             "name": "delay",
             "type": "uint64"
@@ -2590,6 +2635,19 @@ export const LithoVaultAccountAbi = [
         "internalType": "enum SignerType",
         "name": "",
         "type": "uint8"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "spendOracle",
+    "outputs": [
+      {
+        "internalType": "contract SpendOracle",
+        "name": "",
+        "type": "address"
       }
     ],
     "stateMutability": "view",
