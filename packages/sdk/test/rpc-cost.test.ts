@@ -18,7 +18,7 @@ class CountingProvider extends JsonRpcProvider {
   calls = 0;
   roundTrips = 0;
   selectors: Record<string, number> = {};
-  async _send(payload: JsonRpcPayload | Array<JsonRpcPayload>) {
+  override async _send(payload: JsonRpcPayload | Array<JsonRpcPayload>) {
     const list = Array.isArray(payload) ? payload : [payload];
     this.calls += list.length;
     this.roundTrips += 1;
@@ -58,10 +58,19 @@ describe("RPC cost of the app's read paths", () => {
     const { created } = await createVault(signers, 2, 1, 10n ** 18n);
     const address = created.account;
 
-    // The Overview screen, re-run every 15s by useSnapshot.
+    // The Overview screen. The first read is the cold one; what the app actually pays, over and
+    // over for as long as a vault is open, is the repeat poll — and that one must stay cheap,
+    // because the guard addresses and the self-call delays are cached until the epoch changes.
+    // useVault memoizes the instance, so polling reuses it exactly like this.
     const snap = fresh();
-    await new LithoVault(address, { provider: snap }).snapshot();
-    expect(snap.calls, `snapshot() got more expensive; worst offender ${snap.worst()}`).toBeLessThanOrEqual(50);
+    const vault = new LithoVault(address, { provider: snap });
+    await vault.snapshot();
+    const cold = snap.calls;
+    expect(cold, `snapshot() got more expensive; worst offender ${snap.worst()}`).toBeLessThanOrEqual(50);
+
+    await vault.snapshot();
+    const repeat = snap.calls - cold;
+    expect(repeat, `a repeat snapshot() on the same instance got more expensive — the epoch-keyed cache is not holding; worst offender ${snap.worst()}`).toBeLessThanOrEqual(25);
 
     const signer = new LithoVault(address, { provider }).withSigner(account(1));
     for (let i = 0; i < 3; i++) {
@@ -71,10 +80,10 @@ describe("RPC cost of the app's read paths", () => {
     // The Proposals screen. Grows per proposal, so the budget is per-proposal, not a flat number.
     const list = fresh();
     await new LithoVault(address, { provider: list }).listProposals({ limit: 3 });
-    expect(list.calls / 3, `listProposals() got more expensive per proposal; worst offender ${list.worst()}`).toBeLessThanOrEqual(18);
+    expect(list.calls / 3, `listProposals() got more expensive per proposal; worst offender ${list.worst()}`).toBeLessThanOrEqual(13);
 
     const open = fresh();
     await new LithoVault(address, { provider: open }).openProposals();
-    expect(open.calls, `openProposals() got more expensive; worst offender ${open.worst()}`).toBeLessThanOrEqual(60);
+    expect(open.calls, `openProposals() got more expensive; worst offender ${open.worst()}`).toBeLessThanOrEqual(42);
   }, 180_000);
 });

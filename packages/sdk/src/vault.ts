@@ -141,11 +141,39 @@ export function proposalStateOf(
 }
 
 /** Client for one Litho Vault account. All security-relevant data is read from contract state. */
+/** The per-batch reads `detailsWith` shares across every proposal in one list. */
+interface BatchContext {
+  signers: SignerInfo[];
+  epoch: bigint;
+  block: Awaited<ReturnType<Provider["getBlock"]>>;
+  guards: { aiGuard: Contract; recoveryGuard: Contract; freezeGuard: Contract };
+  network: Awaited<ReturnType<Provider["getNetwork"]>>;
+  threshold: bigint;
+  minHuman: bigint;
+}
+
 export class LithoVault {
   readonly address: Address;
   readonly provider: Provider;
   readonly signer: Signer | undefined;
   private readonly read: Contract;
+  /**
+   * Reads that do not change, or change only with the configuration epoch, kept per instance.
+   *
+   * The app polls `snapshot()` every 15 seconds for as long as a vault is open, and re-reads the
+   * same values each time over whatever latency the user's RPC endpoint has. The guard addresses
+   * are constructor immutables and never change; the self-call delays change only through
+   * `setSelfCallDelay`/`setDefaultDelay`, and every function that changes configuration calls
+   * `_bumpEpoch()`, so keying them on the epoch cannot serve a stale value past a change.
+   *
+   * `useVault` memoizes the instance, so this survives polling; `withSigner` makes a new instance
+   * and deliberately starts cold.
+   */
+  private cache: {
+    guards?: Promise<{ aiGuard: Contract; recoveryGuard: Contract; freezeGuard: Contract }>;
+    delays?: Record<string, bigint>;
+    delaysEpoch?: bigint;
+  } = {};
 
   constructor(address: string, options: VaultOptions) {
     this.address = requireAddress(address, "vault");
@@ -188,7 +216,20 @@ export class LithoVault {
     return BigInt(await this.fn("configEpoch").staticCall());
   }
 
+  /** The three guard addresses are immutable on the account, so they are read once per instance. */
   async guards(): Promise<{ aiGuard: Contract; recoveryGuard: Contract; freezeGuard: Contract }> {
+    if (!this.cache.guards) {
+      const pending = this.readGuards();
+      this.cache.guards = pending;
+      // A failed read must not be remembered as the answer.
+      pending.catch(() => {
+        if (this.cache.guards === pending) this.cache.guards = undefined;
+      });
+    }
+    return this.cache.guards;
+  }
+
+  private async readGuards(): Promise<{ aiGuard: Contract; recoveryGuard: Contract; freezeGuard: Contract }> {
     const [ai, recovery] = await Promise.all([this.fn("aiGuard").staticCall(), this.fn("recoveryGuard").staticCall()]);
     const aiGuard = new Contract(ai, AITransactionGuardAbi as unknown as string, this.provider);
     // The freeze guard is wired into the AI guard (the account itself has no reference to it).
@@ -198,6 +239,23 @@ export class LithoVault {
       recoveryGuard: new Contract(recovery, RecoveryGuardAbi as unknown as string, this.provider),
       freezeGuard: new Contract(freeze, FreezeGuardAbi as unknown as string, this.provider),
     };
+  }
+
+  /**
+   * One `selfCallDelay` read per delayable admin function — 19 calls, and the single largest part
+   * of a snapshot. They change only through `setSelfCallDelay` and `setDefaultDelay`, both of
+   * which bump the configuration epoch, so while the epoch is unchanged the previous answers are
+   * still correct and are reused.
+   */
+  private async selfCallDelays(epoch: bigint): Promise<Record<string, bigint>> {
+    if (this.cache.delays && this.cache.delaysEpoch === epoch) return this.cache.delays;
+    const entries = await Promise.all(
+      DELAYABLE_FUNCTIONS.map(async (name) => [name, BigInt(await this.fn("selfCallDelay").staticCall(ADMIN_SELECTORS[name]))] as const),
+    );
+    const delays = Object.fromEntries(entries) as Record<string, bigint>;
+    this.cache.delays = delays;
+    this.cache.delaysEpoch = epoch;
+    return delays;
   }
 
   /** Full configuration and balances in one pass. */
@@ -224,12 +282,7 @@ export class LithoVault {
         this.fn("spentPerDay").staticCall(NATIVE_ASSET, day),
         this.guards(),
       ]);
-    const selfCallDelays: Record<string, bigint> = {};
-    await Promise.all(
-      DELAYABLE_FUNCTIONS.map(async (name) => {
-        selfCallDelays[name] = BigInt(await this.fn("selfCallDelay").staticCall(ADMIN_SELECTORS[name]));
-      }),
-    );
+    const selfCallDelays = await this.selfCallDelays(BigInt(epoch));
     const limitedAssets: LimitedAsset[] = await Promise.all(
       (limited as string[]).map(async (asset) => {
         const [limit, spent] = await Promise.all([
@@ -336,17 +389,22 @@ export class LithoVault {
   }
 
   async approvalStatus(id: bigint): Promise<ApprovalStatus> {
-    const [evaluation, minHuman, threshold] = await Promise.all([
-      this.fn("evaluate").staticCall(id),
-      this.fn("minHumanApprovals").staticCall(),
-      this.fn("threshold").staticCall(),
-    ]);
+    const [minHuman, threshold] = await Promise.all([this.fn("minHumanApprovals").staticCall(), this.fn("threshold").staticCall()]);
+    return this.approvalStatusWith(id, BigInt(threshold), BigInt(minHuman));
+  }
+
+  /**
+   * `threshold` and `minHumanApprovals` belong to the vault, not to the proposal, so a list of
+   * proposals reads them once rather than once per proposal.
+   */
+  private async approvalStatusWith(id: bigint, threshold: bigint, minHuman: bigint): Promise<ApprovalStatus> {
+    const evaluation = await this.fn("evaluate").staticCall(id);
     const humans = BigInt(evaluation[0]);
     const agents = BigInt(evaluation[1]);
     const aiBlock = Number(evaluation[2]);
     const required = BigInt(evaluation[3]);
     // A requirement raised by AI risk must be met by humans alone (agents do not count toward it).
-    const requiredHuman = required > BigInt(threshold) ? required : BigInt(minHuman);
+    const requiredHuman = required > threshold ? required : minHuman;
     return {
       humanApprovals: humans,
       agentApprovals: agents,
@@ -357,18 +415,37 @@ export class LithoVault {
     };
   }
 
-  /** Everything about one proposal, including who approved and whether it is ready. */
-  async proposalDetails(id: bigint): Promise<ProposalDetails> {
-    const proposal = await this.proposal(id);
-    if (proposal.status === ProposalStatus.NONE) throw new Error(`Proposal #${id} does not exist`);
-    const [calls, spends, status, signers, epoch, block, guards] = await Promise.all([
-      this.proposalCalls(id),
-      this.proposalSpends(id),
-      this.approvalStatus(id),
+  /**
+   * The reads every proposal in a batch shares: the signer set, the epoch, the block, the guards,
+   * the chain and the two approval thresholds. Fetched once per list instead of once per
+   * proposal, which is what made `listProposals` cost far more than the proposals themselves.
+   */
+  private async batchContext(): Promise<BatchContext> {
+    const [signers, epoch, block, guards, network, threshold, minHuman] = await Promise.all([
       this.signers(),
       this.configEpoch(),
       this.provider.getBlock("latest"),
       this.guards(),
+      this.provider.getNetwork(),
+      this.fn("threshold").staticCall(),
+      this.fn("minHumanApprovals").staticCall(),
+    ]);
+    return { signers, epoch, block, guards, network, threshold: BigInt(threshold), minHuman: BigInt(minHuman) };
+  }
+
+  /** Everything about one proposal, including who approved and whether it is ready. */
+  async proposalDetails(id: bigint): Promise<ProposalDetails> {
+    return this.detailsWith(id, await this.batchContext());
+  }
+
+  private async detailsWith(id: bigint, ctx: BatchContext): Promise<ProposalDetails> {
+    const { signers, epoch, block, guards, network } = ctx;
+    const proposal = await this.proposal(id);
+    if (proposal.status === ProposalStatus.NONE) throw new Error(`Proposal #${id} does not exist`);
+    const [calls, spends, status] = await Promise.all([
+      this.proposalCalls(id),
+      this.proposalSpends(id),
+      this.approvalStatusWith(id, ctx.threshold, ctx.minHuman),
     ]);
     const approvals: ApprovalEntry[] = await Promise.all(
       signers.map(async (s) => ({
@@ -377,10 +454,7 @@ export class LithoVault {
         approved: Boolean(await this.fn("isApproved").staticCall(id, s.address)),
       })),
     );
-    const [assessment, network] = await Promise.all([
-      guards.aiGuard.getFunction("assessmentOf").staticCall(this.address, id),
-      this.provider.getNetwork(),
-    ]);
+    const assessment = await guards.aiGuard.getFunction("assessmentOf").staticCall(this.address, id);
     if (hashCalls(calls) !== proposal.callsHash) {
       throw new Error("The node returned calls that do not match the proposal hash; the RPC endpoint cannot be trusted");
     }
@@ -407,7 +481,8 @@ export class LithoVault {
     const offset = BigInt(options.offset ?? 0);
     const ids: bigint[] = [];
     for (let id = count - offset; id >= 1n && BigInt(ids.length) < limit; id--) ids.push(id);
-    return Promise.all(ids.map((id) => this.proposalDetails(id)));
+    const ctx = await this.batchContext();
+    return Promise.all(ids.map((id) => this.detailsWith(id, ctx)));
   }
 
   /**
@@ -429,7 +504,8 @@ export class LithoVault {
         if (p.status === ProposalStatus.PENDING) pending.push(p.id);
       }
     }
-    const details = await Promise.all(pending.map((id) => this.proposalDetails(id)));
+    const ctx = await this.batchContext();
+    const details = await Promise.all(pending.map((id) => this.detailsWith(id, ctx)));
     return details.filter((d) => d.state === ProposalState.PENDING || d.state === ProposalState.QUEUED || d.state === ProposalState.READY);
   }
 
