@@ -967,6 +967,13 @@ select.input {
   margin-right: 0.35em;
 }
 
+/* A bundled logo (brand/coinLogos.ts) keeps the same round footprint as the lettered coin, so
+   swapping one in never moves the amount next to it. object-fit keeps a non-square mark whole. */
+.coin-icon-logo {
+  object-fit: contain;
+  background: var(--surface-2, transparent);
+}
+
 .amount {
   display: inline-flex;
   align-items: center;
