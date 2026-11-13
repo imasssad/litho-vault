@@ -40,6 +40,7 @@ export function Button({
   type = "button",
   testId,
   title,
+  className,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -48,9 +49,11 @@ export function Button({
   type?: "button" | "submit";
   testId?: string;
   title?: string;
+  /** Extra classes, for size or placement; the kind still decides the colour. */
+  className?: string;
 }) {
   return (
-    <button type={type} className={`btn btn-${kind}`} onClick={onClick} disabled={disabled} data-testid={testId} title={title}>
+    <button type={type} className={`btn btn-${kind}${className ? ` ${className}` : ""}`} onClick={onClick} disabled={disabled} data-testid={testId} title={title}>
       {children}
     </button>
   );

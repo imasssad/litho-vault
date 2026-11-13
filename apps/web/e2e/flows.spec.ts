@@ -51,6 +51,39 @@ test.describe("Litho Vault main flows", () => {
     await expect(bob.getByTestId("history-table")).toContainText(`Proposal #${id} executed`);
   });
 
+  test("the open-proposals list offers Sign, then Execute, to a signer who can act — and nothing to a watcher", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 2);
+    await fund(vault, "3");
+    const recipient = Wallet.createRandom().address;
+    const id = await proposeTransfer(alice, vault, recipient, "0.5");
+
+    // Alice proposed, so her approval is already in: nothing for her to sign, and it is not ready.
+    await alice.goto(`/#/v/${vault}`);
+    await expect(alice.getByTestId(`proposal-action-${id}`)).toHaveCount(0);
+
+    // Bob has not approved yet, so his list offers Sign and it opens that proposal.
+    const bob = await signerPage(browser, BOB, `/v/${vault}`);
+    await expect(bob.getByTestId(`proposal-action-${id}`)).toHaveText("Sign");
+    await bob.getByTestId(`proposal-action-${id}`).click();
+    await bob.waitForURL(new RegExp(`/v/${vault}/proposals/${id}$`));
+
+    // Once he approves, the proposal is ready and the list offers Execute to a signer instead.
+    await bob.getByTestId("approve").click();
+    await expect(bob.getByTestId("state-badge").first()).toHaveText("Ready to execute");
+    await bob.goto(`/#/v/${vault}`);
+    await expect(bob.getByTestId(`proposal-action-${id}`)).toHaveText("Execute");
+    await alice.reload();
+    await expect(alice.getByTestId(`proposal-action-${id}`)).toHaveText("Execute");
+
+    // Someone who is not a signer is offered nothing, however the proposal stands.
+    const watcher = await browser.newPage();
+    await watcher.goto(`/#/v/${vault}`);
+    await expect(watcher.getByText("Open proposals")).toBeVisible();
+    await expect(watcher.getByTestId(`proposal-action-${id}`)).toHaveCount(0);
+    await watcher.close();
+  });
+
   test("off-chain approvals: sign without gas, share a link, execute with the collected signatures", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 3);
@@ -436,7 +469,7 @@ test.describe("Litho Vault main flows", () => {
 
     // Building and reviewing a batch stays available (useful to hand off to a real signer), but
     // Propose is disabled with an explanation instead of reaching the chain as a raw NotAuthorized
-    // revert ("This address is not allowed to do that on this vault").
+    // revert ("This account is not allowed to do that on this vault").
     await watcher.goto(`/#/v/${vault}/new`);
     await watcher.getByTestId("draft-to").fill(Wallet.createRandom().address);
     await watcher.getByTestId("draft-amount").fill("0.1");
