@@ -300,14 +300,14 @@ describe("07 · Agent guard", function () {
       await governBatch(account, [alice, bob], [
         await selfCall(account, "setAgentPermission", [agent.address, permission()]),
         await selfCall(account, "setAgentTarget", [agent.address, asset, true]),
-        await selfCall(account, "setAgentSelector", [agent.address, token1363.interface.getFunction("transferAndCall(address,uint256,bytes)")!.selector, true]),
+        await selfCall(account, "setAgentSelector", [agent.address, token1363.interface.getFunction("transferAndCall")!.selector, true]),
         await selfCall(account, "setAssetLimit", [asset, 500n, 500n]),
         await selfCall(account, "setAgentAssetLimit", [agent.address, asset, 100n, 100n]),
       ]);
 
       // 400 tokens leave through a shape the decoder reads as a spend of zero, far over the
       // agent's cap of 100. The balance delta is what refuses it.
-      const data = token1363.interface.encodeFunctionData("transferAndCall(address,uint256,bytes)", [frank.address, 400n, "0x"]);
+      const data = token1363.interface.encodeFunctionData("transferAndCall", [frank.address, 400n, "0x"]);
       const id = await proposeAndApprove(account, agent, [call(asset, data)], [alice]);
       await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "UndeclaredOutflow");
     });
