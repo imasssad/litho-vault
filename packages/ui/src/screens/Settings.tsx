@@ -3,6 +3,7 @@ import { Interface } from "ethers";
 import { Fragment, useState } from "react";
 import { parseAbi, sanitizeUserData, useApp, type UserData } from "@litho-vault/app-core";
 import { AddressInput, AddressText, Badge, Button, Card, Empty, ErrorText, Field, TextInput } from "../components/common";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 export function Settings() {
   const { config, userData, updateUserData, session } = useApp();
@@ -25,6 +26,16 @@ export function Settings() {
 
   return (
     <div className="stack">
+      <Card title="Appearance">
+        <div className="field">
+          <span className="field-label" id="theme-label">Theme</span>
+          <ThemeToggle labelledBy="theme-label" />
+          <span className="field-hint">
+            Saved on this device only, never in the vault or on the chain. “System” follows your operating system's
+            light or dark setting.
+          </span>
+        </div>
+      </Card>
       <Card title="Network">
         <dl className="kv">
           <dt>Network</dt>
