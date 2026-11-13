@@ -82,6 +82,8 @@ test.describe("Litho Vault main flows", () => {
     await expect(watcher.getByText("Open proposals")).toBeVisible();
     await expect(watcher.getByTestId(`proposal-action-${id}`)).toHaveCount(0);
     await watcher.close();
+  });
+
   test("Approve goes dead on the first tap and stays dead until the vault confirms it", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 2);
