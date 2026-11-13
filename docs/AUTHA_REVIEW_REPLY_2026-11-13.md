@@ -21,8 +21,9 @@ accurate for the repository.
 
 `LV-03` was implemented, tested and merged on 12 November, in commits `0cbed3a` and `e3b4535` —
 the day before this review's date, and well after the artifact was cut. `LV-01` was merged the
-same day but has since been **withdrawn as incorrect** (§3), so it is open. `LV-02` was never
-actually closed by the fix we claimed for it — see §2, where you were right and we were wrong.
+same day, then **withdrawn as incorrect**, and has since been fixed a second and different way
+(§3); it is closed in the repository and open on mainnet. `LV-02` was never actually closed by the
+fix we claimed for it — see §2, where you were right and we were wrong.
 
 We should have sent a current artifact. For the retest we will supply the head commit, a build
 manifest, and a prebuilt artifact set, so none of the verification depends on your network (§5).
@@ -74,9 +75,12 @@ that exemption unacceptable we would rather hear it now than at retest; the alte
 is a dedicated recovery entry point, which costs an external function we do not currently have
 room for.
 
-## 3. LV-01 — our attempted fix was wrong and has been withdrawn
+## 3. LV-01 — the first fix was wrong and withdrawn; a second one is shipped
 
-**Status: open. Not fixed.** We are reporting a failure here rather than a remediation.
+**Status in the repository: fixed, in a different way than we told you we would.** **Status on
+mainnet: open**, and it stays open until a new implementation and factory are deployed.
+
+### What we withdrew, and why
 
 We had implemented your "Required fix" first option — fail closed when token effects cannot be
 determined — as a proposal-time rule: an agent call whose selector the budget decoder does not
@@ -91,25 +95,68 @@ all. `agent-target` allowlists an agent for `record(uint256)` on a plain recorde
 expects it to work. Under our rule it reverted. An agent could only ever have called four ERC-20
 methods, which is not an agent.
 
-We have reverted it (the contract is back to 108/108 conformance) and we are not going to ship a
-narrower version under time pressure:
+### What we shipped instead
 
-- Scoping the refusal to targets the agent actually holds a per-asset cap on restores conformance
-  and still closes your proof of concept, but costs about 190 bytes against 137 of EIP-170
-  headroom. It does not fit without another round of size-reduction work.
-- It would still not satisfy your exit criterion. You asked for asset movement beyond the agent cap
-  to revert "including for unrecognized selectors **and indirect spender paths**". A proposal-time
-  selector rule cannot see an indirect path at all: an agent calling `approve` — a selector we
-  decode and accept — followed by a third party pulling the allowance later defeats it completely.
+We told you the real remediation was to measure post-execution deltas for every asset the agent is
+capped on, and that it needed size-reduction work first. On looking again, the measurement you
+describe already exists and already runs: `_chargeSpends` compares balances across the batch and,
+when an agent's approval counted toward the threshold, reverts `UndeclaredOutflow` on any outflow
+larger than the declared amount. It was never reaching the asset. The snapshot covers native LITHO
+and the **account-wide** limited list (`setAssetLimit`); an asset the *agent* alone was capped on
+was in neither layer.
 
-So the selector blocklist was both too broad to be correct and too narrow to be sufficient. We
-think your second option is the real remediation: measure post-execution deltas for every asset the
-agent is capped on, not only those in the account-wide limited set, which is the actual root cause
-your LV-01 root-cause paragraph identifies. That is a contract change we would rather scope, build
-and have you retest than rush now.
+So rather than add a second measurement path, we closed the gap between the two lists.
+**`setAgentAssetLimit` now refuses a non-zero cap on an asset the outflow guard does not weigh**
+(`AgentAssetNotMeasured`). An agent cap is only accepted once the token carries an account-wide
+limit — the same batch is fine — so every agent-capped asset is measured by construction. Native
+LITHO is exempt because it is always snapshot index 0.
 
-**Consequence for exposure:** LV-01 is live on mainnet and remains live. The mitigations in your
-P0 stand as written, and the scan below is how to find which vaults they apply to.
+This is the compensating control our own operator documentation already told integrators to apply
+by hand. It is now enforced on-chain instead of advised.
+
+| | |
+|---|---|
+| Size | **24,558 bytes, 18 bytes of headroom** — it fits, where the narrowed selector rule needed ~190 against 137. Dropping the `address` argument from the error was the difference between fitting and not. |
+| Conformance | **108/108.** `setAgentAssetLimit` appears nowhere in the vector set, so unlike the selector rule this cannot regress it. |
+| Tests | **172 contract tests**, three of them new for this finding. |
+
+The decisive one proves your proof of concept closed rather than asserting it: an agent allowlisted
+for ERC-1363 `transferAndCall` moves 400 tokens against a cap of 100, and `UndeclaredOutflow`
+stops it. The other two cover the refusal (asserted on the inner revert reason, not merely that
+the self-call failed) and the accepted configuration.
+
+### What this does not close, which you should weigh before accepting it
+
+Your exit criterion was that asset movement beyond the agent cap must revert "including for
+unrecognized selectors **and indirect spender paths**".
+
+- **Unrecognized selectors: closed.** `transferAndCall`, a DEX router, a multicall — anything the
+  decoder reads as a spend of zero is now caught by measurement, because the asset is guaranteed
+  to be measured.
+- **Indirect spender paths: not closed.** `approve` and `increaseAllowance` *are* decoded, so a
+  single approval cannot exceed the agent's cap. But the allowance persists, and a third party
+  pulling it in a later transaction moves funds out of the vault in a transaction the vault is not
+  part of. There is no allowance accounting anywhere in these contracts, so nothing sees it. An
+  agent can therefore place up to its cap of standing allowance per day, repeatedly, and the
+  drain happens outside any batch we measure.
+
+Closing that needs allowance-aware accounting — tracking outstanding approvals against the cap
+rather than only balance deltas — which is a larger change than this one and not something we are
+going to design against the clock. **We are not claiming your exit criterion is met.** We are
+claiming the proof of concept you supplied is closed and the selector half is closed, and asking
+whether you want the allowance half as a separate finding with its own remediation.
+
+### One consequence worth flagging for existing integrations
+
+This is a constraint on configuration, not only an internal change. A vault that today holds an
+agent cap on a token with no account-wide limit will find its next `setAgentAssetLimit` refused
+until a `setAssetLimit` is added. That configuration is precisely the vulnerable one, which is why
+it is refused — but it is a real migration step, and the scanner below finds the vaults in it.
+
+**Consequence for exposure:** none of the above reaches a single deployed vault. The contracts are
+immutable; mainnet runs the unfixed implementation until a new one is deployed and accounts
+migrate. The mitigations in your P0 stand as written, and the scan below is how to find which
+vaults they apply to.
 
 On your P0 item — *which deployed vaults currently meet the precondition* — we have built the check
 rather than estimated an answer, because the honest answer requires reading the chain.
@@ -177,21 +224,33 @@ the output not come solely from us.
   served the whole app and the indexer in plaintext on the server IP. It now returns an HTTPS-only
   notice and nothing executable — no app, no API, no wallet surface — while keeping reachability
   for a pre-DNS smoke test. Caveat: caddy is not installed in our build environment, so this change
-  is reviewed but not machine-validated, and wants a `caddy validate` on the staging host before
-  you treat it as closed.
+  is reviewed but not machine-validated, and wants a `caddy validate` on the host before you treat
+  it as closed.
+
+  Worth recording, because it is the cost of the fix and we would rather you heard it from us: the
+  deploy's own health check probed `http://127.0.0.1/`, which is exactly the catch-all this change
+  turned into a 403, so `curl -f` failed and the next deployment reported the site unhealthy. The
+  site itself was serving correctly throughout — verified directly against the live host — but the
+  check could never have passed again. It now probes the https vhost, which is the only path this
+  finding leaves open. The same deployment directory is being renamed from `staging` to
+  `production`, because it has only ever deployed the production site on mainnet; that rename is
+  not yet merged, so the path above is still current.
 
 ## 5. Your retest gates
 
 | Gate | What we can supply now | Outstanding |
 |---|---|---|
-| Agent caps | **Nothing — LV-01 is open again (§3)** | The measurement-based fix, then retest; mainnet scan output |
+| Agent caps | Fix + three tests, including your PoC closed by measurement (§3) | **Your decision on the allowance half**, which we have not closed; mainnet scan output |
 | Limited asset accounting | Fix + both-direction tests (§2) | Your view on the self-call exemption |
 | Freeze governance | Fix + freeze suite | Confirmation that no `liftFreeze` wrapper is acceptable (§4) |
-| Contract tests & static analysis | 169 contract, 88 SDK, 14 launch, 35 indexer tests; 108/108 LEP100-15 conformance vectors; Slither 0.11.6 clean | Browser suite not run in our build box |
-| Source, compiler and EIP-170 | Deterministic build, `24,562` bytes runtime, 14 bytes headroom | Independent reproduction |
+| Contract tests & static analysis | **172** contract, 88 SDK, 14 launch, 35 indexer tests; 108/108 LEP100-15 conformance vectors; Slither 0.11.6 clean | Browser suite now runs here: 29/29 against a real browser and a local chain |
+| Source, compiler and EIP-170 | Deterministic build, **`24,558`** bytes runtime, **18** bytes headroom | Independent reproduction |
 | Mainnet parity | — | Blocked on redeployment; current mainnet code is the unfixed version |
 | Dependencies | `npm audit` run, ten advisories dated and justified | Expo pin movement |
 | External attestation | — | Not ours to supply |
+
+Every number in the first column was re-run against the head commit for this reply rather than
+carried over from the last one; the test counts and the byte count had both moved.
 
 Build settings are unchanged from the deployment record and match what you asked for: Solidity
 0.8.36, viaIR, Paris, optimizer runs 200. Everything in the first column is reproducible from the
@@ -204,8 +263,10 @@ archive — we will ship the dependency set with the retest package.
 
 1. Confirmation that the self-call exemption in §2 is an acceptable form of "fails closed", or a
    statement that it is not, before we build the alternative.
-2. Agreement that measuring post-execution deltas for the agent's own capped assets (§3) is the
-   remediation you want for LV-01, before we spend the size-reduction work it needs.
+2. A view on the LV-01 fix as shipped (§3): whether requiring an account-wide limit before an
+   agent cap can be set is an acceptable way to guarantee the measurement, and — the part we care
+   about more — whether the indirect spender path we have **not** closed should be tracked as its
+   own finding with its own remediation, rather than left inside LV-01 as a partial fix.
 3. Confirmation on the omitted `liftFreeze` wrapper in §4.
 4. A retest scope and the artifact form you want (head commit, build manifest, prebuilt
    dependencies, PoC closure evidence, the agent scan output).
