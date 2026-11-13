@@ -82,6 +82,36 @@ test.describe("Litho Vault main flows", () => {
     await expect(watcher.getByText("Open proposals")).toBeVisible();
     await expect(watcher.getByTestId(`proposal-action-${id}`)).toHaveCount(0);
     await watcher.close();
+  test("Approve goes dead on the first tap and stays dead until the vault confirms it", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 2);
+    await fund(vault, "2");
+    const id = await proposeTransfer(alice, vault, Wallet.createRandom().address, "0.25");
+
+    const bob = await signerPage(browser, BOB, `/v/${vault}/proposals/${id}`);
+    const approve = bob.getByTestId("approve");
+    await expect(approve).toBeEnabled();
+
+    // Two taps in one tick, dispatched straight at the element: Playwright's own click() waits for
+    // the button to be actionable between calls, which is exactly the wait an impatient double-tap
+    // does not do. Both handlers run before React re-renders, so only a synchronous guard stops the
+    // second one sending the approval again.
+    await bob.evaluate(() => {
+      const b = document.querySelector<HTMLButtonElement>('[data-testid="approve"]')!;
+      b.click();
+      b.click();
+    });
+
+    await expect(approve).toBeDisabled();
+    await expect(bob.getByTestId("state-badge").first()).toHaveText("Ready to execute");
+    await expect(bob.getByTestId(`approved-${addressOf(BOB)}`)).toHaveText("✔ Yes");
+    // Approved now, so the button is gone entirely rather than merely disabled.
+    await expect(approve).toHaveCount(0);
+
+    // Exactly one approval reached the vault, and no second transaction was sent: a duplicate
+    // approve reverts, which would have raised an error notice.
+    await expect(bob.getByTestId("readiness")).not.toContainText("more approval");
+    await expect(bob.getByTestId("notice-error")).toHaveCount(0);
   });
 
   test("off-chain approvals: sign without gas, share a link, execute with the collected signatures", async ({ browser }) => {
