@@ -1,11 +1,23 @@
-import { useApp, useAsync, useHistory, useOpenProposals } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, NATIVE_ASSET, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { roleOf, useApp, useAsync, useHistory, useOpenProposals } from "@litho-vault/app-core";
+import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, Button, Card, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
 import { Link, navigate } from "../router";
 
 export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
-  const { registry } = useApp();
+  const { registry, session } = useApp();
+  const me = session?.address ?? null;
+  const role = roleOf(snapshot, me);
+  // What this account can do about a proposal, if anything. Approving and executing both go
+  // through the proposal's own screen rather than happening from this list: both are gated on
+  // acknowledging the decoded review there, and a signer should never be one click away from
+  // approving a batch they have not read.
+  const actionFor = (p: (typeof open)[number]): "Sign" | "Execute" | null => {
+    if (!me || (role !== "signer" && role !== "agent")) return null;
+    if (p.state === ProposalState.READY) return "Execute";
+    const mine = p.approvals.find((a) => a.signer.toLowerCase() === me.toLowerCase());
+    return mine && !mine.approved ? "Sign" : null;
+  };
   const proposals = useOpenProposals(snapshot.address);
   const history = useHistory(snapshot.address, snapshot);
   const open = proposals.data ?? [];
@@ -71,6 +83,16 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
                   {(p.status.humanApprovals + p.status.agentApprovals).toString()} of {p.status.requiredApprovals.toString()} approvals · {p.calls.length} call
                   {p.calls.length === 1 ? "" : "s"}
                 </span>
+                {actionFor(p) && (
+                  <Button
+                    kind="primary"
+                    className="btn-small proposal-action"
+                    onClick={() => navigate(`${base}/proposals/${p.proposal.id}`)}
+                    testId={`proposal-action-${p.proposal.id}`}
+                  >
+                    {actionFor(p)}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

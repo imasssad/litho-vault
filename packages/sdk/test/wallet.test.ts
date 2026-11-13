@@ -100,7 +100,7 @@ describe("wallet errors", () => {
   it("decodes revert data the wallet quotes in its message", () => {
     const data = accountInterface.encodeErrorResult("NotAuthorized", []);
     const message = `execution reverted (unknown custom error) (action="estimateGas", data="${data}", reason=null)`;
-    expect(describeError(coalesced({ code: -32603, message }))).toBe("This address is not allowed to do that on this vault");
+    expect(describeError(coalesced({ code: -32603, message }))).toBe("This account is not allowed to do that on this vault");
   });
 });
 

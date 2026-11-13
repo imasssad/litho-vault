@@ -11,11 +11,20 @@ export interface DecodedError {
 }
 
 /** Plain-language explanations of the contracts' custom errors. */
+/**
+ * The vault refused the sending account for that action: not a signer, an agent without that
+ * right, or someone other than a proposal's own proposer cancelling it. Stated neutrally because
+ * it describes whoever sent the call — it is also how an approval signature collected from a
+ * guardian or an unauthorized agent is explained, where the reader is not that account. The app
+ * turns it into advice when it is the user's own transaction that was refused (useTransaction).
+ */
+export const NOT_AUTHORIZED = "This account is not allowed to do that on this vault";
+
 const MESSAGES: Record<string, (args: unknown[]) => string> = {
   AlreadyInitialized: () => "This vault is already initialized",
   OnlySelf: () => "This setting can only be changed by a proposal the vault approves and executes",
   Reentrancy: () => "The vault refused a nested call while another action was running",
-  NotAuthorized: () => "This address is not allowed to do that on this vault",
+  NotAuthorized: () => NOT_AUTHORIZED,
   InvalidSigner: ([a]) => `Invalid signer ${String(a)}`,
   DuplicateSigner: ([a]) => `${String(a)} is already a signer`,
   TooManySigners: () => "A vault can have at most 50 signers",

@@ -4,6 +4,7 @@ import {
   LithoVault,
   RecoveryGuardClient,
   SignerType,
+  NOT_AUTHORIZED,
   describeError,
   shortAccount,
   parseAddress,
@@ -217,7 +218,13 @@ export function useTransaction() {
         return after ? after(receipt) : undefined;
       } catch (error) {
         if (error instanceof AccountMismatchError && error.session !== session) setSession(error.session);
-        const message = describeError(error);
+        // The vault refusing this account is the one failure the user can act on directly, and
+        // "not allowed" does not say how. Here — unlike when the same error explains someone
+        // else's collected signature — the account that was refused is the user's own, so say
+        // what to do about it. The wallet's active account is what the chain saw, which is not
+        // always the one on screen.
+        const described = describeError(error);
+        const message = described === NOT_AUTHORIZED ? "Connect signer wallet to manage this vault" : described;
         setState({ pending: null, error: message, lastHash: null });
         notify({ level: "error", message: `${label}: ${message}` });
         return undefined;
