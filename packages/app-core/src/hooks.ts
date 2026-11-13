@@ -53,10 +53,37 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], pollMs?: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, refreshKey, tick]);
 
+  // Polling stops while the tab is hidden and resumes with an immediate read when it comes back.
+  // A vault left open in a background tab was re-reading the chain every 15 seconds for nobody,
+  // which costs the user's RPC endpoint and, on a laptop, their battery. Coming back visible
+  // refreshes at once rather than waiting out the rest of an interval, so the screen is never
+  // staler than the moment it is looked at.
   useEffect(() => {
     if (!pollMs) return;
-    const timer = setInterval(reload, pollMs);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+    const start = () => {
+      if (timer === undefined && !hidden()) timer = setInterval(reload, pollMs);
+    };
+    const stop = () => {
+      if (timer !== undefined) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const onVisibility = () => {
+      if (hidden()) stop();
+      else {
+        reload();
+        start();
+      }
+    };
+    start();
+    document?.addEventListener?.("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      document?.removeEventListener?.("visibilitychange", onVisibility);
+    };
   }, [pollMs, reload]);
 
   return { ...state, reload };

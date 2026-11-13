@@ -31,8 +31,14 @@ import {
   type DeploymentRecord,
   type LocalNode,
   type NetworkTarget,
+  type RehearsalReport,
 } from "../src";
 import { targetFromEnv } from "../src/network";
+
+// A failed rehearsal reports step numbers; the reason is a note on the step. Assert on the reasons
+// so a failure in CI says what broke instead of just which number.
+const reasons = (report: RehearsalReport) =>
+  report.failed.map((n) => `step ${n} (${report.state.steps[n]!.title}): ${report.state.steps[n]!.notes.filter((x) => x.startsWith("\u2718")).join("; ")}`);
 
 let node: LocalNode;
 let provider: JsonRpcProvider;
@@ -280,7 +286,7 @@ describe("launch rehearsal (Tasklist §13)", () => {
       tokenAmount: 10n ** 18n,
     });
     const statuses = Object.values(report.state.steps).map((s) => s.status);
-    expect(report.failed).toEqual([]);
+    expect(reasons(report)).toEqual([]);
     expect(statuses.slice(0, 15)).toEqual(Array(15).fill("pass"));
     expect(statuses[15]).toBe("manual");
     const md = readFileSync(path.join(dir, "rehearsal.md"), "utf8");
@@ -327,14 +333,14 @@ describe("launch rehearsal (Tasklist §13)", () => {
     // Hardhat mines only on demand; a live chain keeps producing blocks, so time moves while waiting.
     await provider.send("evm_setIntervalMining", [1_000]);
     const first = await runRehearsal(base);
-    expect(first.failed).toEqual([]);
+    expect(reasons(first)).toEqual([]);
     expect(first.state.steps[14]!.status).toBe("waiting");
     expect(first.resumeAfter).toBeDefined();
     // A day later (simulated), the same command resumes at step 14.
     await provider.send("evm_increaseTime", [86_401]);
     await provider.send("evm_mine", []);
     const second = await runRehearsal(base);
-    expect(second.failed).toEqual([]);
+    expect(reasons(second)).toEqual([]);
     expect(second.state.steps[14]!.status).toBe("pass");
     expect(second.state.steps[15]!.status).toBe("pass");
     await provider.send("evm_setIntervalMining", [0]);

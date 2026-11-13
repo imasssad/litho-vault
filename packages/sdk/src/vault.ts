@@ -258,13 +258,25 @@ export class LithoVault {
     return delays;
   }
 
-  /** Full configuration and balances in one pass. */
+  /**
+   * Full configuration and balances, in two network round trips.
+   *
+   * What costs time here is round trips, not calls: ethers groups everything issued in the same
+   * tick into one JSON-RPC batch, so a call awaited on its own is a whole trip to the endpoint by
+   * itself. This used to await the block, then a batch, then the delays, then the assets, then the
+   * agents, then the guard configuration — seven trips cold, four on a repeat poll, three of them
+   * carrying a single call. Over a browser's latency to a public RPC that is most of the wait
+   * before a vault screen can render, and `useSnapshot` repeats it every 15 seconds.
+   *
+   * So it is two batches now, and only two, split exactly where a genuine dependency falls:
+   * everything that needs no earlier answer, then everything that needs one.
+   */
   async snapshot(): Promise<VaultSnapshot> {
-    const block = await this.provider.getBlock("latest");
-    if (!block) throw new Error("Could not read the latest block");
-    const day = BigInt(block.timestamp) / BigInt(DAY_SECONDS);
-    const [network, standard, version, signers, counts, threshold, minHuman, epoch, count, balance, defaultDelay, allowlist, limited, nativeLimit, nativeSpent, guards] =
+    // First trip. The block is in here rather than awaited before it; only the day-keyed spend
+    // reads need its timestamp, and those are in the second batch.
+    const [block, network, standard, version, signers, counts, threshold, minHuman, epoch, count, balance, defaultDelay, allowlist, limited, nativeLimit, guards] =
       await Promise.all([
+        this.provider.getBlock("latest"),
         this.provider.getNetwork(),
         this.fn("standard").staticCall(),
         this.fn("standardVersion").staticCall(),
@@ -279,38 +291,46 @@ export class LithoVault {
         this.fn("targetAllowlistEnabled").staticCall(),
         this.fn("limitedAssets").staticCall(),
         this.fn("assetLimit").staticCall(NATIVE_ASSET),
-        this.fn("spentPerDay").staticCall(NATIVE_ASSET, day),
         this.guards(),
       ]);
-    const selfCallDelays = await this.selfCallDelays(BigInt(epoch));
-    const limitedAssets: LimitedAsset[] = await Promise.all(
-      (limited as string[]).map(async (asset) => {
-        const [limit, spent] = await Promise.all([
-          this.fn("assetLimit").staticCall(asset),
-          this.fn("spentPerDay").staticCall(asset, day),
-        ]);
-        return {
-          asset: getAddress(asset),
-          limit: { maxPerTx: BigInt(limit.maxPerTx), maxPerDay: BigInt(limit.maxPerDay) },
-          spentToday: BigInt(spent),
-        };
-      }),
-    );
-    const agents: AgentInfo[] = await Promise.all(
-      signers
-        .filter((s) => s.type === SignerType.AGENT)
-        .map(async (s) => ({
-          address: s.address,
-          permission: toAgentPermission(await this.fn("agentPermission").staticCall(s.address)),
-        })),
-    );
-    const [aiConfig, recoveryConfig, freezeConfig, frozenUntil, frozen, freezeVotes] = await Promise.all([
+    if (!block) throw new Error("Could not read the latest block");
+    const day = BigInt(block.timestamp) / BigInt(DAY_SECONDS);
+
+    // Second trip: the spend counters (they need the day), the per-asset reads (they need the
+    // limited list), the agent envelopes (they need the signer set) and the guard configuration
+    // (it needs the guard addresses). All issued together, so they travel as one batch — the
+    // nested Promise.all calls still land in it, because what groups a batch is the tick they
+    // were issued in, not how the promises are nested.
+    const [nativeSpent, limitedAssets, agents, aiConfig, recoveryConfig, freezeConfig, frozenUntil, frozen, freezeVotes, selfCallDelays] = await Promise.all([
+      this.fn("spentPerDay").staticCall(NATIVE_ASSET, day),
+      Promise.all(
+        (limited as string[]).map(async (asset) => {
+          const [limit, spent] = await Promise.all([
+            this.fn("assetLimit").staticCall(asset),
+            this.fn("spentPerDay").staticCall(asset, day),
+          ]);
+          return {
+            asset: getAddress(asset),
+            limit: { maxPerTx: BigInt(limit.maxPerTx), maxPerDay: BigInt(limit.maxPerDay) },
+            spentToday: BigInt(spent),
+          };
+        }),
+      ) as Promise<LimitedAsset[]>,
+      Promise.all(
+        signers
+          .filter((s) => s.type === SignerType.AGENT)
+          .map(async (s) => ({
+            address: s.address,
+            permission: toAgentPermission(await this.fn("agentPermission").staticCall(s.address)),
+          })),
+      ) as Promise<AgentInfo[]>,
       guards.aiGuard.getFunction("configOf").staticCall(this.address),
       guards.recoveryGuard.getFunction("configOf").staticCall(this.address),
       guards.freezeGuard.getFunction("configOf").staticCall(this.address),
       guards.freezeGuard.getFunction("frozenUntil").staticCall(this.address),
       guards.freezeGuard.getFunction("isFrozen").staticCall(this.address),
       guards.freezeGuard.getFunction("votes").staticCall(this.address),
+      this.selfCallDelays(BigInt(epoch)),
     ]);
     return {
       address: this.address,
@@ -440,21 +460,29 @@ export class LithoVault {
 
   private async detailsWith(id: bigint, ctx: BatchContext): Promise<ProposalDetails> {
     const { signers, epoch, block, guards, network } = ctx;
-    const proposal = await this.proposal(id);
-    if (proposal.status === ProposalStatus.NONE) throw new Error(`Proposal #${id} does not exist`);
-    const [calls, spends, status] = await Promise.all([
+    // One batch for the whole proposal. None of these needs an answer from another: the calls,
+    // the spends, the approval counts, who approved, and the AI assessment are all keyed on the
+    // id alone. Reading the proposal first and then the rest cost seven round trips for seventeen
+    // calls, four of them carrying one call each, and a list paid that per proposal.
+    //
+    // A proposal that does not exist costs a few wasted reads in the same batch instead of one
+    // read and an early return; the throw below is unchanged, and a list only asks for ids the
+    // chain has already told it about.
+    const [proposal, calls, spends, status, approvals, assessment] = await Promise.all([
+      this.proposal(id),
       this.proposalCalls(id),
       this.proposalSpends(id),
       this.approvalStatusWith(id, ctx.threshold, ctx.minHuman),
+      Promise.all(
+        signers.map(async (s) => ({
+          signer: s.address,
+          type: s.type,
+          approved: Boolean(await this.fn("isApproved").staticCall(id, s.address)),
+        })),
+      ) as Promise<ApprovalEntry[]>,
+      guards.aiGuard.getFunction("assessmentOf").staticCall(this.address, id),
     ]);
-    const approvals: ApprovalEntry[] = await Promise.all(
-      signers.map(async (s) => ({
-        signer: s.address,
-        type: s.type,
-        approved: Boolean(await this.fn("isApproved").staticCall(id, s.address)),
-      })),
-    );
-    const assessment = await guards.aiGuard.getFunction("assessmentOf").staticCall(this.address, id);
+    if (proposal.status === ProposalStatus.NONE) throw new Error(`Proposal #${id} does not exist`);
     if (hashCalls(calls) !== proposal.callsHash) {
       throw new Error("The node returned calls that do not match the proposal hash; the RPC endpoint cannot be trusted");
     }

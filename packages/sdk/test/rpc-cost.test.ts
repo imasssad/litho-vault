@@ -18,10 +18,12 @@ class CountingProvider extends JsonRpcProvider {
   calls = 0;
   roundTrips = 0;
   selectors: Record<string, number> = {};
+  batches: number[] = [];
   override async _send(payload: JsonRpcPayload | Array<JsonRpcPayload>) {
     const list = Array.isArray(payload) ? payload : [payload];
     this.calls += list.length;
     this.roundTrips += 1;
+    this.batches.push(list.length);
     for (const p of list) {
       const data = (p.params as { data?: string }[] | undefined)?.[0]?.data;
       if (p.method === "eth_call" && data) {
@@ -68,9 +70,18 @@ describe("RPC cost of the app's read paths", () => {
     const cold = snap.calls;
     expect(cold, `snapshot() got more expensive; worst offender ${snap.worst()}`).toBeLessThanOrEqual(50);
 
+    const coldTrips = snap.roundTrips;
     await vault.snapshot();
     const repeat = snap.calls - cold;
     expect(repeat, `a repeat snapshot() on the same instance got more expensive — the epoch-keyed cache is not holding; worst offender ${snap.worst()}`).toBeLessThanOrEqual(25);
+
+    // Round trips, not calls, are what the user waits for: ethers batches everything issued in one
+    // tick, so a call awaited on its own is a whole trip to the endpoint by itself. snapshot() is
+    // deliberately two batches — what needs nothing first, then what needs those answers — so a
+    // regression here means someone reintroduced a sequential await, which no call count catches.
+    const repeatTrips = snap.roundTrips - coldTrips;
+    expect(repeatTrips, `a repeat snapshot() now takes ${repeatTrips} round trips instead of 2 — something is awaited on its own again; batches were [${snap.batches}]`).toBeLessThanOrEqual(2);
+    expect(coldTrips, `a first snapshot() now takes ${coldTrips} round trips; batches were [${snap.batches}]`).toBeLessThanOrEqual(4);
 
     const signer = new LithoVault(address, { provider }).withSigner(account(1));
     for (let i = 0; i < 3; i++) {
@@ -81,9 +92,12 @@ describe("RPC cost of the app's read paths", () => {
     const list = fresh();
     await new LithoVault(address, { provider: list }).listProposals({ limit: 3 });
     expect(list.calls / 3, `listProposals() got more expensive per proposal; worst offender ${list.worst()}`).toBeLessThanOrEqual(13);
+    // A list shares one context and one batch per proposal, so trips must not grow with the count.
+    expect(list.roundTrips, `listProposals(3) now takes ${list.roundTrips} round trips; batches were [${list.batches}]`).toBeLessThanOrEqual(4);
 
     const open = fresh();
     await new LithoVault(address, { provider: open }).openProposals();
     expect(open.calls, `openProposals() got more expensive; worst offender ${open.worst()}`).toBeLessThanOrEqual(42);
+    expect(open.roundTrips, `openProposals() now takes ${open.roundTrips} round trips; batches were [${open.batches}]`).toBeLessThanOrEqual(5);
   }, 180_000);
 });

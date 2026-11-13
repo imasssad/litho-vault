@@ -221,6 +221,14 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
     log(`  waiting ${delta}s: ${reason}`);
     while ((await now()) < ts) await new Promise((r) => setTimeout(r, 5_000));
   };
+  // A deadline check is only meaningful against the block it was decided on. On a live chain the
+  // next block can arrive between reading the timestamp and the call landing, so a call sent
+  // "before the deadline" can execute after it and succeed. Returns the block to pin the call to,
+  // or undefined if the deadline has already passed.
+  const blockBefore = async (ts: bigint) => {
+    const b = (await provider.getBlock("latest"))!;
+    return BigInt(b.timestamp) < ts ? b.number : undefined;
+  };
   const expectRevert = async (what: string, fn: () => Promise<unknown>, names: string[]) => {
     try {
       await fn();
@@ -462,8 +470,9 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
       const details = await v().proposalDetails(pid);
       ensure(details.proposal.executableAt >= details.proposal.createdAt + BigInt(delay), "proposal is queued behind the timelock");
       if (!s.data["transfer-execute"]) {
-        if ((await now()) < details.proposal.executableAt) {
-          await expectRevert("executing before the timelock ends", () => raw(A).getFunction("execute").staticCall(pid), ["TimelockActive", "NotReady"]);
+        const pending = await blockBefore(details.proposal.executableAt);
+        if (pending !== undefined) {
+          await expectRevert("executing before the timelock ends", () => raw(A).getFunction("execute").staticCall(pid, { blockTag: pending }), ["TimelockActive", "NotReady"]);
         }
       }
       await execute("transfer-execute", A, pid);
@@ -489,9 +498,10 @@ export async function runRehearsal(opts: RehearsalOptions): Promise<RehearsalRep
       );
       await once("approve-G2", async () => (await send("G2 approves recovery", guard.withSigner(G2).approve(v().address, requestId))).hash);
       const request = await guard.request(v().address, requestId);
-      if (!s.data.execute && (await now()) < request.executeAfter) {
+      const pendingRecovery = s.data.execute ? undefined : await blockBefore(request.executeAfter);
+      if (pendingRecovery !== undefined) {
         const guardContract = new Contract(record.contracts.recoveryGuard.address, RecoveryGuardAbi as unknown as string, G1);
-        await expectRevert("executing recovery before the delay", () => guardContract.getFunction("executeRecovery").staticCall(v().address, requestId), ["RecoveryNotReady"]);
+        await expectRevert("executing recovery before the delay", () => guardContract.getFunction("executeRecovery").staticCall(v().address, requestId, { blockTag: pendingRecovery }), ["RecoveryNotReady"]);
       }
       await waitUntil(request.executeAfter, "recovery delay (1 day)");
       await once("execute", async () => (await send("execute recovery", guard.withSigner(G1).execute(v().address, requestId))).hash);
