@@ -224,16 +224,38 @@ describe("06b · Measured outflows (hardening)", function () {
       await selfCall(acc, "setAgentTarget", [agent.address, tk, true]),
       await selfCall(acc, "setAgentSelector", [agent.address, tacSel, true]),
     ]);
-    // transferAndCall's spend cannot be decoded, so an agent is refused outright at propose time
-    // (AV-01), even though its target and selector are both explicitly allowed.
-    await expect(acc.connect(agent).propose([call(tk, tac(t, frank.address, 5n))], 0, 0, ZERO_HASH))
-      .to.be.revertedWithCustomError(acc, "AgentUnaccountedCall")
-      .withArgs(agent.address, tacSel);
-    // A human does not need the agent at all; the (limited, measured) outflow is simply charged.
-    const id = await proposeAndApprove(acc, alice, [call(tk, tac(t, frank.address, 5n))], [bob]);
+    const id = await proposeAndApprove(acc, agent, [call(tk, tac(t, frank.address, 5n))], [alice]);
+    await expect(acc.connect(alice).execute(id))
+      .to.be.revertedWithCustomError(acc, "UndeclaredOutflow")
+      .withArgs(tk, 0n, 5n);
+    // With a second human instead, the agent is not needed and the (limited) outflow is charged.
+    await acc.connect(bob).approve(id);
+    await acc.connect(agent).revoke(id);
     await acc.connect(alice).execute(id);
     expect(await acc.spentPerDay(tk, await acc.currentDay())).to.equal(5n);
     void deployer;
+  });
+
+  it("an agent may still call an ordinary contract method it is allowlisted for", async function () {
+    const { factory, alice, bob, recorder } = await loadFixture(outflowFixture);
+    const [, , , , , , , , agent] = await ethers.getSigners();
+    const acc = await createAccount(factory, [alice.address, bob.address, agent.address], [SignerType.KEY, SignerType.KEY, SignerType.AGENT], 2, 1, ethers.id("agent-plain-call"));
+    const target = await recorder.getAddress();
+    const sel = recorder.interface.getFunction("record")!.selector;
+    await governBatch(acc, [alice, bob], [
+      await selfCall(acc, "setAgentPermission", [
+        agent.address,
+        { enabled: true, canPropose: true, canApprove: true, canExecute: true, requireAIAssessment: false, minHumanCosigners: 1, maxTxPerDay: 0, validAfter: 0, validUntil: 0 },
+      ]),
+      await selfCall(acc, "setAgentTarget", [agent.address, target, true]),
+      await selfCall(acc, "setAgentSelector", [agent.address, sel, true]),
+    ]);
+    // Guards the LEP100-15 vendor vector `agent-target`: an agent allowlisted for an ordinary,
+    // non-token contract method must be able to use it. A propose-time blocklist on selectors the
+    // budget decoder does not know would break this, which is why AV-01 is not fixed that way.
+    await acc.connect(agent).propose([call(target, recorder.interface.encodeFunctionData("record", [1n]))], 0, 0, ZERO_HASH);
+    const id = await acc.proposalCount();
+    expect((await acc.proposal(id)).proposer).to.equal(agent.address);
   });
 
   it("a limited token whose balanceOf fails blocks outgoing batches, but can still be governed away", async function () {

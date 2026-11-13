@@ -6754,8 +6754,8 @@
      ],
      "calls": [
       {
-       "to": "@freezeGuard",
-       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "to": "@vault",
+       "fn": "configureFreeze((bool,uint8,uint32,uint32))",
        "args": [
         [
          true,
@@ -6816,8 +6816,8 @@
      ],
      "calls": [
       {
-       "to": "@freezeGuard",
-       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "to": "@vault",
+       "fn": "configureFreeze((bool,uint8,uint32,uint32))",
        "args": [
         [
          true,
@@ -6910,8 +6910,8 @@
      ],
      "calls": [
       {
-       "to": "@freezeGuard",
-       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "to": "@vault",
+       "fn": "configureFreeze((bool,uint8,uint32,uint32))",
        "args": [
         [
          true,
@@ -6992,8 +6992,8 @@
      ],
      "calls": [
       {
-       "to": "@freezeGuard",
-       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "to": "@vault",
+       "fn": "configureFreeze((bool,uint8,uint32,uint32))",
        "args": [
         [
          true,
@@ -7093,8 +7093,8 @@
      ],
      "calls": [
       {
-       "to": "@freezeGuard",
-       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "to": "@vault",
+       "fn": "configureFreeze((bool,uint8,uint32,uint32))",
        "args": [
         [
          true,
@@ -7185,8 +7185,8 @@
      ],
      "calls": [
       {
-       "to": "@freezeGuard",
-       "fn": "setConfig((bool,uint8,uint32,uint32))",
+       "to": "@vault",
+       "fn": "configureFreeze((bool,uint8,uint32,uint32))",
        "args": [
         [
          true,

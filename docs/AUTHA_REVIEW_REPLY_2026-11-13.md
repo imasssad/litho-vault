@@ -19,9 +19,10 @@ The review assessed the source as it stood on 2 November, and says so: it quotes
 lists that as the current status. That was accurate for the archive supplied. It is no longer
 accurate for the repository.
 
-`LV-01` and `LV-03` were implemented, tested and merged on 12 November, in commits `0cbed3a` and
-`e3b4535` — the day before this review's date, and well after the artifact was cut. `LV-02` was
-**not** — see §2, where you were right and we were wrong.
+`LV-03` was implemented, tested and merged on 12 November, in commits `0cbed3a` and `e3b4535` —
+the day before this review's date, and well after the artifact was cut. `LV-01` was merged the
+same day but has since been **withdrawn as incorrect** (§3), so it is open. `LV-02` was never
+actually closed by the fix we claimed for it — see §2, where you were right and we were wrong.
 
 We should have sent a current artifact. For the retest we will supply the head commit, a build
 manifest, and a prebuilt artifact set, so none of the verification depends on your network (§5).
@@ -73,12 +74,42 @@ that exemption unacceptable we would rather hear it now than at retest; the alte
 is a dedicated recovery entry point, which costs an external function we do not currently have
 room for.
 
-## 3. LV-01 — fix, and the deployed-exposure question
+## 3. LV-01 — our attempted fix was wrong and has been withdrawn
 
-The fix shipped before your review: an agent-approved call whose selector the budget system cannot
-decode is now refused at proposal time with `AgentUnaccountedCall`, rather than admitted and left
-to a measured-outflow backstop that your analysis correctly shows may not exist. This is the first
-option in your "Required fix" — fail closed when token effects cannot be determined.
+**Status: open. Not fixed.** We are reporting a failure here rather than a remediation.
+
+We had implemented your "Required fix" first option — fail closed when token effects cannot be
+determined — as a proposal-time rule: an agent call whose selector the budget decoder does not
+recognise was refused with `AgentUnaccountedCall`. It was merged on 12 November and we described
+it as shipped.
+
+Running the full LEP100-15 conformance suite while preparing this package showed that rule breaks
+**six vectors, three of them vendor-origin** (`agent-target`, `agent-human-min`,
+`policy-human-minimum`). The reason is plain in hindsight: the rule refuses *every* selector
+outside the four ERC-20 shapes, including ordinary non-token contract calls that move nothing at
+all. `agent-target` allowlists an agent for `record(uint256)` on a plain recorder contract and
+expects it to work. Under our rule it reverted. An agent could only ever have called four ERC-20
+methods, which is not an agent.
+
+We have reverted it (the contract is back to 108/108 conformance) and we are not going to ship a
+narrower version under time pressure:
+
+- Scoping the refusal to targets the agent actually holds a per-asset cap on restores conformance
+  and still closes your proof of concept, but costs about 190 bytes against 137 of EIP-170
+  headroom. It does not fit without another round of size-reduction work.
+- It would still not satisfy your exit criterion. You asked for asset movement beyond the agent cap
+  to revert "including for unrecognized selectors **and indirect spender paths**". A proposal-time
+  selector rule cannot see an indirect path at all: an agent calling `approve` — a selector we
+  decode and accept — followed by a third party pulling the allowance later defeats it completely.
+
+So the selector blocklist was both too broad to be correct and too narrow to be sufficient. We
+think your second option is the real remediation: measure post-execution deltas for every asset the
+agent is capped on, not only those in the account-wide limited set, which is the actual root cause
+your LV-01 root-cause paragraph identifies. That is a contract change we would rather scope, build
+and have you retest than rush now.
+
+**Consequence for exposure:** LV-01 is live on mainnet and remains live. The mitigations in your
+P0 stand as written, and the scan below is how to find which vaults they apply to.
 
 On your P0 item — *which deployed vaults currently meet the precondition* — we have built the check
 rather than estimated an answer, because the honest answer requires reading the chain.
@@ -153,10 +184,10 @@ the output not come solely from us.
 
 | Gate | What we can supply now | Outstanding |
 |---|---|---|
-| Agent caps | Fix + regression tests, incl. your PoC inverted | Mainnet scan output (§3) |
+| Agent caps | **Nothing — LV-01 is open again (§3)** | The measurement-based fix, then retest; mainnet scan output |
 | Limited asset accounting | Fix + both-direction tests (§2) | Your view on the self-call exemption |
 | Freeze governance | Fix + freeze suite | Confirmation that no `liftFreeze` wrapper is acceptable (§4) |
-| Contract tests & static analysis | 168 contract, 88 SDK, 14 launch, 35 indexer tests passing | Slither run; we have not run it |
+| Contract tests & static analysis | 169 contract, 88 SDK, 14 launch, 35 indexer tests; 108/108 LEP100-15 conformance vectors; Slither 0.11.6 clean | Browser suite not run in our build box |
 | Source, compiler and EIP-170 | Deterministic build, `24,562` bytes runtime, 14 bytes headroom | Independent reproduction |
 | Mainnet parity | — | Blocked on redeployment; current mainnet code is the unfixed version |
 | Dependencies | `npm audit` run, ten advisories dated and justified | Expo pin movement |
@@ -173,8 +204,10 @@ archive — we will ship the dependency set with the retest package.
 
 1. Confirmation that the self-call exemption in §2 is an acceptable form of "fails closed", or a
    statement that it is not, before we build the alternative.
-2. Confirmation on the omitted `liftFreeze` wrapper in §4.
-3. A retest scope and the artifact form you want (head commit, build manifest, prebuilt
+2. Agreement that measuring post-execution deltas for the agent's own capped assets (§3) is the
+   remediation you want for LV-01, before we spend the size-reduction work it needs.
+3. Confirmation on the omitted `liftFreeze` wrapper in §4.
+4. A retest scope and the artifact form you want (head commit, build manifest, prebuilt
    dependencies, PoC closure evidence, the agent scan output).
 
 We are not treating this reply, or either source review, as an audit sign-off, and will not present
