@@ -1,0 +1,124 @@
+name: deploy-production
+
+# Deploys the PRODUCTION WEBSITE — not a staging environment, and not the contracts.
+#
+# This rebuilds the server behind https://lithovault.ai: the web app, the indexer and its read
+# API, the alert monitor and the TLS proxy. That server runs against Lithosphere MAINNET
+# (chain 9005). It was called "deploy-staging" until 2026-11-13, which was simply wrong.
+#
+# The CONTRACTS are deployed by deploy.yml instead, which is manual (workflow_dispatch) and has
+# run once, on 2026-10-18 from tag v1.0.1. Nothing here touches them.
+#
+# After CI passes on a main commit (or on demand) this runs deploy/production/update.sh on the
+# server over SSH, which fast-forwards the checkout to that commit, rebuilds the Docker Compose
+# stack, checks that the web app and indexer answer through the proxy, and reports whether
+# https://SITE_DOMAIN is live.
+#
+# Setup, Settings → Environments → the environment named in `environment:` below:
+#   secrets  PRODUCTION_SSH_KEY          private key of a deploy key allowed on the server (ed25519)
+#            PRODUCTION_SSH_KNOWN_HOSTS  output of: ssh-keyscan -t ed25519 <host>
+#   vars     PRODUCTION_HOST             e.g. 85.137.172.109
+#            PRODUCTION_USER             e.g. root
+#            PRODUCTION_APP_DIR          e.g. /var/www/litho-vault (default)
+#
+# The STAGING_* names are still accepted so that renaming them in Settings and merging this can
+# happen in either order without a failed deploy. Once the PRODUCTION_* names are in place the
+# fallbacks can be dropped.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update the production server
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Deliberately still "staging": this names a GitHub Environment in Settings, and the deploy
+    # key and host live inside it. Renaming it there and changing this line have to happen
+    # together, so that is the last step of the rename — see docs/DEPLOY.md. Everything else,
+    # including the PRODUCTION_* secret names above, can move independently of it.
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Check configuration
+        id: cfg
+        env:
+          KEY: ${{ secrets.PRODUCTION_SSH_KEY || secrets.STAGING_SSH_KEY }}
+          HOST: ${{ vars.PRODUCTION_HOST || vars.STAGING_HOST }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$HOST" ]; then
+            echo "::warning::The production server is not configured (PRODUCTION_SSH_KEY / PRODUCTION_HOST); skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: SSH key
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          KEY: ${{ secrets.PRODUCTION_SSH_KEY || secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS || secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          if [ -z "$KNOWN_HOSTS" ]; then echo "::error::Set PRODUCTION_SSH_KNOWN_HOSTS (ssh-keyscan output) so the host key is pinned"; exit 1; fi
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      # Deploys the commit CI passed on, not whatever main points to by now.
+      - name: Update and rebuild
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          HOST: ${{ vars.PRODUCTION_HOST || vars.STAGING_HOST }}
+          USER_NAME: ${{ vars.PRODUCTION_USER || vars.STAGING_USER || 'root' }}
+          APP_DIR: ${{ vars.PRODUCTION_APP_DIR || vars.STAGING_APP_DIR || '/var/www/litho-vault' }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o BatchMode=yes "$USER_NAME@$HOST" \
+            "APP_DIR='$APP_DIR' DEPLOY_SHA='$SHA' bash -s" < deploy/production/update.sh
+      # From outside the server (this runner), through DNS and any CDN in front: what visitors get.
+      # Informational: DNS and the CDN are configured outside this repository.
+      - name: Check the public addresses
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          HOST: ${{ vars.PRODUCTION_HOST || vars.STAGING_HOST }}
+          DOMAIN: ${{ vars.SITE_DOMAIN || 'lithovault.ai' }}
+        run: |
+          {
+            echo "### Public addresses (checked from the runner)"
+            echo "| URL | Result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          check() {
+            local result
+            result="$(curl -sS -o /dev/null --max-time 20 --max-redirs 5 -L -w '%{http_code} after %{num_redirects} redirect(s), ends at %{url_effective}' "$1" 2>&1)" || result="unreachable: $result"
+            printf '%-42s %s\n' "$1" "$result"
+            echo "| $1 | $result |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          check "http://$HOST/"
+          check "http://$HOST/indexer/health"
+          check "https://$DOMAIN/"
+          check "https://$DOMAIN/indexer/health"
+          check "http://$DOMAIN/"
+          check "https://www.$DOMAIN/"
+          # Browsers on these origins (Thanos Wallet's website and desktop app) may read the indexer API.
+          cors() {
+            local allowed
+            allowed="$(curl -sS -o /dev/null --max-time 20 -D - -H "Origin: $1" "https://$DOMAIN/indexer/health" 2>/dev/null | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')"
+            printf '%-42s %s\n' "CORS for Origin: $1" "${allowed:-not allowed}"
+            echo "| CORS for \`Origin: $1\` | ${allowed:-not allowed} |" >> "$GITHUB_STEP_SUMMARY"
+            [ "$allowed" = "$1" ] || echo "::warning::The indexer API does not allow Origin: $1 (CORS_ORIGINS on the server)"
+          }
+          cors "https://thanos.fi"
+          cors "null"
+      - name: Summary
+        if: steps.cfg.outputs.skip != 'true'
+        run: echo "Production updated to ${{ github.event.workflow_run.head_sha || github.sha }} → https://${{ vars.SITE_DOMAIN || 'lithovault.ai' }}/ and http://${{ vars.PRODUCTION_HOST || vars.STAGING_HOST }}/" >> "$GITHUB_STEP_SUMMARY"

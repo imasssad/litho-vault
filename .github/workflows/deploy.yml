@@ -33,7 +33,7 @@ on:
         type: string
         default: ""
       update_staging:
-        description: Point the staging server at the new contracts and rebuild it
+        description: Point the production website at the new contracts and rebuild it
         type: boolean
         default: false
 
@@ -128,7 +128,7 @@ jobs:
       # Everything after the deployment is handed on from this job itself (a job output and a
       # pull request), never through artifact storage: a full artifact quota must not strand a
       # deployment that already happened.
-      - name: Addresses for the staging server
+      - name: Addresses for the production server
         id: rec
         run: |
           file=$(ls deployments/${NETWORK}-*.json | head -1)
@@ -143,7 +143,7 @@ jobs:
             console.log("args=" + Object.entries(kv).map(([k, v]) => k + "=" + v).join(" "));
           ' "$file" >> "$GITHUB_OUTPUT"
       # The record is the source of truth for the addresses: commit it (and the regenerated
-      # files) on a branch and open a reviewed pull request. Not fatal: staging still updates.
+      # files) on a branch and open a reviewed pull request. Not fatal: the website still updates.
       - name: Commit the record and the published addresses on a branch, open a pull request
         continue-on-error: true
         env:
@@ -183,7 +183,7 @@ jobs:
           retention-days: 90
 
   update-staging:
-    name: Point staging at the new contracts
+    name: Point the production website at the new contracts
     needs: deploy
     if: inputs.update_staging
     runs-on: ubuntu-latest
@@ -198,20 +198,20 @@ jobs:
           echo "$ARGS"
       - name: SSH key
         env:
-          KEY: ${{ secrets.STAGING_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+          KEY: ${{ secrets.PRODUCTION_SSH_KEY || secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS || secrets.STAGING_SSH_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/id_staging && chmod 600 ~/.ssh/id_staging
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
       - name: Update .env and rebuild
         env:
-          HOST: ${{ vars.STAGING_HOST }}
-          USER_NAME: ${{ vars.STAGING_USER || 'root' }}
-          APP_DIR: ${{ vars.STAGING_APP_DIR || '/var/www/litho-vault' }}
+          HOST: ${{ vars.PRODUCTION_HOST || vars.STAGING_HOST }}
+          USER_NAME: ${{ vars.PRODUCTION_USER || vars.STAGING_USER || 'root' }}
+          APP_DIR: ${{ vars.PRODUCTION_APP_DIR || vars.STAGING_APP_DIR || '/var/www/litho-vault' }}
         run: |
-          ssh -i ~/.ssh/id_staging -o StrictHostKeyChecking=yes -o BatchMode=yes "$USER_NAME@$HOST" \
-            "APP_DIR='$APP_DIR' bash -s -- ${{ needs.deploy.outputs.staging_args }}" < deploy/staging/update.sh
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o BatchMode=yes "$USER_NAME@$HOST" \
+            "APP_DIR='$APP_DIR' bash -s -- ${{ needs.deploy.outputs.staging_args }}" < deploy/production/update.sh
 
   rehearse:
     name: Rehearsal on testnet

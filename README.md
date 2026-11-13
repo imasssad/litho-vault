@@ -17,7 +17,8 @@ Mainnet deployment and funding follow the independent audit ([docs/LAUNCH_RUNBOO
 |---|---|
 | [USER_GUIDE.md](docs/USER_GUIDE.md) | Vault owners and signers |
 | [ENGINEERING.md](docs/ENGINEERING.md) | Architecture, SDK, app configuration, indexer API, alerts, CI/CD |
-| [LAUNCH_RUNBOOK.md](docs/LAUNCH_RUNBOOK.md) | Testnet, rehearsal, staging, version freeze, mainnet, releases, deployment records |
+| [LAUNCH_RUNBOOK.md](docs/LAUNCH_RUNBOOK.md) | Testnet, rehearsal, website deploy, version freeze, mainnet, releases, deployment records |
+| [DEPLOY.md](docs/DEPLOY.md) | Which workflow deploys the website and which deploys the contracts, and on which chain |
 | [MAINNET_APPROVAL.md](docs/MAINNET_APPROVAL.md) | What must be approved before the mainnet deployment, by whom; ownership assignments to confirm |
 | [KEY_CEREMONY.md](docs/KEY_CEREMONY.md) | Mainnet deployer key ceremony and record |
 | [INCIDENT_RESPONSE.md](docs/INCIDENT_RESPONSE.md) | Incident playbooks and template |
@@ -93,7 +94,7 @@ apps/desktop/          Electron app (Windows, macOS, Linux)
 apps/mobile/           Expo app (iOS, Android)
 services/indexer/      indexer and REST API
 services/monitor/      alert rules; email, Telegram, Slack, webhook
-deploy/staging/        Docker Compose stack for testnet/staging
+deploy/production/     Docker Compose stack behind lithovault.ai (mainnet, chain 9005)
 deployments/           deployment records (one per network)
 docs/                  documentation and reports
 .github/workflows/     ci, platform-builds, deploy (gated on ci), nightly

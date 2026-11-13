@@ -1,8 +1,14 @@
-# Staging stack: web app, indexer + read API, the alert monitor, and the TLS proxy in front.
-#   cp deploy/staging/.env.example deploy/staging/.env   # then fill it in
-#   docker compose -f deploy/staging/docker-compose.yml --env-file deploy/staging/.env up -d --build
+# Production stack behind https://lithovault.ai (Lithosphere mainnet, chain 9005): web app,
+# indexer + read API, the alert monitor, and the TLS proxy in front.
+#   cp deploy/production/.env.example deploy/production/.env   # then fill it in
+#   docker compose -f deploy/production/docker-compose.yml --env-file deploy/production/.env up -d --build
 # Only the proxy is published (ports 80 and 443): https://SITE_DOMAIN once its DNS points here,
 # and http://<server IP>. The indexer API is under /indexer on the same origin (see Caddyfile).
+# The Compose PROJECT name, deliberately left as it is. It is what names the containers already
+# running on the server (litho-vault-staging-web-1 and the rest). Changing it would not rename
+# them: Compose would start a second stack beside the first and the two would fight over ports 80
+# and 443. Renaming it needs a maintenance window (compose -p litho-vault-staging down, then up),
+# so it is not worth doing just to tidy a name nobody outside the server sees.
 name: litho-vault-staging
 
 services:
@@ -58,7 +64,7 @@ services:
     # Password from .env (update.sh generates one); not published: only the indexer and monitor
     # reach it on the compose network. Append-only persistence; bounded memory (all keys expire).
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/staging/.env}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/production/.env}
     command:
       - sh
       - -c
