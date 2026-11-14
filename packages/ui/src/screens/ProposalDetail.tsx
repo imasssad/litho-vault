@@ -37,7 +37,7 @@ import {
 } from "@litho-vault/sdk";
 import { AddressText, Button, Card, CopyButton, ErrorText, Field, Loading, SignerTypeBadge, StateBadge, TextInput, Warnings } from "../components/common";
 import { ReviewPanel, useAcknowledgement } from "../components/ReviewPanel";
-import { currentPath, navigate } from "../router";
+import { currentPath, navigate, vaultPath } from "../router";
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
@@ -190,7 +190,7 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
     }
   };
 
-  const shareLink = bundle ? `${window.location.href.split("#")[0]}#/v/${snapshot.address}/proposals/${id}?approvals=${encodeBundle(bundle)}` : "";
+  const shareLink = bundle ? `${window.location.href.split("#")[0]}#${vaultPath(snapshot.address, `/proposals/${id}?approvals=${encodeBundle(bundle)}`)}` : "";
 
   // Parent vaults the user signs for that are contract signers of this vault (nested multisig).
   const parents = userData.vaults.filter((v) =>
@@ -283,7 +283,7 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
                     (s) => vaultWith(s).propose([adminCalls(snapshot.address).cancelProposal(id)]),
                     (r) => proposalIdFromReceipt(r),
                   );
-                  if (newId !== undefined) navigate(`/v/${snapshot.address}/proposals/${newId}`);
+                  if (newId !== undefined) navigate(vaultPath(snapshot.address, `/proposals/${newId}`));
                 }}
                 disabled={tx.pending !== null}
                 testId="propose-cancel"
@@ -307,7 +307,7 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
                       (s) => new LithoVault(p.address, { provider: readProvider, signer: s }).propose([nestedApprovalCall(snapshot.address, id)]),
                       (r) => proposalIdFromReceipt(r),
                     );
-                    if (newId !== undefined) navigate(`/v/${p.address}/proposals/${newId}`);
+                    if (newId !== undefined) navigate(vaultPath(p.address, `/proposals/${newId}`));
                   }}
                 >
                   From {p.name}

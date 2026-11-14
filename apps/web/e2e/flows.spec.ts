@@ -66,7 +66,7 @@ test.describe("Litho Vault main flows", () => {
     const bob = await signerPage(browser, BOB, `/v/${vault}`);
     await expect(bob.getByTestId(`proposal-action-${id}`)).toHaveText("Sign");
     await bob.getByTestId(`proposal-action-${id}`).click();
-    await bob.waitForURL(new RegExp(`/v/${vault}/proposals/${id}$`));
+    await bob.waitForURL(new RegExp(`/v/${toLithoAddress(vault)}/proposals/${id}$`));
 
     // Once he approves, the proposal is ready and the list offers Execute to a signer instead.
     await bob.getByTestId("approve").click();
@@ -320,7 +320,7 @@ test.describe("Litho Vault main flows", () => {
     await bob.getByTestId("import-address").fill(vault);
     await bob.getByTestId("import-name").fill("Ops vault");
     await bob.getByTestId("import-submit").click();
-    await bob.waitForURL(new RegExp(`#/v/${vault}`));
+    await bob.waitForURL(new RegExp(`#/v/${toLithoAddress(vault)}`));
     await bob.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
     await expect(bob.getByTestId("dashboard-total")).toHaveText("2 LITHO");
     await expect(bob.getByTestId("dashboard-waiting-count")).toHaveText("1");
@@ -390,6 +390,38 @@ test.describe("Litho Vault main flows", () => {
     await alice.getByTestId("book-save").click();
     await expect(alice.getByTestId("book-list")).toContainText("Litho payee");
     expect(await alice.evaluate(() => window.localStorage.getItem("litho-vault:user-data:v1") ?? "")).toContain(payee);
+  });
+
+  test("a vault link holds litho1; a 0x link still opens the vault and the address bar is corrected", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
+    const litho = toLithoAddress(vault);
+    // createVaultViaUi waited for a litho1 URL to read the address back, so the form the app
+    // writes is already asserted; this is the link a person would copy out of the address bar.
+    await expect(alice).toHaveURL(new RegExp(`#/v/${litho}$`));
+
+    // A litho1 link opens the vault, and the tabs still know which section they are on.
+    await alice.goto(`/#/v/${litho}/policies`);
+    await expect(alice.getByTestId("vault-header")).toContainText(litho);
+    await expect(alice.locator(".tab.active")).toHaveText("Policies");
+
+    // A 0x link — an older bookmark, or one shared before this — opens the same vault. The
+    // sub-path survives, and the address bar is corrected to litho1.
+    await alice.goto("/#/contacts");
+    await alice.goto(`/#/v/${vault}/policies`);
+    await expect(alice).toHaveURL(new RegExp(`#/v/${litho}/policies$`));
+    await expect(alice.getByTestId("vault-header")).toContainText(litho);
+    await expect(alice.locator(".tab.active")).toHaveText("Policies");
+    // The correction replaces the entry rather than adding one: Back leaves the vault instead of
+    // returning to the 0x link and bouncing forward again.
+    await alice.goBack();
+    await expect(alice).toHaveURL(/#\/contacts$/);
+
+    // Neither form of nonsense is a vault.
+    await alice.goto(`/#/v/${litho.slice(0, -1)}${litho.endsWith("q") ? "p" : "q"}`);
+    await expect(alice.getByText("Invalid vault address")).toBeVisible();
+    await alice.goto("/#/v/0xnotanaddress");
+    await expect(alice.getByText("Invalid vault address")).toBeVisible();
   });
 
   test("every address shows only as litho1 — 0x never appears", async ({ browser }) => {
@@ -492,7 +524,7 @@ test.describe("Litho Vault main flows", () => {
     await watcher.getByTestId("import-address").fill(vault);
     await watcher.getByTestId("import-name").fill("Watched");
     await watcher.getByTestId("import-submit").click();
-    await watcher.waitForURL(new RegExp(`#/v/${vault}`));
+    await watcher.waitForURL(new RegExp(`#/v/${toLithoAddress(vault)}`));
     await expect(watcher.getByText("Watch only")).toBeVisible();
     await watcher.goto(`/#/v/${vault}/proposals/${id}`);
     await expect(watcher.getByTestId("review")).toBeVisible();
@@ -553,7 +585,7 @@ test.describe("wallet safety", () => {
     await announce(addressOf(ALICE));
     await expect(page.getByTestId("wallet-account-mismatch")).toHaveCount(0);
     await page.getByTestId("create-vault").click();
-    await page.waitForURL(/#\/v\/0x[0-9a-fA-F]{40}/, { timeout: 30_000 });
+    await page.waitForURL(/#\/v\/litho1[0-9a-z]+/, { timeout: 30_000 });
   });
 
   test("a wallet that signs with another account is caught after the first transaction; the next step is not sent", async ({ page }) => {

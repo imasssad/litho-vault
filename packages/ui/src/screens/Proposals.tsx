@@ -1,7 +1,7 @@
 import { useOpenProposals } from "@litho-vault/app-core";
 import { formatTimestamp, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Card, Empty, ErrorText, Loading, StateBadge } from "../components/common";
-import { Link } from "../router";
+import { Link, vaultPath } from "../router";
 
 /**
  * What is still waiting: proposals that can still be approved, are in their timelock, or are ready
@@ -23,7 +23,7 @@ export function Proposals({ snapshot }: { snapshot: VaultSnapshot }) {
       {list.data && rows.length === 0 && (
         <Empty>
           Nothing waiting for approval. Proposals that have been executed, cancelled or expired are on the{" "}
-          <Link to={`/v/${snapshot.address}/history`}>History</Link> tab.
+          <Link to={vaultPath(snapshot.address, "/history")}>History</Link> tab.
         </Empty>
       )}
       {rows.length > 0 && (
@@ -42,7 +42,7 @@ export function Proposals({ snapshot }: { snapshot: VaultSnapshot }) {
             {rows.map((p) => (
               <tr key={p.proposal.id.toString()}>
                 <td>
-                  <Link to={`/v/${snapshot.address}/proposals/${p.proposal.id}`}>#{p.proposal.id.toString()}</Link>
+                  <Link to={vaultPath(snapshot.address, `/proposals/${p.proposal.id}`)}>#{p.proposal.id.toString()}</Link>
                 </td>
                 <td>
                   <StateBadge state={p.state} />
@@ -63,7 +63,7 @@ export function Proposals({ snapshot }: { snapshot: VaultSnapshot }) {
       {rows.length > 0 && (
         <p className="field-hint">
           {Number(snapshot.proposalCount)} proposal{Number(snapshot.proposalCount) === 1 ? " has" : "s have"} been made on this vault in total. The finished
-          ones are on the <Link to={`/v/${snapshot.address}/history`}>History</Link> tab.
+          ones are on the <Link to={vaultPath(snapshot.address, "/history")}>History</Link> tab.
         </p>
       )}
     </Card>

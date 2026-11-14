@@ -1,4 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { displayAccount } from "@litho-vault/sdk";
 
 /**
  * Minimal hash router: works on any static host, in extension pages and in Electron's file://
@@ -12,6 +13,26 @@ export function currentPath(): string {
 
 export function navigate(path: string) {
   if (currentPath() !== path) window.location.hash = path;
+}
+
+/**
+ * The address in a vault link. `/v/:address` is the only route that carries one, and every link
+ * the app builds goes through here, so the address bar reads `litho1…` like the rest of the app.
+ * `/v/0x…` still opens the vault and is rewritten to this form on arrival (see Routes).
+ */
+export function vaultPath(address: string, sub = ""): string {
+  return `/v/${displayAccount(address)}${sub}`;
+}
+
+/**
+ * Replaces the current path in place. No history entry is added, so Back still leaves the vault
+ * rather than returning to the address the link was written with.
+ */
+export function replacePath(path: string) {
+  if (currentPath() === path) return;
+  window.history.replaceState(window.history.state, "", `${window.location.href.split("#")[0]}#${path}`);
+  // replaceState does not fire hashchange, and useRoute listens for it.
+  window.dispatchEvent(new Event("hashchange"));
 }
 
 export function useRoute(): string {

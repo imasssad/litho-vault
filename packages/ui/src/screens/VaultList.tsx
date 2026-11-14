@@ -2,7 +2,7 @@ import { useState } from "react";
 import { loadDashboard, useApp, useAsync, type VaultSummary } from "@litho-vault/app-core";
 import { displayAccount, formatAmount, shortAccount, type VaultCreatedEvent } from "@litho-vault/sdk";
 import { AddressText, Badge, Button, Card, Empty, ErrorText, Identicon, Loading, NotDeployedNotice } from "../components/common";
-import { Link, navigate } from "../router";
+import { Link, navigate, vaultPath } from "../router";
 
 export function VaultList() {
   const { userData, config, updateUserData, session, factory, readProvider } = useApp();
@@ -68,7 +68,7 @@ export function VaultList() {
                 <span className="muted small">
                   {w.approvals.toString()} of {w.required.toString()} approvals
                 </span>
-                <Link to={`/v/${w.vault}/proposals/${w.id}`} className="btn btn-primary btn-small">
+                <Link to={vaultPath(w.vault, `/proposals/${w.id}`)} className="btn btn-primary btn-small">
                   Review
                 </Link>
               </li>
@@ -99,13 +99,13 @@ export function VaultList() {
                   <Identicon address={v.address} size={40} />
                 </span>
                 <div className="vault-row-main">
-                  <Link to={`/v/${v.address}`} className="vault-link">
+                  <Link to={vaultPath(v.address)} className="vault-link">
                     {v.name}
                   </Link>
                   <span className="mono muted small" title={displayAccount(v.address)}>{shortAccount(v.address, 8)}</span>
                 </div>
                 <VaultRowStats summary={summary.get(v.address.toLowerCase())} loading={dashboard.loading && !dashboard.data} />
-                <Link to={`/v/${v.address}`} className="btn btn-secondary btn-small">
+                <Link to={vaultPath(v.address)} className="btn btn-secondary btn-small">
                   Open
                 </Link>
                 <Button

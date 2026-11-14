@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { roleOf, useApp, useDraftReview, useTransaction } from "@litho-vault/app-core";
 import { LithoVault, proposalIdFromReceipt, shortAccount, type Call, type VaultSnapshot } from "@litho-vault/sdk";
-import { navigate } from "../router";
+import { navigate, vaultPath } from "../router";
 import { Button, ErrorText, Loading, Modal } from "./common";
 import { ReviewPanel, useAcknowledgement } from "./ReviewPanel";
 
@@ -21,7 +21,7 @@ export function usePropose(vaultAddress: string) {
       (signer) => new LithoVault(vaultAddress, { provider: readProvider, signer }).propose(calls, options),
       (receipt) => proposalIdFromReceipt(receipt),
     );
-    if (id !== undefined) navigate(`/v/${vaultAddress}/proposals/${id}`);
+    if (id !== undefined) navigate(vaultPath(vaultAddress, `/proposals/${id}`));
     return id;
   };
   return { ...tx, propose };

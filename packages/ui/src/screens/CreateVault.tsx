@@ -18,7 +18,7 @@ import {
   type SignerInfo,
 } from "@litho-vault/sdk";
 import { AddressInput, AddressText, Button, Card, Checkbox, ErrorText, Field, NotDeployedNotice, Select, TextInput } from "../components/common";
-import { navigate } from "../router";
+import { navigate, vaultPath } from "../router";
 
 interface Row {
   address: string;
@@ -89,9 +89,9 @@ export function CreateVault() {
         (signer) => new LithoVault(created.account, { provider: readProvider, signer }).propose(setupCalls),
         (r) => proposalIdFromReceipt(r),
       );
-      if (id !== undefined) return navigate(`/v/${created.account}/proposals/${id}`);
+      if (id !== undefined) return navigate(vaultPath(created.account, `/proposals/${id}`));
     }
-    navigate(`/v/${created.account}`);
+    navigate(vaultPath(created.account));
   };
 
   if (!factory) return <NotDeployedNotice />;
