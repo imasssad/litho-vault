@@ -3,6 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { Contract, HDNodeWallet, JsonRpcProvider, parseEther } from "ethers";
+// The address module alone: the SDK index also loads JSON token lists, which Node needs import attributes for.
+import { fromLithoAddress } from "../../../packages/sdk/src/address";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const state = JSON.parse(readFileSync(path.join(here, ".state.json"), "utf8")) as {
@@ -167,7 +169,7 @@ export async function createVaultViaUi(page: Page, signers: number[], threshold:
   for (let i = rows - 1; i >= signers.length; i--) await page.locator(".signer-row").nth(i).getByRole("button", { name: "Remove" }).click();
   await page.getByTestId("threshold").fill(String(threshold));
   await page.getByTestId("create-vault").click();
-  await page.waitForURL(/#\/v\/0x[0-9a-fA-F]{40}/, { timeout: 30_000 });
-  const address = page.url().match(/#\/v\/(0x[0-9a-fA-F]{40})/)![1]!;
-  return address;
+  // The app writes litho1… into the address bar; the tests work in 0x, so convert it back.
+  await page.waitForURL(/#\/v\/litho1[0-9a-z]+/, { timeout: 30_000 });
+  return fromLithoAddress(page.url().match(/#\/v\/(litho1[0-9a-z]+)/)![1]!);
 }

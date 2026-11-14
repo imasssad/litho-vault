@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, expect, test, type BrowserContext } from "@playwright/test";
 import { HDNodeWallet, JsonRpcProvider, Wallet, parseEther } from "ethers";
 // The address module alone: the SDK index also loads JSON token lists, which Node needs import attributes for.
-import { shortAccount } from "../../../packages/sdk/src/address";
+import { fromLithoAddress, shortAccount } from "../../../packages/sdk/src/address";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(here, "../dist");
@@ -73,8 +73,9 @@ test("the extension signs through Thanos Wallet in the app tab: create a vault, 
   await page.locator(".signer-row").nth(2).getByRole("button", { name: "Remove" }).click();
   await page.getByTestId("threshold").fill("1");
   await page.getByTestId("create-vault").click();
-  await page.waitForURL(/#\/v\/0x[0-9a-fA-F]{40}/);
-  const vault = page.url().match(/#\/v\/(0x[0-9a-fA-F]{40})/)![1]!;
+  // The app writes litho1… into the address bar; this test works in 0x, so convert it back.
+  await page.waitForURL(/#\/v\/litho1[0-9a-z]+/);
+  const vault = fromLithoAddress(page.url().match(/#\/v\/(litho1[0-9a-z]+)/)![1]!);
   await (await account(0).sendTransaction({ to: vault, value: parseEther("2") })).wait();
 
   const recipient = Wallet.createRandom().address;

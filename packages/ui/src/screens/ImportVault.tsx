@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useApp } from "@litho-vault/app-core";
 import { isAnyAddress, parseAddress, LithoVault, describeError } from "@litho-vault/sdk";
 import { AddressInput, Button, Card, ErrorText, Field, NotDeployedNotice, TextInput } from "../components/common";
-import { currentPath, navigate } from "../router";
+import { currentPath, navigate, vaultPath } from "../router";
 
 export function ImportVault() {
   const { readProvider, factory, updateUserData, config } = useApp();
@@ -38,7 +38,7 @@ export function ImportVault() {
         );
       }
       await updateUserData((d) => ({ ...d, vaults: [...d.vaults, { address: a, name: name || "Vault", chainId: config.chain.id, addedAt: Date.now() }] }));
-      navigate(`/v/${a}`);
+      navigate(vaultPath(a));
     } catch (e) {
       setError(describeError(e));
     } finally {

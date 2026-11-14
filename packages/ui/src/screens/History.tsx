@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useApp, useHistory } from "@litho-vault/app-core";
 import { EVENT_GROUPS, describeEvent, eventCategory, type VaultEvent, type VaultSnapshot } from "@litho-vault/sdk";
 import { Card, Empty, ErrorText, Loading, Select, TxLink } from "../components/common";
-import { Link } from "../router";
+import { Link, vaultPath } from "../router";
 
 const ICONS: Record<ReturnType<typeof eventCategory>, string> = {
   funds: "↓",
@@ -32,7 +32,7 @@ export function EventRow({ event, vault }: { event: VaultEvent; vault: string })
         </span>
       </div>
       {event.proposalId !== null && event.source === "vault" && (
-        <Link to={`/v/${vault}/proposals/${event.proposalId}`} className="btn btn-secondary btn-small">
+        <Link to={vaultPath(vault, `/proposals/${event.proposalId}`)} className="btn btn-secondary btn-small">
           View
         </Link>
       )}

@@ -1,11 +1,10 @@
-import { getAddress, isAddress } from "ethers";
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { VaultAppProvider, accountProblem, refreshAccounts, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
-import { parseChainId, shortAccount, toLithoAddress, type VaultSnapshot } from "@litho-vault/sdk";
+import { parseAddress, parseChainId, shortAccount, toLithoAddress, type VaultSnapshot } from "@litho-vault/sdk";
 import { Button, Loading, TxLink } from "./components/common";
 import { ConnectDialog, useAutoReconnect } from "./connect/ConnectDialog";
 import type { PlatformOptions } from "./platform";
-import { Link, match, navigate, useRoute } from "./router";
+import { Link, match, navigate, replacePath, useRoute } from "./router";
 import { VaultLayout } from "./screens/VaultLayout";
 
 /**
@@ -219,15 +218,25 @@ function VaultTab({ snapshot, sub }: { snapshot: VaultSnapshot; sub: string }) {
 function Routes() {
   const path = useRoute();
   const vaultMatch = match("/v/:address", path.split("/").slice(0, 3).join("/"));
-  if (vaultMatch) {
-    const address = vaultMatch.address!;
-    if (!isAddress(address)) return <p className="error-text">Invalid vault address</p>;
-    const base = `/v/${address}`;
+  // A vault link may hold either form of the address. Links the app builds hold litho1…; a 0x…
+  // one (an older bookmark, a link shared before this, something typed by hand) opens the same
+  // vault, and the address bar is then corrected to the form the app shows everywhere else.
+  // Keying on the 0x form means that correction is not a different vault, so nothing reloads.
+  const typed = vaultMatch?.address;
+  const address = typed ? parseAddress(typed) : null;
+  useEffect(() => {
+    if (!typed || !address) return;
+    const canonical = toLithoAddress(address);
+    if (typed !== canonical) replacePath(`/v/${canonical}${path.slice(`/v/${typed}`.length)}`);
+  }, [typed, address, path]);
+  if (typed) {
+    if (!address) return <p className="error-text">Invalid vault address</p>;
+    const base = `/v/${typed}`;
     const sub = path.split("?")[0]!.slice(base.length);
     return (
       // Keyed by address and proposal, so no state (a snapshot, collected signatures, an
       // acknowledgement) carries over from one vault or proposal to the next.
-      <VaultLayout key={getAddress(address)} address={getAddress(address)} path={path.split("?")[0]!}>
+      <VaultLayout key={address} address={address} path={path.split("?")[0]!}>
         {(snapshot) => (
           <Suspense fallback={<Loading what="Loading" />}>
             <VaultTab snapshot={snapshot} sub={sub} />

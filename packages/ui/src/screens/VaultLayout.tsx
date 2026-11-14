@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
 import { formatAmount, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Badge, ErrorText, Identicon, Loading } from "../components/common";
-import { Link } from "../router";
+import { Link, vaultPath } from "../router";
 import { FrozenBanner } from "./Freeze";
 
 const TABS = [
@@ -29,7 +29,7 @@ export function VaultLayout({
   const snapshot = useSnapshot(address);
   const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
   const role = roleOf(snapshot.data, session?.address);
-  const base = `/v/${address}`;
+  const base = vaultPath(address);
   // On narrow screens the tabs scroll sideways: keep the current one in view.
   const tabs = useRef<HTMLElement>(null);
   useEffect(() => {

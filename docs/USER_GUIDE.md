@@ -34,6 +34,15 @@ ones have a small **0x** switch next to the address (tap it again for `litho1`).
 field accepts either form and shows the other one as you type, so you can check it before
 proposing. What is signed and sent on-chain is the same either way.
 
+A vault's link carries its `litho1…` address too, so a link copied out of the address bar or sent
+to a co-signer reads the way the rest of the app does:
+
+    https://lithovault.ai/#/v/litho1zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg33wm9zc
+
+A `0x…` link still opens the same vault — older bookmarks and links shared before this keep
+working — and the address bar corrects itself to `litho1…` without adding a step to your Back
+button.
+
 ## 2. Create a vault
 
 **Create vault** → add the signers' addresses (wallets, hardware wallets, other vaults, or contract

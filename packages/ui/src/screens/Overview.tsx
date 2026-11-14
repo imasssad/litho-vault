@@ -2,7 +2,7 @@ import { roleOf, useApp, useAsync, useHistory, useOpenProposals } from "@litho-v
 import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, Button, Card, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
-import { Link, navigate } from "../router";
+import { Link, navigate, vaultPath } from "../router";
 
 export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
   const { registry, session } = useApp();
@@ -31,7 +31,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
       ),
     [snapshot.address, snapshot.blockNumber],
   );
-  const base = `/v/${snapshot.address}`;
+  const base = vaultPath(snapshot.address);
   return (
     <div className="stack">
       <div className="grid-3">
