@@ -39,6 +39,55 @@ const ACCOUNTABLE = new Map([
 ]);
 const SIGNER_TYPE_AGENT = 3;
 
+// The target allowlist has two deployed shapes, and the scan has to read whichever is on the
+// chain in front of it — not whichever this checkout happens to compile:
+//
+//   v1.0.1 (chain 9005 today)  AgentTargetSet(agent, target, bool)  agentTargetAllowed -> bool
+//   the LVT-01 fix             AgentTargetSet(agent, target, uint8) agentTargetLevel   -> uint8
+//
+// Taking these from packages/contracts/artifacts would have scanned mainnet with the fixed
+// build's ABI: `agentTargetAllowed` is not in it (the call would throw), and the event's topic0
+// differs, so the log filter would have matched none of v1.0.1's AgentTargetSet logs and the scan
+// would have reported mainnet clean for the wrong reason. Hence explicit fragments.
+const TARGET_SHAPES = [
+  {
+    name: "level",
+    build: "the LVT-01 fix (a level; 2 is the reviewed opt-in for calls the account cannot account for)",
+    abi: [
+      "event AgentTargetSet(address indexed agent, address indexed target, uint8 level)",
+      "function agentTargetLevel(address agent, address target) view returns (uint8)",
+    ],
+    read: async (c, agent, target) => Number(await c.agentTargetLevel(agent, target)),
+  },
+  {
+    name: "allowed",
+    build: "v1.0.1 (a boolean allowlist)",
+    abi: [
+      "event AgentTargetSet(address indexed agent, address indexed target, bool allowed)",
+      "function agentTargetAllowed(address agent, address target) view returns (bool)",
+    ],
+    read: async (c, agent, target) => ((await c.agentTargetAllowed(agent, target)) ? 1 : 0),
+  },
+];
+const ZERO = "0x0000000000000000000000000000000000000000";
+
+/**
+ * Which shape the deployed account answers. The account has no fallback function, so a call to a
+ * selector it does not have reverts; a shape that answers is the shape that is there. Neither
+ * answering is an error that stops the scan, never a clean "nothing found".
+ */
+async function targetShapeOf(address, provider) {
+  for (const shape of TARGET_SHAPES) {
+    try {
+      await shape.read(new Contract(address, shape.abi, provider), ZERO, ZERO);
+      return shape;
+    } catch {
+      // try the next shape
+    }
+  }
+  throw new Error(`${address} answers neither agentTargetLevel nor agentTargetAllowed; cannot read its agent target allowlist`);
+}
+
 const artifact = (p) => JSON.parse(readFileSync(path.join(root, "packages/contracts/artifacts/contracts", p), "utf8")).abi;
 // Overridable so the scanner itself can be exercised against a local fixture chain.
 const record = JSON.parse(readFileSync(process.env.DEPLOYMENT_RECORD ?? path.join(root, "deployments/mainnet-9005.json"), "utf8"));
@@ -105,10 +154,13 @@ async function main() {
     const agentSigners = new Set(signers.filter((_, i) => Number(types[i]) === SIGNER_TYPE_AGENT).map((s) => s.toLowerCase()));
     if (agentSigners.size === 0) continue;
 
+    const shape = await targetShapeOf(address, provider);
+    const targetView = new Contract(address, shape.abi, provider);
     const selectorLogs = await logsInChunks(vault, vault.filters.AgentSelectorSet(), event.blockNumber, head);
-    const targetLogs = await logsInChunks(vault, vault.filters.AgentTargetSet(), event.blockNumber, head);
+    const targetLogs = await logsInChunks(targetView, targetView.filters.AgentTargetSet(), event.blockNumber, head);
     const liveSelectors = await confirmed(selectorLogs, (e) => e.args.selector, (a, s) => vault.agentSelectorAllowed(a, s));
-    const liveTargets = await confirmed(targetLogs, (e) => e.args.target, (a, t) => vault.agentTargetAllowed(a, t));
+    // Level 0 is "not allowed" in both shapes, so this reads the same either way.
+    const liveTargets = await confirmed(targetLogs, (e) => e.args.target, async (a, t) => (await shape.read(targetView, a, t)) !== 0);
 
     for (const [agent, selectors] of liveSelectors) {
       if (!agentSigners.has(agent.toLowerCase())) continue; // no longer an agent signer on this vault
@@ -117,6 +169,11 @@ async function main() {
 
       const permission = await vault.agentPermission(agent);
       const targets = liveTargets.get(agent) ?? [];
+      // Level 2 is the explicit opt-in the LVT-01 fix requires before an agent may call a target
+      // the account cannot account for. On v1.0.1 every allowed target reads as 1: the build has
+      // no opt-in, which is the finding.
+      const levels = {};
+      for (const target of targets) levels[target] = await shape.read(targetView, agent, target);
       // The third precondition: a target with no account-wide limit has no measured-outflow
       // backstop, so an opaque call on it is charged nothing at all.
       const unmeasured = [];
@@ -124,19 +181,28 @@ async function main() {
         const limit = await vault.assetLimit(target);
         if (limit.maxPerTx === 0n && limit.maxPerDay === 0n) unmeasured.push(target);
       }
+      // What an opaque call could actually reach, which depends on the build. On v1.0.1 any
+      // allowed target with no limit is reachable. On the LVT-01 fix the same call is refused
+      // before it runs (SpendOracle._requireAccountable) unless the owners set level 2 on that
+      // target, so reporting level-1 targets there would be a false alarm about a call the
+      // account rejects.
+      const reachable = shape.name === "level" ? unmeasured.filter((t) => levels[t] >= 2) : unmeasured;
       findings.push({
         vault: address,
         agent,
+        build: shape.build,
         opaqueSelectors: opaque,
         allowedTargets: targets,
+        targetLevels: levels,
         targetsWithoutAccountWideLimit: unmeasured,
+        targetsAnOpaqueCallCouldReach: reachable,
         enabled: permission.enabled,
         canPropose: permission.canPropose,
         canApprove: permission.canApprove,
         minHumanCosigners: Number(permission.minHumanCosigners),
         // Exploitable as described only when the agent can still act and at least one allowed
         // target is unmeasured; otherwise it is a latent misconfiguration worth tidying.
-        meetsFullPrecondition: permission.enabled && (permission.canPropose || permission.canApprove) && unmeasured.length > 0,
+        meetsFullPrecondition: permission.enabled && (permission.canPropose || permission.canApprove) && reachable.length > 0,
       });
     }
   }
@@ -155,7 +221,9 @@ async function main() {
   for (const f of findings) {
     console.log(`${f.meetsFullPrecondition ? "AT RISK" : "latent "}  vault ${f.vault}  agent ${f.agent}`);
     console.log(`          opaque selectors: ${f.opaqueSelectors.join(", ")}`);
+    console.log(`          build: ${f.build}`);
     console.log(`          targets without an account-wide limit: ${f.targetsWithoutAccountWideLimit.join(", ") || "none"}`);
+    console.log(`          of those, reachable by an opaque call: ${f.targetsAnOpaqueCallCouldReach.join(", ") || "none"}`);
     console.log(`          enabled=${f.enabled} canPropose=${f.canPropose} canApprove=${f.canApprove} minHumanCosigners=${f.minHumanCosigners}`);
   }
   const atRisk = findings.filter((f) => f.meetsFullPrecondition).length;

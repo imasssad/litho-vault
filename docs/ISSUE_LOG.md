@@ -13,6 +13,16 @@ along with the one case it does not close (a router moving a token with no accou
 R2-06 (Cloudflare Flexible SSL) is fixed in `deploy/production/Caddyfile` and needs Cloudflare set
 to Full (strict) before it deploys. R2-04, R2-05 and R2-07 are open decisions, not defects.
 
+**The mainnet agent scanner was broken by our own LVT-01 fix**, found while preparing LVT-R2 and
+fixed in the same branch. Removing `agentTargetAllowed` and widening the `AgentTargetSet` event to
+carry a level changed both the call and the event's topic0, and `scripts/audit-agent-selectors.mjs`
+took both from this repository's build artifacts — so pointed at chain 9005, which runs v1.0.1, it
+would have thrown on the view and matched none of v1.0.1's target logs. It now reads whichever
+shape the deployed account has, from signatures written out explicitly, and
+`packages/launch/test/agent-scan.test.ts` drives it against a local chain carrying each one. The
+previous script fails that test. Autha's LVT-01 acceptance rests on this scan's output, so the tool
+is now tested rather than assumed.
+
 **Contract sources did change after this log was first written**, for the Autha source review (AV-01, AV-02, AV-05, LV-01, LV-02): seven contracts changed and `SpendOracle.sol` was added, so the sources SHA-256 is now `f3cc52e1…25eb88` against the deployed `73b5964c…bdf95b`. Those fixes are documented in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md), not here, and none of them is deployed — the chain still runs v1.0.1 from `fbc5bae`. See [AUDIT_HANDOFF.md](AUDIT_HANDOFF.md), "Status at handoff".
 
 Earlier fixed issues (contracts and the M2/M3 review) are in [SECURITY_TEST_MATRIX.md](SECURITY_TEST_MATRIX.md) and [SECURITY_REVIEW_M2_M3.md](SECURITY_REVIEW_M2_M3.md).
