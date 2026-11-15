@@ -148,13 +148,16 @@ if [ -n "$since" ]; then
 fi
 
 step "Documents"
-for doc in AUDIT_HANDOFF ISSUE_LOG AUTHA_SOURCE_REVIEW_RESPONSE AUTHA_REVIEW_REPLY_2026-11-13 SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
+for doc in AUDIT_HANDOFF ISSUE_LOG AUTHA_SOURCE_REVIEW_RESPONSE AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2 SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
   SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK MAINNET_APPROVAL ADDRESSES USER_GUIDE ENGINEERING; do
   cp "docs/$doc.md" "$out/docs/"
 done
 # The Mainnet deployment and its approval, when recorded.
 for record in deployments/mainnet-9005.json deployments/approvals/mainnet-9005.json; do
   [ -f "$record" ] && cp "$record" "$out/docs/$(echo "$record" | sed 's#^deployments/##; s#/#-#')"
+done
+for pdf in AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2; do
+  [ -f "docs/$pdf.pdf" ] && cp "docs/$pdf.pdf" "$out/docs/"
 done
 cp README.md "$out/docs/PROJECT_README.md"
 cp docs/rehearsal/local-31337.md "$out/docs/REHEARSAL_LOCAL.md"
@@ -238,7 +241,9 @@ $changes_row
   commands in \`docs/AUDIT_HANDOFF.md\`, "Build and reproduce".
 - \`build/\`: compiler output log, build fingerprint, contract sizes, ABIs.
 - \`results/\`: the full output of every check.
-- \`docs/\`: start with \`AUDIT_HANDOFF.md\` (scope, threat model, invariants, known limits), then
+- \`docs/\`: for this round start with \`AUTHA_REVIEW_REPLY_LVT-R2.md\` (every LVT-R1 finding against
+  the acceptance criterion set for it, and the one criterion that is not met), then
+  \`AUDIT_HANDOFF.md\` (scope, threat model, invariants, known limits) and
   \`ISSUE_LOG.md\` (issues found and fixed since the previous package), \`SECURITY_TEST_MATRIX.md\`,
   \`LEP100_15_EVM_PROFILE.md\` and \`LEP100_15_COMPLIANCE.md\`. The Mainnet deployment record and its
   approval are \`mainnet-9005.json\` and \`approvals-mainnet-9005.json\`.
@@ -250,8 +255,10 @@ $changes_row
 
 ## Not in this package
 
-\`agent-scan.json\` from chain 9005. \`scripts/audit-agent-selectors.mjs\` needs an RPC endpoint and
-the build environment has no route to \`rpc-mainnet.litho.ai\`. Run it where there is one:
+\`agent-scan.json\` from chain 9005, which Autha's LVT-01 acceptance criterion asks for.
+\`scripts/audit-agent-selectors.mjs\` needs an RPC endpoint and the build environment has no route
+to \`rpc-mainnet.litho.ai\`; \`docs/AUTHA_REVIEW_REPLY_LVT-R2.md\` §3 says what this means for that
+criterion. Run it where there is a route:
 
     LITHO_RPC_URL=https://rpc-mainnet.litho.ai node scripts/audit-agent-selectors.mjs --json agent-scan.json
 EOF
