@@ -162,7 +162,7 @@ describe("09 · AI transaction guard", function () {
     await f.alice.sendTransaction({ to: await account.getAddress(), value: 10n });
     await governBatch(account, [f.alice, f.bob], [
       await selfCall(account, "setAgentPermission", [agent.address, { enabled: true, canPropose: false, canApprove: true, canExecute: false, requireAIAssessment: false, minHumanCosigners: 1, maxTxPerDay: 0, validAfter: 0, validUntil: 0 }]),
-      await selfCall(account, "setAgentTarget", [agent.address, f.frank.address, true]),
+      await selfCall(account, "setAgentTarget", [agent.address, f.frank.address, 2]),
       await selfCall(account, "setAgentSelector", [agent.address, "0x00000000", true]),
       await selfCall(account, "setAgentAssetLimit", [agent.address, NATIVE, 10n, 10n]),
       await selfCall(account, "setAIConfig", [aiConfig(f.attester.address, { failMode: AIFailMode.HUMAN_OVERRIDE })]),
@@ -265,7 +265,7 @@ describe("09 · AI transaction guard", function () {
         agent.address,
         { enabled: true, canPropose: true, canApprove: true, canExecute: false, requireAIAssessment: true, minHumanCosigners: 1, maxTxPerDay: 0, validAfter: 0, validUntil: 0 },
       ]),
-      await selfCall(acc, "setAgentTarget", [agent.address, f.frank.address, true]),
+      await selfCall(acc, "setAgentTarget", [agent.address, f.frank.address, 2]),
       await selfCall(acc, "setAgentSelector", [agent.address, "0x00000000", true]),
       await selfCall(acc, "setAgentAssetLimit", [agent.address, NATIVE, 5, 5]),
     ]);

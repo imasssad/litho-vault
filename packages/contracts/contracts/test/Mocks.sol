@@ -2,6 +2,7 @@
 pragma solidity 0.8.36;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC1155} from "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
@@ -179,5 +180,15 @@ contract FlakyBalanceToken is ERC20 {
 
     function sneakyTransfer(address to, uint256 amount) external {
         _transfer(msg.sender, to, amount);
+    }
+}
+
+/// @dev A DEX router as Autha's LVT-H1 Attack B uses one: it holds no balance of its own and
+/// moves the caller's tokens through an allowance granted earlier. The vault cannot see what it
+/// moves, which is the point of the finding.
+contract MockRouter {
+    function swapExactIn(address tokenIn, uint256 amountIn, address recipient) external returns (uint256) {
+        IERC20(tokenIn).transferFrom(msg.sender, recipient, amountIn);
+        return amountIn;
     }
 }

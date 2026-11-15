@@ -475,7 +475,10 @@ async function runStep(ctx: Context, step: Step): Promise<void> {
         validUntil: String(await ctx.time(step.validUntil)),
       };
       const calls: { [k: string]: Json }[] = [{ admin: "setAgentPermission", args: [agent, perm as unknown as Json] }];
-      for (const t of (step.targets as string[]) ?? []) calls.push({ admin: "setAgentTarget", args: [agent, t, true] });
+      // Level 2: the vectors' agents call ordinary contract methods, which the vault cannot
+      // account for, so an envelope that only allowed accountable calls would refuse them. The
+      // allowlist itself is still what the vectors test; the level says what it carries.
+      for (const t of (step.targets as string[]) ?? []) calls.push({ admin: "setAgentTarget", args: [agent, t, 2] });
       for (const s of (step.selectors as string[]) ?? []) calls.push({ admin: "setAgentSelector", args: [agent, s, true] });
       for (const [asset, perTx, perDay] of (step.limits as [string, string, string][]) ?? []) {
         calls.push({ admin: "setAgentAssetLimit", args: [agent, asset, `ether:${perTx}`, `ether:${perDay}`] });

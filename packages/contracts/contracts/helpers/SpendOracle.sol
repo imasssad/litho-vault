@@ -23,6 +23,7 @@ import {FreezeGuard} from "../guards/FreezeGuard.sol";
 /// room for it, rather than in the account's own bytecode.
 interface IAssetLimits {
     function assetLimit(address asset) external view returns (uint128 maxPerTx, uint128 maxPerDay);
+    function agentTargetLevel(address agent, address target) external view returns (uint8);
 }
 
 contract SpendOracle {
@@ -51,7 +52,7 @@ contract SpendOracle {
         address account,
         address aiGuard,
         address recoveryGuard,
-        bool agentProposer
+        address agentProposer
     ) external view returns (Spend[] memory spends) {
         if (calls.length == 0 || calls.length > MAX_CALLS) revert InvalidCalls();
         // Read the freeze guard here rather than in the account: one fewer external-call site in
@@ -66,7 +67,7 @@ contract SpendOracle {
                 revert InvalidCalls();
             }
             if (target == account) continue;
-            if (agentProposer) _requireAccountable(calls[i], account);
+            if (agentProposer != address(0)) _requireAccountable(calls[i], account, agentProposer);
             if (calls[i].value != 0) count = _addSpend(buffer, count, address(0), calls[i].value);
             uint256 tokenAmount = _tokenSpend(calls[i].data, account);
             if (tokenAmount != 0) count = _addSpend(buffer, count, target, tokenAmount);
@@ -89,34 +90,33 @@ contract SpendOracle {
     /// daily budget here can bound what leaves.
     ///
     /// So an agent's call must be one of: a plain value transfer (native LITHO is always
-    /// measured), a shape this decoder reads, a call to a target this account cannot hold a
-    /// balance in, or a call to an asset the outflow guard weighs after the batch, where an
-    /// undeclared movement is refused in strict mode.
+    /// measured), a shape this decoder reads, a call to an asset the outflow guard weighs after
+    /// the batch, or a call to a target the owners marked opaque-allowed for this agent in a
+    /// self-call of its own.
     ///
-    /// The limit this does not close: a call to a third contract — a router — that moves a token
-    /// held here. The target is not the token, so the balance test above passes it, and only an
-    /// account-wide limit on that token puts it in the measured snapshot. A vault whose agents
-    /// call routers must set a limit on every token those agents can reach; `docs/
-    /// AGENT_INTEGRATION.md` says so, and this is why.
+    /// An earlier version of this rule asked instead whether the account could hold a balance in
+    /// the target, so that ordinary non-token calls would pass. Autha LVT-01 Attack B shows why
+    /// that is not enough: a router has no balance of its own and moves the vault's tokens with
+    /// an allowance granted earlier, so the balance test waved it through and nothing bounded it.
+    /// A target that cannot be accounted for is now a decision the owners make and can see.
     ///
     /// Decided when the proposal is made, against the policy in force then. Every change to that
     /// policy — an asset limit, an agent's envelope — bumps the account's configuration epoch,
     /// which makes every pending proposal stale, so the decision cannot be undermined afterwards.
-    function _requireAccountable(Call calldata c, address account) private view {
+    function _requireAccountable(Call calldata c, address account, address agent) private view {
         if (c.data.length == 0) return; // a plain value transfer; native LITHO is always measured
         if (c.data.length >= 4) {
             bytes4 selector = bytes4(c.data[:4]);
             if (selector == ERC20_TRANSFER || selector == ERC20_TRANSFER_FROM) return;
             if (selector != ERC20_APPROVE && selector != ERC20_INCREASE_ALLOWANCE) {
-                // Not a contract this account can hold a balance in, so the call cannot move one:
-                // an ordinary method on an ordinary contract, which LEP100-15 `agent-target`
-                // requires an allowlisted agent to be able to use. A plain address answers with
-                // no data, and so does a contract without `balanceOf`.
-                (bool ok, bytes memory ret) = c.target.staticcall(abi.encodeWithSelector(0x70a08231, account));
-                if (!ok || ret.length < 32) return;
-                // It is a token: the outflow guard must weigh it, or nothing checks what leaves.
+                // The asset the outflow guard weighs after the batch, where an undeclared
+                // movement is refused in strict mode.
                 (uint128 maxPerTx, uint128 maxPerDay) = IAssetLimits(account).assetLimit(c.target);
                 if ((maxPerTx | maxPerDay) != 0) return;
+                // Otherwise the owners must have given this agent level 2 on this target, which
+                // says in the self-call that sets it that the agent's limits do not bound what
+                // the target can move (AgentGuard.setAgentTarget).
+                if (IAssetLimits(account).agentTargetLevel(agent, c.target) >= 2) return;
             }
         }
         revert AgentCallNotAccountable();

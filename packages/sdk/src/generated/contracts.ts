@@ -176,6 +176,11 @@ export const LithoVaultAccountAbi = [
   },
   {
     "inputs": [],
+    "name": "InvalidAgentTargetLevel",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "InvalidCalls",
     "type": "error"
   },
@@ -601,9 +606,9 @@ export const LithoVaultAccountAbi = [
       },
       {
         "indexed": false,
-        "internalType": "bool",
-        "name": "allowed",
-        "type": "bool"
+        "internalType": "uint8",
+        "name": "level",
+        "type": "uint8"
       }
     ],
     "name": "AgentTargetSet",
@@ -1282,12 +1287,12 @@ export const LithoVaultAccountAbi = [
         "type": "address"
       }
     ],
-    "name": "agentTargetAllowed",
+    "name": "agentTargetLevel",
     "outputs": [
       {
-        "internalType": "bool",
+        "internalType": "uint8",
         "name": "",
-        "type": "bool"
+        "type": "uint8"
       }
     ],
     "stateMutability": "view",
@@ -2477,9 +2482,9 @@ export const LithoVaultAccountAbi = [
         "type": "address"
       },
       {
-        "internalType": "bool",
-        "name": "allowed",
-        "type": "bool"
+        "internalType": "uint8",
+        "name": "level",
+        "type": "uint8"
       }
     ],
     "name": "setAgentTarget",

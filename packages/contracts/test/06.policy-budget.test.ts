@@ -221,7 +221,7 @@ describe("06b · Measured outflows (hardening)", function () {
         agent.address,
         { enabled: true, canPropose: true, canApprove: true, canExecute: true, requireAIAssessment: false, minHumanCosigners: 1, maxTxPerDay: 0, validAfter: 0, validUntil: 0 },
       ]),
-      await selfCall(acc, "setAgentTarget", [agent.address, tk, true]),
+      await selfCall(acc, "setAgentTarget", [agent.address, tk, 2]),
       await selfCall(acc, "setAgentSelector", [agent.address, tacSel, true]),
     ]);
     const id = await proposeAndApprove(acc, agent, [call(tk, tac(t, frank.address, 5n))], [alice]);
@@ -247,7 +247,7 @@ describe("06b · Measured outflows (hardening)", function () {
         agent.address,
         { enabled: true, canPropose: true, canApprove: true, canExecute: true, requireAIAssessment: false, minHumanCosigners: 1, maxTxPerDay: 0, validAfter: 0, validUntil: 0 },
       ]),
-      await selfCall(acc, "setAgentTarget", [agent.address, target, true]),
+      await selfCall(acc, "setAgentTarget", [agent.address, target, 2]),
       await selfCall(acc, "setAgentSelector", [agent.address, sel, true]),
     ]);
     // Guards the LEP100-15 vendor vector `agent-target`: an agent allowlisted for an ordinary,

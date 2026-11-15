@@ -489,8 +489,15 @@ function describeAdmin(fn: AdminFunction, v: Result, ctx: DecodeContext): string
       return `${v[1] ? "Add" : "Remove"} ${a(0)} ${v[1] ? "to" : "from"} the deny list`;
     case "setAgentPermission":
       return `Set permissions for agent ${a(0)}`;
-    case "setAgentTarget":
-      return `${v[2] ? "Allow" : "Disallow"} agent ${a(0)} to call ${a(1)}`;
+    case "setAgentTarget": {
+      const level = Number(v[2]);
+      if (level === 0) return `Disallow agent ${a(0)} to call ${a(1)}`;
+      // Level 2 is the one a reviewer has to weigh: it says this agent's per-asset caps and daily
+      // budget do not bound what that target can move (Autha LVT-01).
+      return level >= 2
+        ? `Allow agent ${a(0)} to call ${a(1)} with ANY calldata — its asset limits will not bound what ${a(1)} moves`
+        : `Allow agent ${a(0)} to call ${a(1)}`;
+    }
     case "setAgentSelector":
       return `${v[2] ? "Allow" : "Disallow"} agent ${a(0)} to use function ${String(v[1])}`;
     case "setAgentAssetLimit":
@@ -580,9 +587,22 @@ function adminWarnings(fn: AdminFunction, v: Result): Omit<Warning, "callIndex">
         });
       }
       break;
+    // Level 2 is the one a reviewer has to weigh: it says this agent's per-asset caps and daily
+    // budget do not bound what that target can move (Autha LVT-01).
+    case "setAgentTarget":
+      out.push(
+        Number(v[2]) >= 2
+          ? {
+              level: "danger",
+              code: "agent-opaque-target",
+              message:
+                "Lets this agent call that contract with calldata the vault cannot account for. The agent's per-asset limits and daily budget will not bound what the contract moves.",
+            }
+          : { level: "info", code: "agent-change", message: "Changes what an automated agent may do" },
+      );
+      break;
     case "setAgentPermission":
     case "setAgentAssetLimit":
-    case "setAgentTarget":
     case "setAgentSelector":
       out.push({ level: "info", code: "agent-change", message: "Changes what an automated agent may do" });
       break;

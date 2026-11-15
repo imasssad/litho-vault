@@ -164,8 +164,14 @@ export function adminCalls(vault: string) {
       self("setTargetDenied", [addr(targetAddress, "target"), denied]),
     setAgentPermission: (agent: string, permission: AgentPermission) =>
       self("setAgentPermission", [addr(agent, "agent"), permission]),
-    setAgentTarget: (agent: string, targetAddress: string, allowed: boolean) =>
-      self("setAgentTarget", [addr(agent, "agent"), addr(targetAddress, "target"), allowed]),
+    /**
+     * Allow an agent to call a target, and say how much that carries. 0 refuses it; 1 allows
+     * calls the vault can account for; 2 also allows calls it cannot, which means the agent's
+     * per-asset caps and daily budget do not bound what the target moves (Autha LVT-01). A
+     * boolean is still accepted and means 1, the safe level.
+     */
+    setAgentTarget: (agent: string, targetAddress: string, level: boolean | number) =>
+      self("setAgentTarget", [addr(agent, "agent"), addr(targetAddress, "target"), typeof level === "boolean" ? (level ? 1 : 0) : level]),
     setAgentSelector: (agent: string, selector: Hex, allowed: boolean) =>
       self("setAgentSelector", [addr(agent, "agent"), selector, allowed]),
     setAgentAssetLimit: (agent: string, asset: string, maxPerTx: bigint, maxPerDay: bigint) =>

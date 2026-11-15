@@ -376,8 +376,16 @@ export class LithoVault {
     return Boolean(await this.fn("targetDenied").staticCall(requireAddress(target, "target")));
   }
 
+  /**
+   * How much an agent's permission on a target carries: 0 not allowed, 1 allowed for calls the
+   * vault can account for, 2 also allowed for calls it cannot (see `setAgentTarget`).
+   */
+  async agentTargetLevel(agent: string, target: string): Promise<number> {
+    return Number(await this.fn("agentTargetLevel").staticCall(requireAddress(agent, "agent"), requireAddress(target, "target")));
+  }
+
   async agentTargetAllowed(agent: string, target: string): Promise<boolean> {
-    return Boolean(await this.fn("agentTargetAllowed").staticCall(requireAddress(agent, "agent"), requireAddress(target, "target")));
+    return (await this.agentTargetLevel(agent, target)) !== 0;
   }
 
   async agentSelectorAllowed(agent: string, selector: string): Promise<boolean> {

@@ -60,7 +60,7 @@ describe("07 · Agent guard", function () {
   async function grant(account: LithoVaultAccount, quorum: Parameters<typeof govern>[1], agent: string, target: string, perm = permission()) {
     await governBatch(account, quorum, [
       await selfCall(account, "setAgentPermission", [agent, perm]),
-      await selfCall(account, "setAgentTarget", [agent, target, true]),
+      await selfCall(account, "setAgentTarget", [agent, target, 2]),
       await selfCall(account, "setAgentSelector", [agent, PLAIN_TRANSFER, true]),
       await selfCall(account, "setAgentAssetLimit", [agent, NATIVE, ONE, 2n * ONE]),
     ]);
@@ -83,7 +83,7 @@ describe("07 · Agent guard", function () {
     const { account, alice, bob, agent, frank } = await loadFixture(agentFixture);
     await grant(account, [alice, bob], agent.address, frank.address);
     expect((await account.agentPermission(agent.address)).enabled).to.equal(true);
-    expect(await account.agentTargetAllowed(agent.address, frank.address)).to.equal(true);
+    expect(await account.agentTargetLevel(agent.address, frank.address)).to.equal(2);
     expect(await account.agentSelectorAllowed(agent.address, PLAIN_TRANSFER)).to.equal(true);
     expect((await account.agentAssetLimit(agent.address, NATIVE)).maxPerTx).to.equal(ONE);
 
@@ -127,7 +127,7 @@ describe("07 · Agent guard", function () {
       .to.be.revertedWithCustomError(account, "AgentCannotCallSelf");
     // Token spends fail closed: no token limit configured means nothing allowed.
     await governBatch(account, [alice, bob], [
-      await selfCall(account, "setAgentTarget", [agent.address, await token.getAddress(), true]),
+      await selfCall(account, "setAgentTarget", [agent.address, await token.getAddress(), 2]),
       await selfCall(account, "setAgentSelector", [agent.address, token.interface.getFunction("transfer")!.selector, true]),
     ]);
     await expect(
@@ -148,7 +148,7 @@ describe("07 · Agent guard", function () {
     const { account, agent, frank } = await loadFixture(agentFixture);
     const attempts: Array<() => Promise<unknown>> = [
       () => account.connect(agent).setAgentPermission(agent.address, permission()),
-      () => account.connect(agent).setAgentTarget(agent.address, frank.address, true),
+      () => account.connect(agent).setAgentTarget(agent.address, frank.address, 2),
       () => account.connect(agent).setAgentSelector(agent.address, PLAIN_TRANSFER, true),
       () => account.connect(agent).setAgentAssetLimit(agent.address, NATIVE, ONE, ONE),
       () => account.connect(agent).revokeAgent(agent.address),
@@ -160,8 +160,8 @@ describe("07 · Agent guard", function () {
     const { account, alice, bob, agent } = await loadFixture(agentFixture);
     const bad = [
       await selfCall(account, "setAgentPermission", [alice.address, permission()]),
-      await selfCall(account, "setAgentTarget", [alice.address, bob.address, true]),
-      await selfCall(account, "setAgentTarget", [agent.address, await account.getAddress(), true]),
+      await selfCall(account, "setAgentTarget", [alice.address, bob.address, 2]),
+      await selfCall(account, "setAgentTarget", [agent.address, await account.getAddress(), 2]),
       await selfCall(account, "setAgentSelector", [alice.address, PLAIN_TRANSFER, true]),
       await selfCall(account, "setAgentAssetLimit", [alice.address, NATIVE, 1, 1]),
       await selfCall(account, "revokeAgent", [alice.address]),
@@ -242,7 +242,7 @@ describe("07 · Agent guard", function () {
     await govern(account, [alice, bob], "removeSigner", [agent.address, 2]);
     await govern(account, [alice, bob], "addSigner", [agent.address, SignerType.AGENT, 2]);
     expect((await account.agentPermission(agent.address)).enabled).to.equal(false);
-    expect(await account.agentTargetAllowed(agent.address, frank.address)).to.equal(false);
+    expect(await account.agentTargetLevel(agent.address, frank.address)).to.equal(0);
     expect(await account.agentSelectorAllowed(agent.address, PLAIN_TRANSFER)).to.equal(false);
     expect((await account.agentAssetLimit(agent.address, NATIVE)).maxPerTx).to.equal(0n);
     expect(await account.agentGeneration(agent.address)).to.equal(1n);
@@ -301,7 +301,7 @@ describe("07 · Agent guard", function () {
       const asset = await token1363.getAddress();
       await governBatch(account, [alice, bob], [
         await selfCall(account, "setAgentPermission", [agent.address, permission()]),
-        await selfCall(account, "setAgentTarget", [agent.address, asset, true]),
+        await selfCall(account, "setAgentTarget", [agent.address, asset, 2]),
         await selfCall(account, "setAgentSelector", [agent.address, token1363.interface.getFunction("transferAndCall")!.selector, true]),
         await selfCall(account, "setAssetLimit", [asset, 500n, 500n]),
         await selfCall(account, "setAgentAssetLimit", [agent.address, asset, 100n, 100n]),

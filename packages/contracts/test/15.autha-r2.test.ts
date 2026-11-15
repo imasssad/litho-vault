@@ -59,7 +59,7 @@ describe("Autha R2 — agent spending envelope", function () {
     const { account, alice, bob, agent, asset } = f;
     const calls = [
       await selfCall(account, "setAgentPermission", [agent.address, permission()]),
-      await selfCall(account, "setAgentTarget", [agent.address, asset, true]),
+      await selfCall(account, "setAgentTarget", [agent.address, asset, 1]),
       await selfCall(account, "setAgentSelector", [agent.address, selector, true]),
     ];
     if (opts.accountLimit !== undefined) calls.push(await selfCall(account, "setAssetLimit", [asset, opts.accountLimit, opts.accountLimit]));
@@ -145,8 +145,8 @@ describe("Autha R2 — agent spending envelope", function () {
     const { account, alice, bob, agent, frank, token, asset } = f;
     await governBatch(account, [alice, bob], [
       await selfCall(account, "setAgentPermission", [agent.address, permission()]),
-      await selfCall(account, "setAgentTarget", [agent.address, asset, true]),
-      await selfCall(account, "setAgentTarget", [agent.address, frank.address, true]),
+      await selfCall(account, "setAgentTarget", [agent.address, asset, 1]),
+      await selfCall(account, "setAgentTarget", [agent.address, frank.address, 1]),
       await selfCall(account, "setAgentSelector", [agent.address, "0x00000000", true]),
       await selfCall(account, "setAgentSelector", [agent.address, token.interface.getFunction("transfer")!.selector, true]),
       await selfCall(account, "setAssetLimit", [asset, 500n, 500n]),
@@ -162,5 +162,79 @@ describe("Autha R2 — agent spending envelope", function () {
     const erc20 = await proposeAndApprove(account, agent, [call(asset, data)], [alice]);
     await expect(account.connect(alice).execute(erc20)).to.not.be.reverted;
     expect(await token.balanceOf(frank.address)).to.equal(50n);
+  });
+
+  // Autha LVT-R1 LVT-H1, ported. Attack A is the R2-02 case above seen from their harness; Attack
+  // B is the one my first fix left open, because the target is a router with no balance of its
+  // own and the balance test waved it through.
+  describe("Autha LVT-01 — the two attacks from their harness", function () {
+    it("Attack A: transferAndCall moves the whole balance of an uncapped, unmeasured asset", async function () {
+      const f = await fixture();
+      const { account, agent, frank, token, asset } = f;
+      await configure(f, token.interface.getFunction("transferAndCall")!.selector);
+      const data = token.interface.encodeFunctionData("transferAndCall", [frank.address, 1000n, "0x"]);
+      await expect(account.connect(agent).propose([call(asset, data)], 0, 0, ZERO_HASH)).to.be.revertedWithCustomError(
+        account,
+        "AgentCallNotAccountable",
+      );
+      expect(await token.balanceOf(await account.getAddress())).to.equal(1000n);
+    });
+
+    it("Attack B: a router pulls an uncapped asset through a standing allowance", async function () {
+      const f = await fixture();
+      const { account, alice, bob, agent, frank, token, asset } = f;
+      const router = await (await ethers.getContractFactory("MockRouter")).deploy();
+      const routerAddress = await router.getAddress();
+      // An ordinary human-approved allowance for a DEX router: decoded, policy-checked, charged.
+      await governBatch(account, [alice, bob], [call(asset, token.interface.encodeFunctionData("approve", [routerAddress, 1000n]))]);
+      await governBatch(account, [alice, bob], [
+        await selfCall(account, "setAgentPermission", [agent.address, permission()]),
+        await selfCall(account, "setAgentTarget", [agent.address, routerAddress, 1]),
+        await selfCall(account, "setAgentSelector", [agent.address, router.interface.getFunction("swapExactIn")!.selector, true]),
+      ]);
+
+      const data = router.interface.encodeFunctionData("swapExactIn", [asset, 1000n, frank.address]);
+      await expect(account.connect(agent).propose([call(routerAddress, data)], 0, 0, ZERO_HASH)).to.be.revertedWithCustomError(
+        account,
+        "AgentCallNotAccountable",
+      );
+      expect(await token.balanceOf(frank.address)).to.equal(0n);
+    });
+
+    it("level 2 is what lets a router through, and it is a decision of its own", async function () {
+      const f = await fixture();
+      const { account, alice, bob, agent, frank, token, asset } = f;
+      const router = await (await ethers.getContractFactory("MockRouter")).deploy();
+      const routerAddress = await router.getAddress();
+      await governBatch(account, [alice, bob], [call(asset, token.interface.encodeFunctionData("approve", [routerAddress, 1000n]))]);
+      await governBatch(account, [alice, bob], [
+        await selfCall(account, "setAgentPermission", [agent.address, permission()]),
+        await selfCall(account, "setAgentTarget", [agent.address, routerAddress, 2]),
+        await selfCall(account, "setAgentSelector", [agent.address, router.interface.getFunction("swapExactIn")!.selector, true]),
+      ]);
+      expect(await account.agentTargetLevel(agent.address, routerAddress)).to.equal(2);
+
+      const data = router.interface.encodeFunctionData("swapExactIn", [asset, 1000n, frank.address]);
+      const id = await proposeAndApprove(account, agent, [call(routerAddress, data)], [alice]);
+      await expect(account.connect(alice).execute(id)).to.not.be.reverted;
+      expect(await token.balanceOf(frank.address)).to.equal(1000n);
+    });
+
+    it("an account-wide limit still catches what level 2 stops bounding", async function () {
+      const f = await fixture();
+      const { account, alice, bob, agent, frank, token, asset } = f;
+      const router = await (await ethers.getContractFactory("MockRouter")).deploy();
+      const routerAddress = await router.getAddress();
+      await governBatch(account, [alice, bob], [call(asset, token.interface.encodeFunctionData("approve", [routerAddress, 1000n]))]);
+      await governBatch(account, [alice, bob], [
+        await selfCall(account, "setAgentPermission", [agent.address, permission()]),
+        await selfCall(account, "setAgentTarget", [agent.address, routerAddress, 2]),
+        await selfCall(account, "setAgentSelector", [agent.address, router.interface.getFunction("swapExactIn")!.selector, true]),
+        await selfCall(account, "setAssetLimit", [asset, 5000n, 5000n]),
+      ]);
+      const data = router.interface.encodeFunctionData("swapExactIn", [asset, 1000n, frank.address]);
+      const id = await proposeAndApprove(account, agent, [call(routerAddress, data)], [alice]);
+      await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "UndeclaredOutflow");
+    });
   });
 });
