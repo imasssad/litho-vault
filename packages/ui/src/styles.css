@@ -984,11 +984,16 @@ select.input {
 .coin-icon-logo {
   object-fit: contain;
   background: var(--surface-2, transparent);
+  /* LITHO's mark is a blue coin and the vault header is a blue banner: without an edge the two
+     melt together. A hairline reads as part of the coin on every background. */
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 30%);
 }
 
 .amount {
   display: inline-flex;
   align-items: center;
+  /* The coin's mark reads as part of the amount, not stuck to the first digit. */
+  gap: 0.35em;
   white-space: nowrap;
 }
 

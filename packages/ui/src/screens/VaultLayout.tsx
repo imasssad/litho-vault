@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
-import { formatAmount, type VaultSnapshot } from "@litho-vault/sdk";
-import { AddressText, Badge, ErrorText, Identicon, Loading } from "../components/common";
+import type { VaultSnapshot } from "@litho-vault/sdk";
+import { AddressText, Amount, Badge, ErrorText, Identicon, Loading } from "../components/common";
 import { Link, vaultPath } from "../router";
 import { FrozenBanner } from "./Freeze";
 
@@ -57,7 +57,9 @@ export function VaultLayout({
           <div className="vault-stats">
             <div className="vault-stat">
               <span className="vault-stat-label">Balance</span>
-              <span className="vault-stat-value">{formatAmount(snapshot.data.balance, 18, 4)} LITHO</span>
+              <span className="vault-stat-value">
+                <Amount value={snapshot.data.balance} maxFraction={4} size={17} />
+              </span>
             </div>
             <div className="vault-stat">
               <span className="vault-stat-label">Approvals</span>

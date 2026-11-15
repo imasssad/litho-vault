@@ -296,13 +296,45 @@ export function TxLink({ hash }: { hash: string }) {
   );
 }
 
-export function Amount({ value, decimals = 18, symbol = "LITHO" }: { value: bigint; decimals?: number; symbol?: string }) {
+/**
+ * An amount with its coin's mark. `size` is the mark's, in the same units as `CoinIcon`: it is
+ * given where the text around it is large, so the mark grows with the number rather than sitting
+ * beside it as a speck.
+ */
+export function Amount({
+  value,
+  decimals = 18,
+  symbol = "LITHO",
+  maxFraction,
+  size = 14,
+}: {
+  value: bigint;
+  decimals?: number;
+  symbol?: string;
+  maxFraction?: number;
+  size?: number;
+}) {
   return (
     <span className="amount">
-      <CoinIcon symbol={symbol} size={14} />
-      {formatAmount(value, decimals)} {symbol}
+      <CoinIcon symbol={symbol} size={size} />
+      {formatAmount(value, decimals, maxFraction)} {symbol}
     </span>
   );
+}
+
+/**
+ * An asset as a holder recognises it: its mark and symbol. An asset whose symbol we have not read
+ * (an unlisted token) falls back to its address, which is the only honest thing left to show.
+ */
+export function AssetLabel({ asset, symbol, size = 14 }: { asset?: string; symbol?: string; size?: number }) {
+  if (symbol) {
+    return (
+      <span className="amount">
+        <CoinIcon symbol={symbol} size={size} /> {symbol}
+      </span>
+    );
+  }
+  return asset ? <AddressText address={asset} /> : <span className="muted">—</span>;
 }
 
 const STATE_CLASS: Record<ProposalState, string> = {
