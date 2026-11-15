@@ -72,7 +72,7 @@ EVM target Paris, optimizer 200 runs with viaIR, OpenZeppelin 5.0.2)
 | `modules/AgentGuard.sol` | Agent envelopes: validity, targets, selectors, asset limits, daily caps, human cosigners |
 | `guards/AITransactionGuard.sol` | Shared: attester-signed assessments, modes, risk-based escalation |
 | `guards/RecoveryGuard.sol` | Shared: guardian recovery with quorum, delay, expiry and owner cancel |
-| `guards/FreezeGuard.sol` | Shared: emergency freeze (LEP100-15 §74): signer votes (24 h), duration ≤ 7 days, voter cooldown; consulted by the AI guard's `gate` on every execution (the account adds only the `AccountFrozen` error; 7 bytes below the 24,576-byte limit) |
+| `guards/FreezeGuard.sol` | Shared: emergency freeze (LEP100-15 §74): signer votes (24 h), duration ≤ 7 days, voter cooldown; consulted by the AI guard's `gate` on every execution (the account adds only the `AccountFrozen` error; 75 bytes below the 24,576-byte limit) |
 
 Out of scope: `contracts/test/Mocks.sol` (test only), `contracts/tools/BatchSimulator.sol` (never
 deployed; its code is placed at a vault address in `eth_call` state overrides for simulation).
@@ -122,7 +122,7 @@ something other than what they see:
 git checkout <tag>
 npm ci                                              # Node.js 22; lockfile-only, registry sources
 npm run compile -w @litho-vault/contracts           # solc 0.8.36 from the npm package, no download
-npm test -w @litho-vault/contracts                  # 166 tests: unit, security, property and stateful fuzzing, gas limits
+npm test -w @litho-vault/contracts                  # 184 tests: unit, security, property and stateful fuzzing, gas limits
 npm run coverage -w @litho-vault/contracts          # fails below 95% lines / 90% branches
 npm run conformance -w @litho-vault/contracts       # 108 LEP100-15 behaviour vectors
 FUZZ_RUNS=500 npm run test:fuzz -w @litho-vault/contracts
@@ -162,7 +162,8 @@ Static analysis: Slither 0.11.6 runs in CI with `--fail-medium`; triaged detecto
 - Native Lithic/LithoVM is out of scope: this is the EVM deployment track on chain 9005. Lithic's
   compiler (`lithc` 0.2.0) is a preview and its native target cannot yet express this account
   (README, "Deployment track").
-- The account is 7 bytes below the EIP-170 limit, so fixes inside it may need code moved out
+- The account is 75 bytes below the EIP-170 limit, so fixes inside it may need code moved out (`helpers/SpendOracle.sol` is where that code goes; the agent accountability rule and the
+  spend decoder both live there for this reason)
   (as `LithoVaultLens` was). A finding that needs a new account version is shipped as a new
   factory; existing vaults move with the migration tooling.
 

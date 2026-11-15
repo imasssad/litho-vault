@@ -281,3 +281,25 @@ describe("Autha LVT-02 — a frozen vault must not sign new hashes", function ()
     expect(await account.isValidSignature(order, "0x")).to.not.equal("0x1626ba7e");
   });
 });
+
+// Autha O-04: the LV-03 refusal has no shipped test, so their mutant M06 — which deletes the
+// check — survived our suite and was killed only by their own harness. A control nothing tests is
+// a control nobody will notice losing.
+describe("Autha O-04 — a direct FreezeGuard.setConfig proposal is refused", function () {
+  it("refuses it at proposal, so freeze settings can only change through the self-call", async function () {
+    const system = await deploySystem();
+    const [deployer, alice, bob] = await ethers.getSigners();
+    const account = await createAccount(system.factory, [alice.address, bob.address], [SignerType.KEY, SignerType.KEY], 2, 1);
+    await deployer.sendTransaction({ to: await account.getAddress(), value: ONE });
+
+    const config = { enabled: true, threshold: 1, duration: 86_400, cooldown: 0 };
+    const direct = system.freezeGuard.interface.encodeFunctionData("setConfig", [config]);
+    await expect(
+      account.connect(alice).propose([call(await system.freezeGuard.getAddress(), direct)], 0, 0, ZERO_HASH),
+    ).to.be.revertedWithCustomError(account, "InvalidCalls");
+
+    // The self-call is the only way in, and it works.
+    await governBatch(account, [alice, bob], [await selfCall(account, "configureFreeze", [config])]);
+    expect((await system.freezeGuard.configOf(await account.getAddress())).enabled).to.equal(true);
+  });
+});

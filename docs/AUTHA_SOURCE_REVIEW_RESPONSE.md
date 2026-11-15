@@ -1,5 +1,10 @@
 # Response to the Autha source reviews (2026-11-02, 2026-11-13)
 
+> **A record, dated 13 November 2026, not the current design.** Two things in it were overtaken:
+> the `AgentUnaccountedCall` rule described under AV-01 was withdrawn the same day for breaking
+> LEP100-15 conformance, and the figures are as measured then (24,562 bytes, 168 contract tests;
+> today 24,501 and 184). What ships is in `docs/AGENT_INTEGRATION.md` and the contract source.
+
 Two unsigned, AI-generated source reviews have been submitted against an Autha audit request. The
 second (LV-SR-2026-11-13-R1) is handled in the section immediately below; the rest of this document
 is the response to the first, which the second review quotes and builds on.
@@ -67,7 +72,7 @@ call that out as evidence of the bug rather than evidence against it.
 This cost bytes we did not have (the account had 6 bytes of headroom). We found them by moving the
 freeze-guard lookup out of the account and into `SpendOracle`, which already receives the AI guard
 address and can read `freezeGuard()` from it: one fewer external-call site in the account's own
-bytecode at identical cost. Final size **24,562 bytes, 14 bytes of headroom** — more than before
+bytecode at identical cost. Final size at the time **24,562 bytes, 14 bytes of headroom** — more than before
 this fix. 168 contract tests, 88 SDK, 14 launch and 35 indexer tests pass; every workspace
 typechecks.
 
@@ -185,8 +190,14 @@ including a new one added for each fix), and now shipped — including the separ
 engineering this needed, now done:
 
 - **AV-01**: the exact PoC — an agent with a per-asset cap but no account-wide limit, moving funds
-  through `transferAndCall` — now reverts at proposal time with a new `AgentUnaccountedCall`
-  error, before the agent's call is ever recorded as approved.
+  through `transferAndCall` — reverts at proposal time, before the agent's call is ever recorded
+  as approved. **The `AgentUnaccountedCall` rule described here was withdrawn** the same day, for
+  breaking LEP100-15 conformance, and replaced first by a precondition on `setAgentAssetLimit` and
+  then — after Autha LVT-01 showed that a setter precondition is not an invariant — by the
+  accountability rule in `helpers/SpendOracle.sol`, which decides it on every agent proposal. The
+  error is now `AgentCallNotAccountable`. See `docs/AGENT_INTEGRATION.md`, "What an agent may call,
+  and why", for what ships; this document records the reasoning of 13 November and is not the
+  current design.
 - **AV-02**: `_tokenBalance` no longer silently reads 0 when `balanceOf` fails or returns malformed
   data. **While implementing this we found and fixed a second, more serious bug the straightforward
   version of this fix would have introduced**: because the account checks every limited asset's

@@ -72,9 +72,13 @@ abstract contract PolicyGuard is LithoVaultBase {
     // Internal checks
     // ---------------------------------------------------------------------------------------------
 
-    /// @dev Native LITHO is index 0 of every snapshot, so it is always measured. A token is
-    /// measured only while it carries an account-wide limit, which is exactly the condition
-    /// `setAssetLimit` tracks it on.
+    /// @dev Native LITHO is index 0 of every snapshot, so it is always accounted for — though not
+    /// by balance: `_chargeSpends` compares before and after only for `i != 0`, and index 0 carries
+    /// the limit alone (Autha O-05). It needs no balance comparison because the only way native
+    /// LITHO leaves this account is a call's `value`, and every one of those is declared by
+    /// `SpendOracle.collectSpends`, so there is nothing a measurement could catch that the
+    /// declaration does not. A token is measured only while it carries an account-wide limit,
+    /// which is exactly the condition `setAssetLimit` tracks it on.
     function _assetMeasured(address asset) internal view virtual override returns (bool) {
         if (asset == address(0)) return true;
         AssetLimit storage l = assetLimit[asset];
