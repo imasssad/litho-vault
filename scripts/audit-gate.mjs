@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const GATED = new Set(["high", "critical"]);
+const EXPIRY_WARNING_DAYS = 14;
 const { exceptions } = JSON.parse(readFileSync(new URL("../.github/audit-exceptions.json", import.meta.url), "utf8"));
 const today = new Date().toISOString().slice(0, 10);
 
@@ -38,7 +39,11 @@ for (const a of advisories.values()) {
     failures.push(`${a.severity.toUpperCase()} ${a.id} ${a.package}: exception expired on ${ex.expires}; re-check for a fixed release`);
   } else {
     used.add(ex.advisory);
-    console.log(`accepted until ${ex.expires}: ${a.severity} ${a.id} ${a.package} (${a.title})`);
+    // An exception that lapses unnoticed turns into a build failure on a day nobody chose. Say so
+    // while there is still time to find a fixed release or re-accept it deliberately.
+    const days = Math.ceil((Date.parse(ex.expires) - Date.parse(today)) / 86_400_000);
+    const soon = days <= EXPIRY_WARNING_DAYS ? `  <-- expires in ${days} day(s): re-check or re-accept` : "";
+    console.log(`accepted until ${ex.expires}: ${a.severity} ${a.id} ${a.package} (${a.title})${soon}`);
   }
 }
 for (const ex of exceptions) if (!used.has(ex.advisory)) console.log(`exception no longer needed, remove it: ${ex.advisory} ${ex.package}`);
