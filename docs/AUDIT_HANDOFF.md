@@ -32,9 +32,16 @@ must match the mainnet deployment record (the key ceremony checks this).
   ([MAINNET_APPROVAL.md](MAINNET_APPROVAL.md), `approvals-mainnet-9005.json`). This audit reviews the
   deployed system.
 - **The contract sources in this package are NOT the deployed ones.** They were, until the fixes for
-  the Autha source review landed (AV-01, AV-02, AV-05, LV-01, LV-02). Seven contracts changed and one
-  was added — `SpendOracle.sol`, a measured-outflow helper — so this package compiles 45 sources with
-  SHA-256 `f3cc52e1…25eb88`, where the deployment record holds 44 and `73b5964c…bdf95b`. The chain
+  the Autha source review landed (AV-01, AV-02, AV-05, LV-01, LV-02) and then the Autha retests
+  (R2-01 to R2-03, LVT-01, LVT-02). Seven production contracts changed —
+  `LithoVaultAccount.sol`, `core/LithoVaultBase.sol`, `guards/FreezeGuard.sol`,
+  `modules/AgentGuard.sol`, `modules/BudgetGuard.sol`, `modules/PolicyGuard.sol`,
+  `modules/SignatureValidator.sol` — and `helpers/SpendOracle.sol`, a measured-outflow helper, was
+  added. Two test-only files also moved (`test/Mocks.sol`, `test/AgentScanFixture.sol`), and they
+  count here because the fingerprint hashes everything in the compilation job. So this package
+  compiles 46 sources with SHA-256 `3555fe34…f16e07`, where the deployment record holds 44 and
+  `73b5964c…bdf95b`. `build/fingerprint.txt` is the authority for these two figures; this sentence
+  is a summary of it. The chain
   still runs v1.0.1 from the approved commit (`fbc5bae`), unchanged: the system contracts have no
   upgrade path, so these fixes reach a vault only through a new account implementation and factory
   ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)), which has not been done. **Both builds are therefore in

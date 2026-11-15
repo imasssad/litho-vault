@@ -4,9 +4,14 @@
 (1 High, 1 Medium, 4 Low open in the fixed build) · **From:** Litho Vault engineering
 
 We accept the disposition. Every finding in LVT-R1 is answered below against the acceptance
-criterion you set for it in Section 8, with the test that holds it and the commit that made it.
-One criterion is **not met** — the chain-9005 agent scan — and we say so plainly rather than
+criterion you set for it in Section 8, with the test that holds it and the file it is in. One
+criterion is **not met** — the chain-9005 agent scan — and we say so plainly rather than
 submitting around it.
+
+Each answer names a test rather than a commit on purpose: this repository squashes a branch into
+one commit on merge, so per-change hashes would not resolve from the bundle you are given.
+`source/COMMIT.txt` names the commit this package was built from, the bundle beside it carries it,
+and every test named below runs from that tree.
 
 Nothing here asks for a deployment, a migration or a public attestation.
 
@@ -22,7 +27,7 @@ Nothing here asks for a deployment, a migration or a public attestation.
 
 O-01 is closed by the first four rows. The package also no longer claims the contracts in it are
 the deployed ones — they are not, and the README now computes that comparison instead of asserting
-it (`b97fb9a`, `5fdd04d`).
+it.
 
 ## 2. Findings
 
@@ -33,7 +38,7 @@ conformance stays 108/108; documentation corrected; mainnet scan supplied and ag
 
 The R2 fix was wrong about Attack B and you were right to reproduce it: a balance check let a
 router through. The allowlist is now a **level**, not a boolean
-(`AgentGuard.setAgentTarget(agent, target, uint8 level)`, `d2dfdf7`):
+(`AgentGuard.setAgentTarget(agent, target, uint8 level)`):
 
 | Level | Meaning |
 |---|---|
@@ -69,7 +74,7 @@ target the vault has an allowance to, closed by an account-wide limit.
 works while frozen; banner, freeze card and playbook match the behaviour.*
 
 `FreezeGuard.blocks()` now refuses a queued `approveHash(bytes32,bool)` with `approving = true`
-while a freeze is active, and only that direction (`23cd7b7`). Withdrawing a hash takes authority
+while a freeze is active, and only that direction. Withdrawing a hash takes authority
 away, so it stays available — that is what makes the freeze useful against a signature already
 given. Tests: *a queued approveHash cannot execute while frozen* and *withdrawing a hash still
 works while frozen, because it only takes authority away*.
@@ -82,7 +87,7 @@ what it does not, and `INCIDENT_RESPONSE.md` carries the corrected scope.
 *Your criterion: a configurable delay through a wrapper, or the limitation documented; playbook
 corrected.*
 
-Documented, not wrapped (`a623bc8`). A wrapper would add a contract to the trusted set to express
+Documented, not wrapped. A wrapper would add a contract to the trusted set to express
 something the owners can already get by setting the default delay, and we would rather not grow
 that set for it. `INCIDENT_RESPONSE.md` now says what the lift actually waits for, and the playbook
 no longer says it is undelayed.
@@ -92,7 +97,7 @@ no longer says it is undelayed.
 *Your criterion: the consequence documented; optionally a protective removal.*
 
 Documented, with the number that matters: up to the `setAssetLimit` delay, which is 14 days under
-the High Security preset (`a623bc8`). `INCIDENT_RESPONSE.md` gains an LVT-04 playbook entry saying
+the High Security preset. `INCIDENT_RESPONSE.md` gains an LVT-04 playbook entry saying
 what to do when it happens. We did not add the protective removal: it is a new path that takes an
 asset out of the measured set, and we are not adding one under time pressure in the same round that
 closes a High.
@@ -103,7 +108,7 @@ closes a High.
 signing moved out of the page's reach.*
 
 The comment claiming page scripts cannot interfere was false and is gone; the bridge's trust model
-is now stated as it is, and the default origin is pinned to one we operate (`40db0d3`).
+is now stated as it is, and the default origin is pinned to one we operate.
 
 ### LVT-06 (Low) — an Electron advisory the gate cannot see
 
@@ -112,7 +117,7 @@ recorded.*
 
 Electron is **44.11.3**. The gate was blind to it because Electron is a devDependency that ships in
 the desktop build, so `npm audit --omit=dev` never saw it; `scripts/audit-gate.mjs` now runs a
-second pass over `SHIPPED_DEV_PACKAGES` (`207da73`).
+second pass over `SHIPPED_DEV_PACKAGES`.
 
 You were also right about `decode-uri-component`: our record said build-time only, and it is
 runtime-reachable in the mobile bundle through `expo-router`'s deep-link path. We had checked the
@@ -121,7 +126,7 @@ mechanism that let a wrong sentence sit there is addressed below.
 
 ### O-04 — the LV-03 refusal had no shipped test
 
-Shipped: *Autha O-04 — a direct `FreezeGuard.setConfig` proposal is refused* (`b0a4381`). Your
+Shipped: *Autha O-04 — a direct `FreezeGuard.setConfig` proposal is refused*. Your
 mutant M06 no longer survives our suite.
 
 ### O-03, O-05, O-01 — drift, wording, intake
@@ -154,7 +159,7 @@ explicitly rather than whatever the checkout compiles, and exits 2 if an account
 a clean exit has to mean the chain was read. `packages/launch/test/agent-scan.test.ts` drives it
 against a local chain carrying each shape and asserts on the report it writes; run against the
 previous script it fails with `vault.agentTargetAllowed is not a function`, which is what pointing
-it at mainnet would have done (`647ada2`).
+it at mainnet would have done.
 
 The report also now carries the shape it read and each target's level, because on the fixed build
 only level 2 puts an opaque call within reach — level 1 is refused before the call runs, and

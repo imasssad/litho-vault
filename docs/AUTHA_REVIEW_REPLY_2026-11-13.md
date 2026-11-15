@@ -13,13 +13,15 @@
 > call, and why", and `packages/contracts/test/15.autha-r2.test.ts`. §3 of this letter should be
 > read as the reasoning of 13 November, not as the current design.
 >
-> Shipped unchanged in later audit packages as the record of this reply. Nothing about the findings,
-> the fixes, the contract figures or the open questions below has changed. Three point-in-time
-> statements have: app and SDK test counts have risen since (a later package's README carries the
-> current ones; the contract figures are unchanged), the `staging` → `production` rename in §LV-07
-> merged an hour after this letter, so that directory is now `deploy/production/`, and §4's mainnet
-> scan is still unexecuted for the same reason given there — the build environment still denies
-> `rpc-mainnet.litho.ai`, re-checked 15 November 2026.
+> Shipped unchanged in later audit packages as the record of this reply. The findings and the open
+> questions below stand; several point-in-time statements do not. Test counts have risen (a later
+> package's README carries the current ones). **The contract figures have moved too**: the LVT-01
+> fix below changed the account, which is now **24,501 bytes with 75 of headroom**, not the 24,558
+> and 18 quoted in §2 and §6 — those were true on 13 November. The `staging` → `production` rename
+> in §LV-07 merged an hour after this letter, so that directory is now `deploy/production/`. And
+> §4's mainnet scan is still unexecuted for the same reason given there — the build environment
+> still denies `rpc-mainnet.litho.ai`, re-checked 15 November 2026; see the note in §4 for a defect
+> in the scanner itself that preparing LVT-R2 uncovered.
 
 We accept the disposition. We are not asking for clearance on the reviewed artifact, and we agree
 with the central structural point: these contracts are immutable, so none of the code fixes below
