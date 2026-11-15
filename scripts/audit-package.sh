@@ -45,6 +45,18 @@ record() {
 
 step "Sources at $commit"
 git archive --format=tar.gz --prefix="litho-vault-$version/" -o "$out/source/litho-vault-$version.tar.gz" HEAD
+# Autha O-01: a bare source tree binds to nothing. A bundle carries the commit itself, so a
+# reviewer can check the tree against a history rather than trust a directory name.
+git bundle create "$out/source/litho-vault-$version.bundle" HEAD 2>/dev/null \
+  || echo "no bundle: this checkout has no reachable history (shallow clone?)" > "$out/source/BUNDLE_MISSING.txt"
+{
+  echo "commit      $commit"
+  [ -n "$tag" ] && echo "tag         $tag"
+  echo "bundle      litho-vault-$version.bundle"
+  echo "            git clone litho-vault-$version.bundle checkout && git -C checkout rev-parse HEAD"
+  echo "            must print the commit above; source/ is git archive of that same commit"
+  echo "generated   $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} > "$out/source/COMMIT.txt"
 
 step "Compile"
 record "$out/build/compile.txt" npm run compile -w @litho-vault/contracts
@@ -231,10 +243,24 @@ $changes_row
   \`LEP100_15_EVM_PROFILE.md\` and \`LEP100_15_COMPLIANCE.md\`. The Mainnet deployment record and its
   approval are \`mainnet-9005.json\` and \`approvals-mainnet-9005.json\`.
 - \`SHA256SUMS\`: checksums of every file above.
+- \`source/COMMIT.txt\` and the Git bundle beside it: the commit this package was built from, and
+  a bundle carrying it. Clone the bundle and check HEAD is that commit; the tree in \`source/\` is
+  \`git archive\` of the same one. The archive's own digest is in the \`.sha256\` file beside it,
+  not inside it.
+
+## Not in this package
+
+\`agent-scan.json\` from chain 9005. \`scripts/audit-agent-selectors.mjs\` needs an RPC endpoint and
+the build environment has no route to \`rpc-mainnet.litho.ai\`. Run it where there is one:
+
+    LITHO_RPC_URL=https://rpc-mainnet.litho.ai node scripts/audit-agent-selectors.mjs --json agent-scan.json
 EOF
 
 (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 (cd "$root/audit-package" && zip -qr "$name.zip" "$name")
+# The sidecar: the archive's own digest, beside it rather than inside it, so an intake check has
+# something to compare against that did not travel in the archive (Autha O-01).
+(cd "$root/audit-package" && sha256sum "$name.zip" > "$name.zip.sha256")
 
 step "Done"
 echo "Package: ${out#"$root"/}.zip ($(du -h "$out.zip" | cut -f1))"
