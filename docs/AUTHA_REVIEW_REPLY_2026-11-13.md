@@ -5,6 +5,11 @@
 **Date:** 13 November 2026
 **Re:** artifact `litho-vault-d7ddfd86966f.tar.gz`, SHA-256 `48a9a0dd844faaa019bccf3e9c23032820ec40c8a16871497ff13533edd1096a`
 
+> Shipped unchanged in later audit packages as the record of this reply. Its figures are the ones
+> that were true on 13 November 2026; where a later package's README shows a higher count (app and
+> SDK tests have been added since), the README is the current figure. Nothing about the findings,
+> the fixes or the contract figures below has changed.
+
 We accept the disposition. We are not asking for clearance on the reviewed artifact, and we agree
 with the central structural point: these contracts are immutable, so none of the code fixes below
 protect a single existing vault until a new implementation and factory are deployed and accounts

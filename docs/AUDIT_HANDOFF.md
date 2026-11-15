@@ -31,10 +31,20 @@ must match the mainnet deployment record (the key ceremony checks this).
   (`fbc5bae`), recorded as an accepted risk in the approval record
   ([MAINNET_APPROVAL.md](MAINNET_APPROVAL.md), `approvals-mainnet-9005.json`). This audit reviews the
   deployed system.
-- **The contract sources in this package are the deployed ones**: nothing under
-  `packages/contracts/contracts` changed since the approved commit, and the sources SHA-256 in the
-  package README matches the deployment record. The changes since are in the apps, SDK, services and
-  tooling; [ISSUE_LOG.md](ISSUE_LOG.md) lists the issues found and fixed, with their tests.
+- **The contract sources in this package are NOT the deployed ones.** They were, until the fixes for
+  the Autha source review landed (AV-01, AV-02, AV-05, LV-01, LV-02). Seven contracts changed and one
+  was added — `SpendOracle.sol`, a measured-outflow helper — so this package compiles 45 sources with
+  SHA-256 `f3cc52e1…25eb88`, where the deployment record holds 44 and `73b5964c…bdf95b`. The chain
+  still runs v1.0.1 from the approved commit (`fbc5bae`), unchanged: the system contracts have no
+  upgrade path, so these fixes reach a vault only through a new account implementation and factory
+  ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)), which has not been done. **Both builds are therefore in
+  scope**: the deployed one, which is what holds funds today, and the fixed one in `source/`, which is
+  what a migration would deploy. `results/changes-since-fbc5bae5c680.txt` is the full diff; the fixes
+  themselves are in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and
+  [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md), with the known limit each one
+  does not close.
+- The app, SDK, service and tooling changes since the deployed build are in
+  [ISSUE_LOG.md](ISSUE_LOG.md), each with a regression test that fails on the previous code.
 - The system contracts have no owner, admin, pause or upgrade path. A contract finding is fixed in a
   new account version and factory; existing vaults move with the migration tooling
   ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)). App, SDK and service findings ship directly.

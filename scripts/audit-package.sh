@@ -136,7 +136,7 @@ if [ -n "$since" ]; then
 fi
 
 step "Documents"
-for doc in AUDIT_HANDOFF ISSUE_LOG SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
+for doc in AUDIT_HANDOFF ISSUE_LOG AUTHA_SOURCE_REVIEW_RESPONSE AUTHA_REVIEW_REPLY_2026-11-13 SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
   SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK MAINNET_APPROVAL ADDRESSES USER_GUIDE ENGINEERING; do
   cp "docs/$doc.md" "$out/docs/"
 done
@@ -153,6 +153,16 @@ contract_tests=$(passing "$out/results/contract-tests.txt")
 coverage_total=$(grep -E '^TOTAL' "$out/results/coverage.txt" | tail -1 | sed 's/^TOTAL //')
 conformance_counts=$(grep -E 'passed, [0-9]+ failed' "$out/results/conformance.txt" | tail -1)
 sources_sha=$(grep -E '^sources' "$out/build/fingerprint.txt" | sed -E 's/.*sha256 //')
+# Whether this build's contracts are the deployed ones. Asserting it in prose went stale once the
+# review fixes landed, so the package compares the two and says which it is.
+deployed_sha=$(node -e 'try { console.log(require("./deployments/mainnet-9005.json").build.sourcesSha256) } catch {}')
+if [ -z "$deployed_sha" ]; then
+  sources_note="no mainnet deployment record in this checkout to compare against"
+elif [ "$deployed_sha" = "$sources_sha" ]; then
+  sources_note="**matches the mainnet deployment record**: these are the deployed contracts"
+else
+  sources_note="**differs from the deployed build** (\`${deployed_sha:0:8}…${deployed_sha: -6}\`): the contract fixes since launch are not deployed — see \`docs/AUDIT_HANDOFF.md\`, \"Status at handoff\""
+fi
 sdk_tests=$(grep -E 'Tests +[0-9]+' "$out/results/sdk-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
 launch_tests=$(grep -E 'Tests +[0-9]+' "$out/results/launch-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
 vitest_count() { grep -E 'Tests +[0-9]+' "$1" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//' | grep . || echo "no unit tests"; }
@@ -189,7 +199,7 @@ cat > "$out/README.md" <<EOF
 | Commit | \`$commit\`${tag:+ (tag \`$tag\`)} |
 | Built | $(date -u +%Y-%m-%dT%H:%M:%SZ) |
 | Toolchain | Node.js $(node --version), npm $(npm --version), solc 0.8.36 (npm package, EVM Paris, optimizer 200 runs, viaIR), Slither $slither_version |
-| Sources SHA-256 | \`$sources_sha\` (from \`build/fingerprint.txt\`; the mainnet deployment record must show the same value) |
+| Sources SHA-256 | \`$sources_sha\` (from \`build/fingerprint.txt\`) — $sources_note |
 
 ## Results in this package
 
