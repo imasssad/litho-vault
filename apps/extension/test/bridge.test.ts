@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BRIDGE_METHODS, isAllowedTabUrl, runInPage, validAppOrigin } from "../src/thanos-bridge";
 
@@ -60,5 +61,16 @@ describe("Thanos tab bridge", () => {
       setup(1, true);
       expect(await runInPage("eth_requestAccounts", [], "fi.thanos.wallet")).toEqual({ ok: false, error: "User rejected", code: 4001 });
     });
+  });
+});
+
+describe("the app origin is part of the trusted computing base (Autha LVT-05)", () => {
+  it("defaults to an origin Litho Vault operates", async () => {
+    // The bridge injects into this origin's tab in that page's own JavaScript realm, so whoever
+    // serves scripts there can alter any request it carries. The default must not be a site we
+    // do not run; it used to be https://multisig.thanos.fi.
+    const manifest = readFileSync(new URL("../scripts/manifest.mjs", import.meta.url), "utf8");
+    const fallback = manifest.match(/VITE_THANOS_APP_ORIGIN\) \?\? "([^"]+)"/)?.[1];
+    expect(fallback).toBe("https://lithovault.ai");
   });
 });

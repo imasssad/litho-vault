@@ -10,11 +10,27 @@ import { jsonRpc } from "@litho-vault/walletconnect";
  * responses as window events, which any script in the page could read and forge. This one:
  * - has no content scripts and no window-event relay;
  * - runs each wallet request with chrome.scripting.executeScript in the tab's main world and
- *   receives the result directly from the browser (page scripts cannot intercept or fake it);
+ *   receives the result through the browser rather than through a window event the page can read
+ *   or forge on the way back;
  * - only targets tabs whose origin is exactly the configured app origin (the extension's only
  *   host permission, so the browser refuses injection anywhere else, even after a navigation);
  * - only forwards wallet methods; reads go to the RPC endpoint;
  * - refuses when more than one extension claims to be Thanos Wallet in that tab.
+ *
+ * **What it does not do, and an earlier version of this comment claimed it did.** The main world
+ * is the page's own JavaScript realm. A script that ran before this one can wrap
+ * `window.addEventListener`, the announced EIP-6963 provider or its `request`, and then change
+ * what reaches the wallet or fabricate what comes back — including suppressing the genuine
+ * announcement so the "more than one Thanos" check never fires. Autha LVT-05 demonstrates it.
+ *
+ * So the configured app origin is part of this extension's trusted computing base: whoever
+ * controls the scripts served there can alter any request this bridge carries. Two things stand
+ * behind that. The wallet's own confirmation screen shows what it is about to sign, and Litho
+ * Vault's typed data binds the calls, so a substituted batch is visible there — but the
+ * extension's own review screen no longer describes what is being signed. Point
+ * VITE_THANOS_APP_ORIGIN at an origin you operate; the default is a site Litho Vault does not
+ * run. A channel the page cannot reach at all (WalletConnect, or extension-to-extension messaging
+ * if Thanos Wallet grows it) is the real fix and is not built yet.
  */
 export const BRIDGE_METHODS = new Set([
   "eth_requestAccounts",
