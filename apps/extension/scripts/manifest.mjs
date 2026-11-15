@@ -15,7 +15,10 @@ const origin = (url) => {
     return null;
   }
 };
-const appOrigin = origin(env.VITE_THANOS_APP_ORIGIN) ?? "https://multisig.thanos.fi";
+// The tab this extension injects into is part of its trusted computing base: a script served by
+// that origin can alter any request the bridge carries (Autha LVT-05, see src/thanos-bridge.ts).
+// The default is therefore an origin Litho Vault operates, not the partner site it used to be.
+const appOrigin = origin(env.VITE_THANOS_APP_ORIGIN) ?? "https://lithovault.ai";
 const rpc = origin(env.VITE_RPC_URL) ?? "https://rpc-mainnet.litho.ai";
 const indexer = origin(env.VITE_INDEXER_URL);
 const walletConnect = env.VITE_WALLETCONNECT_PROJECT_ID ? ["https://*.walletconnect.com", "https://*.walletconnect.org", "wss://relay.walletconnect.com", "wss://relay.walletconnect.org"] : [];

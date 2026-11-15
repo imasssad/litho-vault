@@ -248,6 +248,8 @@ jobs:
           fi
       - name: Known vulnerabilities in shipped dependencies (high or critical fails; time-limited exceptions in .github/audit-exceptions.json)
         run: node scripts/audit-gate.mjs
+      - name: Each exception is reachable only where it says it is
+        run: node scripts/audit-reachability.mjs
       - name: Registry signatures
         run: |
           npm ci --ignore-scripts

@@ -1,6 +1,6 @@
 import { roleOf, useApp, useAsync, useHistory, useOpenProposals } from "@litho-vault/app-core";
 import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
-import { AddressText, Amount, Button, Card, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
+import { AddressText, Amount, AssetLabel, Button, Card, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
 import { Link, navigate, vaultPath } from "../router";
 
@@ -37,7 +37,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
       <div className="grid-3">
         <Card title="Balance">
           <p className="big" data-testid="balance">
-            <Amount value={snapshot.balance} />
+            <Amount value={snapshot.balance} size={30} />
           </p>
           {snapshot.nativeLimit.maxPerDay > 0n && (
             <p className="field-hint">
@@ -135,7 +135,9 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
             <tbody>
               {(tokens.data ?? snapshot.limitedAssets.map((a) => ({ ...a, info: null }))).map((a) => (
                 <tr key={a.asset}>
-                  <td>{a.asset === NATIVE_ASSET ? "LITHO" : <AddressText address={a.asset} />}</td>
+                  <td>
+                    <AssetLabel asset={a.asset} symbol={a.asset === NATIVE_ASSET ? "LITHO" : a.info?.symbol} />
+                  </td>
                   <td>{a.limit.maxPerTx === 0n ? "—" : <Amount value={a.limit.maxPerTx} decimals={a.info?.decimals ?? 18} symbol={a.info?.symbol ?? ""} />}</td>
                   <td>{a.limit.maxPerDay === 0n ? "—" : <Amount value={a.limit.maxPerDay} decimals={a.info?.decimals ?? 18} symbol={a.info?.symbol ?? ""} />}</td>
                   <td>

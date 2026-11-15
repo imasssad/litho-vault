@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { loadDashboard, useApp, useAsync, type VaultSummary } from "@litho-vault/app-core";
-import { displayAccount, formatAmount, shortAccount, type VaultCreatedEvent } from "@litho-vault/sdk";
-import { AddressText, Badge, Button, Card, Empty, ErrorText, Identicon, Loading, NotDeployedNotice } from "../components/common";
+import { displayAccount, shortAccount, type VaultCreatedEvent } from "@litho-vault/sdk";
+import { AddressText, Amount, Badge, Button, Card, Empty, ErrorText, Identicon, Loading, NotDeployedNotice } from "../components/common";
 import { Link, navigate, vaultPath } from "../router";
 
 export function VaultList() {
@@ -37,7 +37,7 @@ export function VaultList() {
           <div className="stat-tile">
             <span className="stat-label">Total in your vaults</span>
             <span className="stat-value" data-testid="dashboard-total">
-              {dashboard.data ? `${formatAmount(dashboard.data.totalBalance, 18, 4)} LITHO` : "…"}
+              {dashboard.data ? <Amount value={dashboard.data.totalBalance} maxFraction={4} size={24} /> : "…"}
             </span>
           </div>
           <div className="stat-tile">
@@ -150,7 +150,9 @@ function VaultRowStats({ summary, loading }: { summary: VaultSummary | undefined
   if (summary.error) return <span className="field-error small">Could not read</span>;
   return (
     <span className="vault-row-stats">
-      <span className="vault-row-balance">{formatAmount(summary.balance, 18, 4)} LITHO</span>
+      <span className="vault-row-balance">
+        <Amount value={summary.balance} maxFraction={4} />
+      </span>
       <span className="muted small">
         {summary.threshold.toString()} of {summary.humans.toString()}
         {summary.open > 0 ? ` · ${summary.open} open` : ""}

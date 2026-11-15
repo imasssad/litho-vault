@@ -2,7 +2,28 @@
 
 The previous package is `litho-vault-audit-fbc5bae5c680` (commit `fbc5bae`, 2026-10-15). Litho Vault v1.0.1 was deployed to Lithosphere Mainnet from it on 2026-10-18. Every issue below was found in testing, on staging or by users after that package.
 
-**No contract source changed.** `packages/contracts/contracts` is identical, so the sources SHA-256 is the same: `73b5964c…bdf95b`, the deployed one. The fixes are in the apps, the SDK, the indexer API and the deployment tooling. Each one comes with a regression test that fails on the previous code.
+The issues below are the app, SDK, indexer-API and deployment-tooling ones. Each comes with a regression test that fails on the previous code.
+
+**Autha retest LV-SR-2026-11-15-R2** found three HIGH issues in the agent spending envelope
+(R2-01, R2-02, R2-03) and four lower ones. All three HIGHs reproduce on the source they reviewed —
+`packages/contracts/test/15.autha-r2.test.ts` is those cases as regressions — and are fixed: an
+agent may only propose a call the vault can account for, and may not grant allowances. The rule is
+in `SpendOracle._requireAccountable`, documented in [AGENT_INTEGRATION.md](AGENT_INTEGRATION.md)
+along with the one case it does not close (a router moving a token with no account-wide limit).
+R2-06 (Cloudflare Flexible SSL) is fixed in `deploy/production/Caddyfile` and needs Cloudflare set
+to Full (strict) before it deploys. R2-04, R2-05 and R2-07 are open decisions, not defects.
+
+**The mainnet agent scanner was broken by our own LVT-01 fix**, found while preparing LVT-R2 and
+fixed in the same branch. Removing `agentTargetAllowed` and widening the `AgentTargetSet` event to
+carry a level changed both the call and the event's topic0, and `scripts/audit-agent-selectors.mjs`
+took both from this repository's build artifacts — so pointed at chain 9005, which runs v1.0.1, it
+would have thrown on the view and matched none of v1.0.1's target logs. It now reads whichever
+shape the deployed account has, from signatures written out explicitly, and
+`packages/launch/test/agent-scan.test.ts` drives it against a local chain carrying each one. The
+previous script fails that test. Autha's LVT-01 acceptance rests on this scan's output, so the tool
+is now tested rather than assumed.
+
+**Contract sources did change after this log was first written**, for the Autha source review (AV-01, AV-02, AV-05, LV-01, LV-02): seven production contracts changed and `SpendOracle.sol` was added, and the Autha retests then changed several of them again, so the sources SHA-256 is now `3555fe34…f16e07` over 46 files against the deployed `73b5964c…bdf95b` over 44 (`build/fingerprint.txt` in the audit package is the authority). Those fixes are documented in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md) and [AUTHA_REVIEW_REPLY_LVT-R2.md](AUTHA_REVIEW_REPLY_LVT-R2.md), not here, and none of them is deployed — the chain still runs v1.0.1 from `fbc5bae`. See [AUDIT_HANDOFF.md](AUDIT_HANDOFF.md), "Status at handoff".
 
 Earlier fixed issues (contracts and the M2/M3 review) are in [SECURITY_TEST_MATRIX.md](SECURITY_TEST_MATRIX.md) and [SECURITY_REVIEW_M2_M3.md](SECURITY_REVIEW_M2_M3.md).
 

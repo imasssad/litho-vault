@@ -45,6 +45,18 @@ record() {
 
 step "Sources at $commit"
 git archive --format=tar.gz --prefix="litho-vault-$version/" -o "$out/source/litho-vault-$version.tar.gz" HEAD
+# Autha O-01: a bare source tree binds to nothing. A bundle carries the commit itself, so a
+# reviewer can check the tree against a history rather than trust a directory name.
+git bundle create "$out/source/litho-vault-$version.bundle" HEAD 2>/dev/null \
+  || echo "no bundle: this checkout has no reachable history (shallow clone?)" > "$out/source/BUNDLE_MISSING.txt"
+{
+  echo "commit      $commit"
+  [ -n "$tag" ] && echo "tag         $tag"
+  echo "bundle      litho-vault-$version.bundle"
+  echo "            git clone litho-vault-$version.bundle checkout && git -C checkout rev-parse HEAD"
+  echo "            must print the commit above; source/ is git archive of that same commit"
+  echo "generated   $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} > "$out/source/COMMIT.txt"
 
 step "Compile"
 record "$out/build/compile.txt" npm run compile -w @litho-vault/contracts
@@ -136,13 +148,16 @@ if [ -n "$since" ]; then
 fi
 
 step "Documents"
-for doc in AUDIT_HANDOFF ISSUE_LOG SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
+for doc in AUDIT_HANDOFF ISSUE_LOG AUTHA_SOURCE_REVIEW_RESPONSE AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2 SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
   SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK MAINNET_APPROVAL ADDRESSES USER_GUIDE ENGINEERING; do
   cp "docs/$doc.md" "$out/docs/"
 done
 # The Mainnet deployment and its approval, when recorded.
 for record in deployments/mainnet-9005.json deployments/approvals/mainnet-9005.json; do
   [ -f "$record" ] && cp "$record" "$out/docs/$(echo "$record" | sed 's#^deployments/##; s#/#-#')"
+done
+for pdf in AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2; do
+  [ -f "docs/$pdf.pdf" ] && cp "docs/$pdf.pdf" "$out/docs/"
 done
 cp README.md "$out/docs/PROJECT_README.md"
 cp docs/rehearsal/local-31337.md "$out/docs/REHEARSAL_LOCAL.md"
@@ -153,6 +168,16 @@ contract_tests=$(passing "$out/results/contract-tests.txt")
 coverage_total=$(grep -E '^TOTAL' "$out/results/coverage.txt" | tail -1 | sed 's/^TOTAL //')
 conformance_counts=$(grep -E 'passed, [0-9]+ failed' "$out/results/conformance.txt" | tail -1)
 sources_sha=$(grep -E '^sources' "$out/build/fingerprint.txt" | sed -E 's/.*sha256 //')
+# Whether this build's contracts are the deployed ones. Asserting it in prose went stale once the
+# review fixes landed, so the package compares the two and says which it is.
+deployed_sha=$(node -e 'try { console.log(require("./deployments/mainnet-9005.json").build.sourcesSha256) } catch {}')
+if [ -z "$deployed_sha" ]; then
+  sources_note="no mainnet deployment record in this checkout to compare against"
+elif [ "$deployed_sha" = "$sources_sha" ]; then
+  sources_note="**matches the mainnet deployment record**: these are the deployed contracts"
+else
+  sources_note="**differs from the deployed build** (\`${deployed_sha:0:8}…${deployed_sha: -6}\`): the contract fixes since launch are not deployed — see \`docs/AUDIT_HANDOFF.md\`, \"Status at handoff\""
+fi
 sdk_tests=$(grep -E 'Tests +[0-9]+' "$out/results/sdk-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
 launch_tests=$(grep -E 'Tests +[0-9]+' "$out/results/launch-tests.txt" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//')
 vitest_count() { grep -E 'Tests +[0-9]+' "$1" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *Tests +//' | grep . || echo "no unit tests"; }
@@ -189,7 +214,7 @@ cat > "$out/README.md" <<EOF
 | Commit | \`$commit\`${tag:+ (tag \`$tag\`)} |
 | Built | $(date -u +%Y-%m-%dT%H:%M:%SZ) |
 | Toolchain | Node.js $(node --version), npm $(npm --version), solc 0.8.36 (npm package, EVM Paris, optimizer 200 runs, viaIR), Slither $slither_version |
-| Sources SHA-256 | \`$sources_sha\` (from \`build/fingerprint.txt\`; the mainnet deployment record must show the same value) |
+| Sources SHA-256 | \`$sources_sha\` (from \`build/fingerprint.txt\`) — $sources_note |
 
 ## Results in this package
 
@@ -216,15 +241,33 @@ $changes_row
   commands in \`docs/AUDIT_HANDOFF.md\`, "Build and reproduce".
 - \`build/\`: compiler output log, build fingerprint, contract sizes, ABIs.
 - \`results/\`: the full output of every check.
-- \`docs/\`: start with \`AUDIT_HANDOFF.md\` (scope, threat model, invariants, known limits), then
+- \`docs/\`: for this round start with \`AUTHA_REVIEW_REPLY_LVT-R2.md\` (every LVT-R1 finding against
+  the acceptance criterion set for it, and the one criterion that is not met), then
+  \`AUDIT_HANDOFF.md\` (scope, threat model, invariants, known limits) and
   \`ISSUE_LOG.md\` (issues found and fixed since the previous package), \`SECURITY_TEST_MATRIX.md\`,
   \`LEP100_15_EVM_PROFILE.md\` and \`LEP100_15_COMPLIANCE.md\`. The Mainnet deployment record and its
   approval are \`mainnet-9005.json\` and \`approvals-mainnet-9005.json\`.
 - \`SHA256SUMS\`: checksums of every file above.
+- \`source/COMMIT.txt\` and the Git bundle beside it: the commit this package was built from, and
+  a bundle carrying it. Clone the bundle and check HEAD is that commit; the tree in \`source/\` is
+  \`git archive\` of the same one. The archive's own digest is in the \`.sha256\` file beside it,
+  not inside it.
+
+## Not in this package
+
+\`agent-scan.json\` from chain 9005, which Autha's LVT-01 acceptance criterion asks for.
+\`scripts/audit-agent-selectors.mjs\` needs an RPC endpoint and the build environment has no route
+to \`rpc-mainnet.litho.ai\`; \`docs/AUTHA_REVIEW_REPLY_LVT-R2.md\` §3 says what this means for that
+criterion. Run it where there is a route:
+
+    LITHO_RPC_URL=https://rpc-mainnet.litho.ai node scripts/audit-agent-selectors.mjs --json agent-scan.json
 EOF
 
 (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 (cd "$root/audit-package" && zip -qr "$name.zip" "$name")
+# The sidecar: the archive's own digest, beside it rather than inside it, so an intake check has
+# something to compare against that did not travel in the archive (Autha O-01).
+(cd "$root/audit-package" && sha256sum "$name.zip" > "$name.zip.sha256")
 
 step "Done"
 echo "Package: ${out#"$root"/}.zip ($(du -h "$out.zip" | cut -f1))"

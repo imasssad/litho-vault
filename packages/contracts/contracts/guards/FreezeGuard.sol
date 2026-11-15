@@ -110,13 +110,35 @@ contract FreezeGuard {
         return block.timestamp < frozenUntil[account];
     }
 
+    /// @dev `approveHash(bytes32,bool)` — the one self-call that moves funds without an outgoing
+    /// call of the account's own.
+    bytes4 private constant APPROVE_HASH = 0x9e37b9b7;
+
     /// @notice Whether a freeze stops `proposalId` of `account`: frozen, and at least one call
-    /// targets something other than the account itself or this contract.
+    /// either targets something other than the account itself or this contract, or signs a new
+    /// hash as the account.
+    ///
+    /// Signing is included because of Autha LVT-02. A freeze is the minority's way to stop a
+    /// proposal that already has its approvals, and the product tells signers that nothing new
+    /// can leave while it holds. A queued `approveHash(h, true)` is a self-call, so the exemption
+    /// let it execute, and the signature it created then moved funds through a counterparty —
+    /// a Permit2-style puller, a marketplace order, a child vault's proposal — with no outgoing
+    /// call from this account at all. Withdrawing a hash, `approveHash(h, false)`, stays allowed:
+    /// it only ever takes authority away, which is what a frozen vault should still be able to do.
     function blocks(address account, uint256 proposalId) external view returns (bool) {
         if (!isFrozen(account)) return false;
         Call[] memory calls = ILithoVaultAccount(account).proposalCalls(proposalId);
         for (uint256 i; i < calls.length; ++i) {
             if (calls[i].target != account && calls[i].target != address(this)) return true;
+            bytes memory data = calls[i].data;
+            // approveHash(hash, true): 4 selector + 32 hash + 32 bool, and the bool is non-zero.
+            if (data.length >= 68 && bytes4(data) == APPROVE_HASH) {
+                bool approving;
+                assembly ("memory-safe") {
+                    approving := iszero(iszero(mload(add(data, 68))))
+                }
+                if (approving) return true;
+            }
         }
         return false;
     }

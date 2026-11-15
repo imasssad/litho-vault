@@ -62,7 +62,7 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
 
   const lookup = useAsync(async () => {
     if (!vault || !isAnyAddress(agent)) return null;
-    const target = isAnyAddress(checkTarget) ? await vault.agentTargetAllowed(agent, checkTarget.trim()) : null;
+    const target = isAnyAddress(checkTarget) ? await vault.agentTargetLevel(agent, checkTarget.trim()) : null;
     const sel = /^0x[0-9a-fA-F]{8}$/.test(selector.trim()) ? await vault.agentSelectorAllowed(agent, selector.trim()) : null;
     const asset = limitAsset.trim() === "" || isAnyAddress(limitAsset) ? await vault.agentAssetLimit(agent, limitAsset.trim() || NATIVE_ASSET) : null;
     return { target, sel, asset };
@@ -123,7 +123,15 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
           </div>
           {lookup.data && (
             <p>
-              {lookup.data.target !== null && <Badge tone={lookup.data.target ? "success" : "muted"}>{lookup.data.target ? "Contract allowed" : "Contract not allowed"}</Badge>}{" "}
+              {lookup.data.target !== null && (
+                <Badge tone={lookup.data.target === 0 ? "muted" : lookup.data.target >= 2 ? "warning" : "success"}>
+                  {lookup.data.target === 0
+                    ? "Contract not allowed"
+                    : lookup.data.target >= 2
+                      ? "Allowed with any calldata — limits do not bound it"
+                      : "Contract allowed"}
+                </Badge>
+              )}{" "}
               {lookup.data.sel !== null && <Badge tone={lookup.data.sel ? "success" : "muted"}>{lookup.data.sel ? "Function allowed" : "Function not allowed"}</Badge>}{" "}
               {lookup.data.asset && (
                 <span className="muted">
@@ -135,10 +143,19 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
           {canPropose && (
             <>
               <div className="actions">
-                <Button disabled={!isAnyAddress(checkTarget)} onClick={() => propose("Allow agent contract", () => [admin.setAgentTarget(agent, checkTarget.trim(), true)])}>
+                <Button disabled={!isAnyAddress(checkTarget)} onClick={() => propose("Allow agent contract", () => [admin.setAgentTarget(agent, checkTarget.trim(), 1)])}>
                   Allow contract
                 </Button>
-                <Button disabled={!isAnyAddress(checkTarget)} onClick={() => propose("Remove agent contract", () => [admin.setAgentTarget(agent, checkTarget.trim(), false)])}>
+                {/* Level 2. Separated from "Allow contract" on purpose: it is the decision that
+                    takes the agent's limits out of the picture for this contract. */}
+                <Button
+                  kind="ghost"
+                  disabled={!isAnyAddress(checkTarget)}
+                  onClick={() => propose("Allow agent contract with any calldata", () => [admin.setAgentTarget(agent, checkTarget.trim(), 2)])}
+                >
+                  Allow with any calldata
+                </Button>
+                <Button disabled={!isAnyAddress(checkTarget)} onClick={() => propose("Remove agent contract", () => [admin.setAgentTarget(agent, checkTarget.trim(), 0)])}>
                   Remove contract
                 </Button>
                 <Button disabled={!/^0x[0-9a-fA-F]{8}$/.test(selector.trim())} onClick={() => propose("Allow agent function", () => [admin.setAgentSelector(agent, selector.trim(), true)])}>

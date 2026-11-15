@@ -31,10 +31,27 @@ must match the mainnet deployment record (the key ceremony checks this).
   (`fbc5bae`), recorded as an accepted risk in the approval record
   ([MAINNET_APPROVAL.md](MAINNET_APPROVAL.md), `approvals-mainnet-9005.json`). This audit reviews the
   deployed system.
-- **The contract sources in this package are the deployed ones**: nothing under
-  `packages/contracts/contracts` changed since the approved commit, and the sources SHA-256 in the
-  package README matches the deployment record. The changes since are in the apps, SDK, services and
-  tooling; [ISSUE_LOG.md](ISSUE_LOG.md) lists the issues found and fixed, with their tests.
+- **The contract sources in this package are NOT the deployed ones.** They were, until the fixes for
+  the Autha source review landed (AV-01, AV-02, AV-05, LV-01, LV-02) and then the Autha retests
+  (R2-01 to R2-03, LVT-01, LVT-02). Seven production contracts changed —
+  `LithoVaultAccount.sol`, `core/LithoVaultBase.sol`, `guards/FreezeGuard.sol`,
+  `modules/AgentGuard.sol`, `modules/BudgetGuard.sol`, `modules/PolicyGuard.sol`,
+  `modules/SignatureValidator.sol` — and `helpers/SpendOracle.sol`, a measured-outflow helper, was
+  added. Two test-only files also moved (`test/Mocks.sol`, `test/AgentScanFixture.sol`), and they
+  count here because the fingerprint hashes everything in the compilation job. So this package
+  compiles 46 sources with SHA-256 `3555fe34…f16e07`, where the deployment record holds 44 and
+  `73b5964c…bdf95b`. `build/fingerprint.txt` is the authority for these two figures; this sentence
+  is a summary of it. The chain
+  still runs v1.0.1 from the approved commit (`fbc5bae`), unchanged: the system contracts have no
+  upgrade path, so these fixes reach a vault only through a new account implementation and factory
+  ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)), which has not been done. **Both builds are therefore in
+  scope**: the deployed one, which is what holds funds today, and the fixed one in `source/`, which is
+  what a migration would deploy. `results/changes-since-fbc5bae5c680.txt` is the full diff; the fixes
+  themselves are in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and
+  [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md), with the known limit each one
+  does not close.
+- The app, SDK, service and tooling changes since the deployed build are in
+  [ISSUE_LOG.md](ISSUE_LOG.md), each with a regression test that fails on the previous code.
 - The system contracts have no owner, admin, pause or upgrade path. A contract finding is fixed in a
   new account version and factory; existing vaults move with the migration tooling
   ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)). App, SDK and service findings ship directly.
@@ -62,7 +79,7 @@ EVM target Paris, optimizer 200 runs with viaIR, OpenZeppelin 5.0.2)
 | `modules/AgentGuard.sol` | Agent envelopes: validity, targets, selectors, asset limits, daily caps, human cosigners |
 | `guards/AITransactionGuard.sol` | Shared: attester-signed assessments, modes, risk-based escalation |
 | `guards/RecoveryGuard.sol` | Shared: guardian recovery with quorum, delay, expiry and owner cancel |
-| `guards/FreezeGuard.sol` | Shared: emergency freeze (LEP100-15 §74): signer votes (24 h), duration ≤ 7 days, voter cooldown; consulted by the AI guard's `gate` on every execution (the account adds only the `AccountFrozen` error; 7 bytes below the 24,576-byte limit) |
+| `guards/FreezeGuard.sol` | Shared: emergency freeze (LEP100-15 §74): signer votes (24 h), duration ≤ 7 days, voter cooldown; consulted by the AI guard's `gate` on every execution (the account adds only the `AccountFrozen` error; 75 bytes below the 24,576-byte limit) |
 
 Out of scope: `contracts/test/Mocks.sol` (test only), `contracts/tools/BatchSimulator.sol` (never
 deployed; its code is placed at a vault address in `eth_call` state overrides for simulation).
@@ -112,7 +129,7 @@ something other than what they see:
 git checkout <tag>
 npm ci                                              # Node.js 22; lockfile-only, registry sources
 npm run compile -w @litho-vault/contracts           # solc 0.8.36 from the npm package, no download
-npm test -w @litho-vault/contracts                  # 166 tests: unit, security, property and stateful fuzzing, gas limits
+npm test -w @litho-vault/contracts                  # 184 tests: unit, security, property and stateful fuzzing, gas limits
 npm run coverage -w @litho-vault/contracts          # fails below 95% lines / 90% branches
 npm run conformance -w @litho-vault/contracts       # 108 LEP100-15 behaviour vectors
 FUZZ_RUNS=500 npm run test:fuzz -w @litho-vault/contracts
@@ -152,7 +169,8 @@ Static analysis: Slither 0.11.6 runs in CI with `--fail-medium`; triaged detecto
 - Native Lithic/LithoVM is out of scope: this is the EVM deployment track on chain 9005. Lithic's
   compiler (`lithc` 0.2.0) is a preview and its native target cannot yet express this account
   (README, "Deployment track").
-- The account is 7 bytes below the EIP-170 limit, so fixes inside it may need code moved out
+- The account is 75 bytes below the EIP-170 limit, so fixes inside it may need code moved out (`helpers/SpendOracle.sol` is where that code goes; the agent accountability rule and the
+  spend decoder both live there for this reason)
   (as `LithoVaultLens` was). A finding that needs a new account version is shipped as a new
   factory; existing vaults move with the migration tooling.
 

@@ -106,6 +106,14 @@ You can **revoke** your approval while the proposal is pending. After revoking, 
 signature for that proposal no longer counts; approve on-chain if you change your mind again. The proposer can **cancel** it; any
 other signer can propose a cancellation, which takes effect immediately once approved.
 
+**If one of the signers is another vault** (a contract signer, shown as "Contract" in the Approvals
+table), its approval works differently, and the table says "recorded" where it would otherwise say
+"Yes". The parent vault approves by signing a hash; this vault records that as a vote at the moment
+it is given, and does **not** ask the parent again when the proposal executes. So if the parent
+withdraws the hash afterwards, this proposal can still execute on the approvals it already has. To
+take that approval away, cancel the proposal, or change this vault's configuration — which voids
+every pending approval on every pending proposal.
+
 ## 5. Execute
 
 When the badge shows **Ready**, any signer can execute. If the vault has a timelock, the proposal

@@ -14,8 +14,8 @@ added to the vault as a `SignerType.AGENT` signer, with an envelope naming exact
 - which target contracts it may call (`setAgentTarget`),
 - which function selectors (`setAgentSelector`) — the **native** signature for a plain value
   transfer is selector `0x00000000`, not an ERC-20/LEP100 `transfer`,
-- a per-asset limit, per transaction and per day (`setAgentAssetLimit`) — the token must also
-  carry an account-wide `setAssetLimit`, which the contract now enforces; see below,
+- a per-asset limit, per transaction and per day (`setAgentAssetLimit`) — which the vault can only
+  enforce on calls it can account for; see below for exactly which those are,
 - how many human cosigners every one of its proposals needs before it can execute
   (`minHumanCosigners`, inside `setAgentPermission`) — this is enforced on-chain and cannot be
   configured to zero for a vault's only agent signer in a useful way: an agent's own approval of
@@ -39,7 +39,7 @@ const receipt = await (await vault.propose([callBuilders.native(recipient, amoun
 No wallet extension, no `window.ethereum`, nothing UI-specific — the SDK needs only a `Provider`
 and a `Signer`, so it works the same inside a long-running bot process as inside a browser tab.
 
-## The per-asset cap, and the one rule it puts on your configuration (LV-01 / AV-01, fixed)
+## What an agent may call, and why (LV-01 / AV-01, then Autha LVT-01)
 
 An agent's per-asset limit is enforced two ways. The amount the vault decodes from the call's
 calldata is checked against the cap directly, and that decoder knows four ERC-20/LEP100 shapes:
@@ -52,21 +52,62 @@ after the batch and, when an agent's approval counted, refuses any outflow large
 declared (`UndeclaredOutflow`). It only weighs assets that carry an **account-wide** limit
 (`setAssetLimit`), though — not assets the *agent* alone is capped on.
 
-So the two had to be kept in step, and now the contract keeps them in step for you:
-**`setAgentAssetLimit` refuses a cap on an asset that has no account-wide limit.** Set
-`setAssetLimit` on the token first — in the same batch is fine — and the agent cap is accepted;
-without it the call reverts with `AgentAssetNotMeasured`. Native LITHO needs nothing extra: it is
-always measured.
+The first fix kept the two in step by refusing, at `setAgentAssetLimit`, a cap on an asset with no
+account-wide limit. Autha's retest (LV-SR-2026-11-15-R2, R2-01) showed that a precondition on one
+setter is not an invariant: a later `setAssetLimit(token, 0, 0)` removed the measurement and left
+the cap standing, enforcing nothing. R2-02 showed the same hole from the other side — with no cap
+at all and no account-wide limit, an opaque call was checked by neither layer.
 
-This closed LV-01. It is worth knowing the shape of the fix, because it is a constraint on how you
-configure an agent, not just an internal change: a vault that today holds an agent cap on a token
-with no account-wide limit will find its next `setAgentAssetLimit` refused until a `setAssetLimit`
-is added. That configuration was the vulnerable one, which is why it is refused.
+**The rule is now decided on every agent call, not when a cap is set.** An agent may only propose
+a call this account can account for:
 
-An earlier attempt refused any agent call whose selector the vault could not decode. It was
-withdrawn: it also refused ordinary non-token calls such as `record(uint256)`, which broke
-LEP100-15 conformance (the vendor vector `agent-target` requires them to work) and would have left
-agents useless for anything but those four methods.
+| The call | Why it is accountable |
+|---|---|
+| A plain value transfer (empty calldata) | Native LITHO is always measured |
+| `transfer` or `transferFrom` | The decoder reads the amount; the cap is checked against it |
+| Any other shape, on an asset with an account-wide limit | The outflow guard weighs it after the batch and refuses an undeclared movement |
+| Any other shape, on a target the agent has **level 2** for | The owners said so in the self-call that set it; see below |
+
+Anything else reverts with `AgentCallNotAccountable`. `setAgentAssetLimit` no longer refuses a cap
+on an unmeasured asset: the cap is harmless there now, because the calls that could evade it are
+refused.
+
+The decision is made when the proposal is created, against the policy in force then. Every change
+to that policy bumps the account's configuration epoch, which makes every pending proposal stale —
+so relaxing a limit after a proposal exists cannot resurrect the hole either.
+
+**Agents cannot grant allowances.** `approve` and `increaseAllowance` are refused for agent
+proposals whatever the asset. An allowance is spent later, by a third party, in a transaction this
+vault never sees: the agent's daily budget would bound the grant, not the outflow, and a vault
+operator reading "100 per day" would be reading something untrue. A human quorum can still grant
+one — that is a decision with a person behind it.
+
+## Target levels, and what level 2 costs you
+
+`setAgentTarget(agent, target, level)` carries three values:
+
+| Level | Meaning |
+|---|---|
+| 0 | The agent may not call the target |
+| 1 | The agent may call it, for calls the vault can account for (the table above) |
+| 2 | The agent may call it with **any** calldata — and the agent's per-asset caps and daily budget do not bound what that target moves |
+
+Level 2 exists because some calls move nothing and some owners accept the risk. An ordinary
+contract method — LEP100-15's own `agent-target` vector is one — is level 2 material: there is no
+asset effect to account for. A DEX router is the other case, and it is the one to think hardest
+about: Autha's LVT-01 Attack B is exactly a router at level 2 draining a standing allowance with
+one human cosignature. **If you give a router level 2, put an account-wide `setAssetLimit` on every
+token it can reach.** Then the measured-outflow guard weighs those tokens after the batch and an
+undeclared movement is still refused, which is the only thing that bounds a router.
+
+The review screen says this when the proposal is made: a level-2 `setAgentTarget` is flagged
+danger, not info, and reads "its asset limits will not bound what that contract moves".
+
+### What this does not close
+
+Level 2 on a target the vault has an allowance to. That is a deliberate opening now rather than an
+accident: it takes a self-call that says so, the review screen flags it, and `agentTargetLevel`
+shows it. The configuration that closes it is the account-wide limit above.
 
 ## Verified
 

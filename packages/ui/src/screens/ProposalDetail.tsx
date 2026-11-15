@@ -238,11 +238,20 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
                   <td>
                     <SignerTypeBadge type={a.type} />
                   </td>
-                  <td data-testid={`approved-${a.signer}`}>{a.approved ? "✔ Yes" : "—"}</td>
+                  <td data-testid={`approved-${a.signer}`}>
+                    {a.approved ? (a.type === SignerType.CONTRACT ? "✔ Yes (recorded)" : "✔ Yes") : "—"}
+                  </td>
                 </tr>
               ))}
           </tbody>
         </table>
+        {details.approvals.some((a) => a.approved && a.type === SignerType.CONTRACT) && (
+          <p className="field-hint" data-testid="contract-approval-note">
+            A contract signer approved this proposal. That approval was <strong>recorded when it was given</strong> and is not checked again when the proposal
+            executes: if the parent vault withdraws the hash it signed, this proposal can still execute on the approvals it already has. To take the approval away,
+            cancel this proposal or change the vault's configuration, which voids every pending approval.
+          </p>
+        )}
       </Card>
 
       {open && (

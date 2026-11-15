@@ -1,0 +1,226 @@
+// Drives scripts/audit-agent-selectors.mjs against a local chain carrying each deployed shape of
+// the agent target allowlist.
+//
+// Why this exists: the LVT-01 fix removed `agentTargetAllowed` and widened `AgentTargetSet` from
+// a bool to a level. The scanner read both from this repo's build artifacts, so pointing it at
+// chain 9005 — which runs v1.0.1 — would have thrown on the view and matched none of v1.0.1's
+// AgentTargetSet logs, reporting mainnet clean for the wrong reason. Autha's LVT-01 acceptance
+// criterion rests on that scan's output, so the scan has to be the thing under test, not the
+// thing assumed.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { ContractFactory, HDNodeWallet, JsonRpcProvider, NonceManager, ZeroAddress, type ContractTransactionResponse, type InterfaceAbi, type Signer } from "ethers";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEV_MNEMONIC, REPO_ROOT, loadArtifact, startLocalNode, type LocalNode } from "../src";
+
+const FIXTURE = "contracts/test/AgentScanFixture.sol";
+/** swapExactIn(address,uint256,address): a real router selector the spend decoder cannot read. */
+const OPAQUE = "0x7d3d6522";
+const AGENT = "0x1111111111111111111111111111111111111111";
+const ROUTER = "0x2222222222222222222222222222222222222222";
+const SIGNER_TYPE_AGENT = 3;
+
+// enabled, canPropose, canApprove, canExecute, requireAIAssessment, minHumanCosigners,
+// maxTxPerDay, validAfter, validUntil
+const PERMISSION = [true, true, false, false, false, 0, 0, 0, 0] as const;
+
+let node: LocalNode;
+let provider: JsonRpcProvider;
+// One deployer, wrapped so back-to-back deployments do not each read the same nonce.
+let deployer: Signer;
+const dir = mkdtempSync(path.join(tmpdir(), "litho-agent-scan-"));
+
+interface Report {
+  chainId: number;
+  headBlock: number;
+  vaultsCreated: number;
+  findings: {
+    vault: string;
+    agent: string;
+    build: string;
+    opaqueSelectors: string[];
+    allowedTargets: string[];
+    targetLevels: Record<string, number>;
+    targetsWithoutAccountWideLimit: string[];
+    targetsAnOpaqueCallCouldReach: string[];
+    meetsFullPrecondition: boolean;
+  }[];
+}
+
+/** What the fixtures expose; the deployed object is dynamic, so give it the shape it has. */
+interface Fixture {
+  getAddress(): Promise<string>;
+  addSigner(signer: string, signerType: number): Promise<ContractTransactionResponse>;
+  setAgentPermission(agent: string, permission: readonly (boolean | number)[]): Promise<ContractTransactionResponse>;
+  setAgentSelector(agent: string, selector: string, allowed: boolean): Promise<ContractTransactionResponse>;
+  /** A bool on the v1.0.1 fixture, a level on the LVT-01 one. */
+  setAgentTarget(agent: string, target: string, allowed: boolean | number): Promise<ContractTransactionResponse>;
+  setAssetLimit(asset: string, maxPerTx: bigint, maxPerDay: bigint): Promise<ContractTransactionResponse>;
+  announce(account: string, signers: string[], signerTypes: number[]): Promise<ContractTransactionResponse>;
+}
+
+async function deploy(name: string): Promise<Fixture> {
+  const artifact = loadArtifact(FIXTURE, name);
+  const contract = await new ContractFactory(artifact.abi as InterfaceAbi, artifact.bytecode, deployer).deploy();
+  await contract.waitForDeployment();
+  return contract as unknown as Fixture;
+}
+
+/** Runs the scanner as the operator would, and returns its exit code and parsed report. */
+function scan(factory: string, deployBlock: number) {
+  const recordPath = path.join(dir, "record.json");
+  const out = path.join(dir, "agent-scan.json");
+  writeFileSync(recordPath, JSON.stringify({ chainId: 31337, deployBlock, contracts: { factory: { address: factory } } }));
+  let status = 0;
+  let stdout = "";
+  try {
+    stdout = execFileSync("node", ["scripts/audit-agent-selectors.mjs", "--json", out], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      env: { ...process.env, LITHO_RPC_URL: node.url, DEPLOYMENT_RECORD: recordPath },
+    });
+  } catch (error) {
+    const e = error as { status: number; stdout: string; stderr: string };
+    status = e.status;
+    stdout = `${e.stdout ?? ""}${e.stderr ?? ""}`;
+  }
+  return { status, stdout, report: JSON.parse(readFileSync(out, "utf8")) as Report };
+}
+
+beforeAll(async () => {
+  node = await startLocalNode(8549);
+  provider = new JsonRpcProvider(node.url, undefined, { staticNetwork: true });
+  deployer = new NonceManager(HDNodeWallet.fromPhrase(DEV_MNEMONIC, undefined, "m/44'/60'/0'/0/0").connect(provider));
+}, 120_000);
+
+afterAll(() => node?.stop());
+
+describe("the mainnet agent scan reads whichever build is deployed", () => {
+  it("finds the LV-01 precondition on a v1.0.1 account, whose allowlist is a bool", async () => {
+    const account = await deploy("AgentScanLegacyAccount");
+    const address = await account.getAddress();
+    const factory = await deploy("AgentScanFactory");
+    const block = await provider.getBlockNumber();
+    // Created first, then configured, as a real vault is: the scan only reads logs from the
+    // creation block on, so a fixture that configures first would hide them from it.
+    const receipt = await (await factory.announce(address, [AGENT], [SIGNER_TYPE_AGENT])).wait();
+    await (await account.addSigner(AGENT, SIGNER_TYPE_AGENT)).wait();
+    await (await account.setAgentPermission(AGENT, PERMISSION)).wait();
+    await (await account.setAgentSelector(AGENT, OPAQUE, true)).wait();
+    await (await account.setAgentTarget(AGENT, ROUTER, true)).wait();
+
+    const { status, stdout, report } = scan(await factory.getAddress(), block);
+    expect(stdout).toContain("v1.0.1");
+    expect(report.chainId).toBe(31337);
+    expect(report.headBlock).toBeGreaterThanOrEqual(receipt!.blockNumber);
+    expect(report.findings).toHaveLength(1);
+    const [finding] = report.findings;
+    expect(finding!.vault.toLowerCase()).toBe(address.toLowerCase());
+    expect(finding!.opaqueSelectors).toEqual([OPAQUE]);
+    expect(finding!.allowedTargets.map((t) => t.toLowerCase())).toEqual([ROUTER]);
+    expect(finding!.targetsAnOpaqueCallCouldReach.map((t) => t.toLowerCase())).toEqual([ROUTER]);
+    expect(finding!.meetsFullPrecondition).toBe(true);
+    expect(status).toBe(1); // a vault meets the precondition
+  }, 180_000);
+
+  it("on the fixed build, flags a level-2 target and not a level-1 one the account would refuse", async () => {
+    const atRisk = await deploy("AgentScanLevelAccount");
+    const refused = await deploy("AgentScanLevelAccount");
+    const factory = await deploy("AgentScanFactory");
+    const block = await provider.getBlockNumber();
+    await (await factory.announce(await atRisk.getAddress(), [AGENT], [SIGNER_TYPE_AGENT])).wait();
+    await (await factory.announce(await refused.getAddress(), [AGENT], [SIGNER_TYPE_AGENT])).wait();
+    for (const [account, level] of [
+      [atRisk, 2],
+      [refused, 1],
+    ] as const) {
+      await (await account.addSigner(AGENT, SIGNER_TYPE_AGENT)).wait();
+      await (await account.setAgentPermission(AGENT, PERMISSION)).wait();
+      await (await account.setAgentSelector(AGENT, OPAQUE, true)).wait();
+      await (await account.setAgentTarget(AGENT, ROUTER, level)).wait();
+    }
+
+    const { status, stdout, report } = scan(await factory.getAddress(), block);
+    expect(stdout).toContain("the LVT-01 fix");
+    expect(report.findings).toHaveLength(2);
+    const byVault = new Map(report.findings.map((f) => [f.vault.toLowerCase(), f]));
+
+    const risky = byVault.get((await atRisk.getAddress()).toLowerCase())!;
+    expect(risky.targetLevels[ROUTER] ?? risky.targetLevels[ROUTER.toLowerCase()]).toBe(2);
+    expect(risky.targetsAnOpaqueCallCouldReach.map((t) => t.toLowerCase())).toEqual([ROUTER]);
+    expect(risky.meetsFullPrecondition).toBe(true);
+
+    // Level 1 allows only calls the account can account for, so SpendOracle refuses this one
+    // before it runs. It is reported, because the selector is still sitting there, but not as a
+    // vault whose funds an opaque call can reach.
+    const safe = byVault.get((await refused.getAddress()).toLowerCase())!;
+    expect(safe.targetsWithoutAccountWideLimit.map((t) => t.toLowerCase())).toEqual([ROUTER]);
+    expect(safe.targetsAnOpaqueCallCouldReach).toEqual([]);
+    expect(safe.meetsFullPrecondition).toBe(false);
+    expect(status).toBe(1); // one of the two does meet it
+  }, 180_000);
+
+  it("an account-wide asset limit takes the target out of reach on either build", async () => {
+    const legacy = await deploy("AgentScanLegacyAccount");
+    const factory = await deploy("AgentScanFactory");
+    const block = await provider.getBlockNumber();
+    await (await factory.announce(await legacy.getAddress(), [AGENT], [SIGNER_TYPE_AGENT])).wait();
+    await (await legacy.addSigner(AGENT, SIGNER_TYPE_AGENT)).wait();
+    await (await legacy.setAgentPermission(AGENT, PERMISSION)).wait();
+    await (await legacy.setAgentSelector(AGENT, OPAQUE, true)).wait();
+    await (await legacy.setAgentTarget(AGENT, ROUTER, true)).wait();
+    await (await legacy.setAssetLimit(ROUTER, 1n, 1n)).wait();
+
+    const { status, report } = scan(await factory.getAddress(), block);
+    expect(report.findings).toHaveLength(1);
+    expect(report.findings[0]!.targetsWithoutAccountWideLimit).toEqual([]);
+    expect(report.findings[0]!.meetsFullPrecondition).toBe(false);
+    expect(status).toBe(0); // latent only
+  }, 180_000);
+
+  it("stops with exit 2 rather than reporting a clean scan it could not perform", async () => {
+    // An account that answers neither view: a clean exit has to mean the chain was read.
+    const factory = await deploy("AgentScanFactory");
+    const block = await provider.getBlockNumber();
+    await (await factory.announce(await factory.getAddress(), [AGENT], [SIGNER_TYPE_AGENT])).wait();
+    const recordPath = path.join(dir, "bad-record.json");
+    writeFileSync(recordPath, JSON.stringify({ chainId: 31337, deployBlock: block, contracts: { factory: { address: await factory.getAddress() } } }));
+    let status = 0;
+    let stderr = "";
+    try {
+      execFileSync("node", ["scripts/audit-agent-selectors.mjs"], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        env: { ...process.env, LITHO_RPC_URL: node.url, DEPLOYMENT_RECORD: recordPath },
+      });
+    } catch (error) {
+      const e = error as { status: number; stderr: string };
+      status = e.status;
+      stderr = e.stderr ?? "";
+    }
+    expect(status).toBe(2);
+    expect(stderr).toContain("scan did not complete");
+  }, 180_000);
+
+  it("refuses to scan a chain the deployment record is not for", async () => {
+    const recordPath = path.join(dir, "wrong-chain.json");
+    writeFileSync(recordPath, JSON.stringify({ chainId: 9005, deployBlock: 0, contracts: { factory: { address: ZeroAddress } } }));
+    let status = 0;
+    let stderr = "";
+    try {
+      execFileSync("node", ["scripts/audit-agent-selectors.mjs"], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        env: { ...process.env, LITHO_RPC_URL: node.url, DEPLOYMENT_RECORD: recordPath },
+      });
+    } catch (error) {
+      const e = error as { status: number; stderr: string };
+      status = e.status;
+      stderr = e.stderr ?? "";
+    }
+    expect(status).toBe(2);
+    expect(stderr).toContain("deployment record is chain 9005");
+  }, 180_000);
+});

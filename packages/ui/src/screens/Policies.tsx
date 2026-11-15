@@ -15,7 +15,7 @@ import {
   type PresetId,
   type VaultSnapshot,
 } from "@litho-vault/sdk";
-import { AddressInput, AddressText, Amount, Badge, Button, Card, ErrorText, Field, Select, TextInput } from "../components/common";
+import { AddressInput, Amount, AssetLabel, Badge, Button, Card, ErrorText, Field, Select, TextInput } from "../components/common";
 import { ProposeModal } from "../components/ProposeModal";
 import { FreezeCard } from "./Freeze";
 
@@ -139,7 +139,9 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
           </thead>
           <tbody>
             <tr>
-              <td>LITHO</td>
+              <td>
+                <AssetLabel symbol="LITHO" />
+              </td>
               <td>{snapshot.nativeLimit.maxPerTx ? <Amount value={snapshot.nativeLimit.maxPerTx} /> : "No limit"}</td>
               <td>{snapshot.nativeLimit.maxPerDay ? <Amount value={snapshot.nativeLimit.maxPerDay} /> : "No limit"}</td>
             </tr>
@@ -150,7 +152,7 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
               return (
                 <tr key={a.asset}>
                   <td>
-                    <AddressText address={a.asset} />
+                    <AssetLabel asset={a.asset} symbol={token?.symbol} />
                   </td>
                   <td>{show(a.limit.maxPerTx)}</td>
                   <td>{show(a.limit.maxPerDay)}</td>
@@ -159,7 +161,11 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
             })}
           </tbody>
         </table>
-        <p className="field-hint">Limits apply to every proposal, including swaps and bridges: the vault measures token balances before and after each batch.</p>
+        <p className="field-hint">
+          Limits apply to every proposal, including swaps and bridges: the vault measures token balances before and after each batch. Because the measurement has to
+          fail closed, a limited token whose <code>balanceOf</code> stops answering blocks <em>every</em> outgoing payment until its limit is removed — and removing it
+          waits out the delay set for <code>setAssetLimit</code>, up to 14 days on the High Security preset. Only limit tokens you are willing to be stopped by.
+        </p>
         {canPropose && (
           <>
             <div className="grid-3">

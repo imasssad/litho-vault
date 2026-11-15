@@ -11,7 +11,9 @@ import {AgentPermission, AssetLimit, Call, SignerType, Spend} from "../core/Lith
 /// @dev Guarantees:
 /// - Envelope changes are self-calls, so an agent can never raise its own permissions.
 /// - Agents can never propose or approve a proposal that calls this account (no admin actions).
-/// - Asset limits fail closed: an unset limit allows nothing.
+/// - Asset limits fail closed: an unset limit allows nothing. That claim was once only true of
+///   the calls the spend decoder reads (Autha R2-02); an agent may now only make a call this
+///   account can account for, which SpendOracle decides and documents.
 /// - Every envelope change bumps the configuration epoch, so revoking an agent also voids every
 ///   pending proposal it approved.
 /// - Removing or replacing an agent bumps its generation, so re-adding it later does not revive
@@ -19,19 +21,25 @@ import {AgentPermission, AssetLimit, Call, SignerType, Spend} from "../core/Lith
 abstract contract AgentGuard is LithoVaultBase {
     mapping(address agent => AgentPermission) internal _agentPermission;
     mapping(address agent => uint256) public agentGeneration;
-    mapping(address agent => mapping(uint256 generation => mapping(address target => bool))) internal _agentTarget;
+    /// @dev 0 = not allowed. 1 = allowed for calls this account can account for. 2 = also allowed
+    /// for calls it cannot (see `setAgentTarget`). Autha LVT-01 is why the level exists.
+    mapping(address agent => mapping(uint256 generation => mapping(address target => uint8))) internal _agentTarget;
     mapping(address agent => mapping(uint256 generation => mapping(bytes4 selector => bool))) internal _agentSelector;
     mapping(address agent => mapping(uint256 generation => mapping(address asset => AssetLimit))) internal
         _agentAssetLimit;
     mapping(address agent => mapping(address asset => mapping(uint256 day => uint256))) public agentSpentPerDay;
     mapping(address agent => mapping(uint256 day => uint256)) public agentTxPerDay;
 
+
     event AgentPermissionSet(address indexed agent, AgentPermission permission);
-    event AgentTargetSet(address indexed agent, address indexed target, bool allowed);
+    event AgentTargetSet(address indexed agent, address indexed target, uint8 level);
     event AgentSelectorSet(address indexed agent, bytes4 indexed selector, bool allowed);
     event AgentAssetLimitSet(address indexed agent, address indexed asset, uint128 maxPerTx, uint128 maxPerDay);
 
-    error AgentAssetNotMeasured(); // LEP15_POLICY_VIOLATION
+    /// @dev Reverted by SpendOracle when an agent proposes a call this account cannot account
+    /// for; declared here so the account's ABI can decode it, as with `InvalidCalls`.
+    error AgentCallNotAccountable(); // LEP15_POLICY_VIOLATION
+    error InvalidAgentTargetLevel(); // LEP15_POLICY_VIOLATION
     event AgentRevoked(address indexed agent);
     event AgentActivity(address indexed agent, uint256 indexed proposalId);
 
@@ -64,10 +72,19 @@ abstract contract AgentGuard is LithoVaultBase {
         _bumpEpoch();
     }
 
-    function setAgentTarget(address agent, address target, bool allowed) external onlySelf onlyAgentSigner(agent) {
+    /// @notice Allow `agent` to call `target`, and say how much that permission carries.
+    /// @param level 0 refuses it. 1 allows calls this account can account for: a plain value
+    /// transfer, a shape the spend decoder reads, or a call to an asset the outflow guard weighs
+    /// after the batch. 2 additionally allows calls it cannot account for, and means: **the
+    /// agent's per-asset caps and daily budget do not bound what this target can move.** Use 2
+    /// for a target that moves nothing (an ordinary contract method, which LEP100-15's
+    /// `agent-target` vector needs), or where the owners accept that bound being absent — a DEX
+    /// router holding a standing allowance is the case Autha LVT-01 Attack B drains.
+    function setAgentTarget(address agent, address target, uint8 level) external onlySelf onlyAgentSigner(agent) {
         if (target == address(this)) revert AgentCannotCallSelf();
-        _agentTarget[agent][agentGeneration[agent]][target] = allowed;
-        emit AgentTargetSet(agent, target, allowed);
+        if (level > 2) revert InvalidAgentTargetLevel();
+        _agentTarget[agent][agentGeneration[agent]][target] = level;
+        emit AgentTargetSet(agent, target, level);
         _bumpEpoch();
     }
 
@@ -83,11 +100,10 @@ abstract contract AgentGuard is LithoVaultBase {
         onlySelf
         onlyAgentSigner(agent)
     {
-        // LV-01: a cap is only real if the measured-outflow guard weighs this asset after the
-        // batch. Without an account-wide limit it is checked against the amount decoded from
-        // calldata alone, so any shape the decoder does not know (transferAndCall, a router,
-        // multicall) decodes as zero and the cap binds to nothing.
-        if ((maxPerTx | maxPerDay) != 0 && !_assetMeasured(asset)) revert AgentAssetNotMeasured();
+        // A cap on an asset the outflow guard does not weigh is not refused here any more. The
+        // retest (R2-01) is right that a setter precondition is not an invariant: a later
+        // `setAssetLimit(asset, 0, 0)` removed the measurement and left the cap standing. The
+        // rule now lives in `_checkAgentEnvelope`, where it is re-decided on every agent call.
         _agentAssetLimit[agent][agentGeneration[agent]][asset] = AssetLimit(maxPerTx, maxPerDay);
         emit AgentAssetLimitSet(agent, asset, maxPerTx, maxPerDay);
         _bumpEpoch();
@@ -107,7 +123,11 @@ abstract contract AgentGuard is LithoVaultBase {
         return _agentPermission[agent];
     }
 
-    function agentTargetAllowed(address agent, address target) external view returns (bool) {
+    /// @notice How much this agent's permission on `target` carries; see `setAgentTarget`.
+    /// Zero means it may not call the target at all, so this is also the allowlist read. It
+    /// replaces the earlier boolean `agentTargetAllowed`, which the level subsumes — two getters
+    /// for one mapping do not fit under EIP-170 beside the level itself.
+    function agentTargetLevel(address agent, address target) external view returns (uint8) {
         return _agentTarget[agent][agentGeneration[agent]][target];
     }
 
@@ -136,7 +156,7 @@ abstract contract AgentGuard is LithoVaultBase {
         for (uint256 i; i < calls.length; ++i) {
             address target = calls[i].target;
             if (target == address(this)) revert AgentCannotCallSelf();
-            if (!_agentTarget[agent][generation][target]) revert AgentTargetNotAllowed(agent, target);
+            if (_agentTarget[agent][generation][target] == 0) revert AgentTargetNotAllowed(agent, target);
             bytes4 selector = _storedSelector(calls[i].data);
             if (!_agentSelector[agent][generation][selector]) revert AgentSelectorNotAllowed(agent, selector);
         }

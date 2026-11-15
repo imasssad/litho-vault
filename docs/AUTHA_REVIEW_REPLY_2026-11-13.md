@@ -5,6 +5,24 @@
 **Date:** 13 November 2026
 **Re:** artifact `litho-vault-d7ddfd86966f.tar.gz`, SHA-256 `48a9a0dd844faaa019bccf3e9c23032820ec40c8a16871497ff13533edd1096a`
 
+> **Superseded in part.** Autha's retest of 15 November (LV-SR-2026-11-15-R2) did not close LV-01:
+> the fix this letter describes — `setAgentAssetLimit` refusing a cap on an unmeasured asset — is a
+> precondition on one setter, not an invariant, and a later `setAssetLimit(token, 0, 0)` removed the
+> measurement and left the cap standing (R2-01). R2-02 and R2-03 are the same hole from two other
+> sides. All three are fixed now, differently: see `docs/AGENT_INTEGRATION.md`, "What an agent may
+> call, and why", and `packages/contracts/test/15.autha-r2.test.ts`. §3 of this letter should be
+> read as the reasoning of 13 November, not as the current design.
+>
+> Shipped unchanged in later audit packages as the record of this reply. The findings and the open
+> questions below stand; several point-in-time statements do not. Test counts have risen (a later
+> package's README carries the current ones). **The contract figures have moved too**: the LVT-01
+> fix below changed the account, which is now **24,501 bytes with 75 of headroom**, not the 24,558
+> and 18 quoted in §2 and §6 — those were true on 13 November. The `staging` → `production` rename
+> in §LV-07 merged an hour after this letter, so that directory is now `deploy/production/`. And
+> §4's mainnet scan is still unexecuted for the same reason given there — the build environment
+> still denies `rpc-mainnet.litho.ai`, re-checked 15 November 2026; see the note in §4 for a defect
+> in the scanner itself that preparing LVT-R2 uncovered.
+
 We accept the disposition. We are not asking for clearance on the reviewed artifact, and we agree
 with the central structural point: these contracts are immutable, so none of the code fixes below
 protect a single existing vault until a new implementation and factory are deployed and accounts
@@ -178,9 +196,10 @@ inventory you or we produce:
 
 The scanner therefore reports three states: not flagged, `latent` (opaque selector held by a
 disabled agent), and `AT RISK` (enabled agent that can still propose or approve, holding an opaque
-selector on a target with no account-wide limit — your full precondition). It was validated against
-a local fixture chain containing one vault of each kind; the accountable-only vault produced no
-false positive.
+selector on a target with no account-wide limit — your full precondition). It is driven against a
+local fixture chain by `packages/launch/test/agent-scan.test.ts`, which runs the script as the
+operator would and asserts on the report it writes; the accountable-only vault produces no false
+positive, and a scan that cannot read a vault exits 2 rather than reporting it clean.
 
 **Status: not yet executed against mainnet.** Our build environment's network policy denies
 `rpc-mainnet.litho.ai`, so running it here would have produced nothing, and we are not going to
@@ -195,6 +214,21 @@ It exits 1 if any vault meets the full precondition, 0 if none do, and 2 if the 
 complete, so a clean exit always means the chain was actually read. We will supply the resulting
 `agent-scan.json` as retest evidence. We are glad to run it under observation if you would prefer
 the output not come solely from us.
+
+**Note, 2026-11-15.** Preparing LVT-R2 we found that the LVT-01 fix had broken this scanner against
+the chain it is for, and we would rather say so than have you find it. The fix removed
+`agentTargetAllowed` and widened `AgentTargetSet` from a bool to a level. The scanner read both
+from this repository's build artifacts, so pointed at chain 9005 — which runs v1.0.1 — the view
+call would have thrown, and the log filter's topic0 would have matched none of v1.0.1's
+`AgentTargetSet` logs. The second failure is the dangerous one: it reports no target allowlist
+rather than an error.
+
+The scanner now probes the deployed account for whichever shape it has and reads that one, with the
+signatures written out explicitly instead of taken from whatever this checkout compiles. The test
+above covers both shapes, and running it against the previous script reproduces the break
+(`vault.agentTargetAllowed is not a function`). The report now also carries the shape it read and,
+on the fixed build, each target's level — where only level 2 puts an opaque call within reach,
+because level 1 is refused by `SpendOracle._requireAccountable` before it runs.
 
 ## 4. LV-03, LV-04, LV-05, LV-06, LV-07
 
