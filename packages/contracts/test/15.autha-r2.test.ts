@@ -238,3 +238,46 @@ describe("Autha R2 — agent spending envelope", function () {
     });
   });
 });
+
+describe("Autha LVT-02 — a frozen vault must not sign new hashes", function () {
+  async function frozenFixture() {
+    const system = await deploySystem();
+    const [deployer, alice, bob, carol, mallory] = await ethers.getSigners();
+    const account = await createAccount(
+      system.factory,
+      [alice.address, bob.address, carol.address],
+      [SignerType.KEY, SignerType.KEY, SignerType.KEY],
+      2,
+      1,
+    );
+    await deployer.sendTransaction({ to: await account.getAddress(), value: ONE * 10n });
+    await governBatch(account, [alice, bob], [await selfCall(account, "configureFreeze", [{ enabled: true, threshold: 1, duration: 86_400, cooldown: 0 }])]);
+    return { ...system, account, alice, bob, carol, mallory };
+  }
+
+  it("a queued approveHash cannot execute while frozen", async function () {
+    const { account, alice, bob, carol, freezeGuard } = await frozenFixture();
+    const order = ethers.id("permit2-style order");
+    const id = await proposeAndApprove(account, alice, [await selfCall(account, "approveHash", [order, true])], [bob]);
+
+    await (await freezeGuard.connect(carol).freeze(await account.getAddress())).wait();
+    expect(await freezeGuard.isFrozen(await account.getAddress())).to.equal(true);
+
+    await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "AccountFrozen");
+    // The hash never became a signature the counterparty could use.
+    expect(await account.isValidSignature(order, "0x")).to.not.equal("0x1626ba7e");
+  });
+
+  it("withdrawing a hash still works while frozen, because it only takes authority away", async function () {
+    const { account, alice, bob, carol, freezeGuard } = await frozenFixture();
+    const order = ethers.id("an order signed before the trouble started");
+    const granted = await proposeAndApprove(account, alice, [await selfCall(account, "approveHash", [order, true])], [bob]);
+    await (await account.connect(alice).execute(granted)).wait();
+    expect(await account.isValidSignature(order, "0x")).to.equal("0x1626ba7e");
+
+    const withdraw = await proposeAndApprove(account, alice, [await selfCall(account, "approveHash", [order, false])], [bob]);
+    await (await freezeGuard.connect(carol).freeze(await account.getAddress())).wait();
+    await expect(account.connect(alice).execute(withdraw)).to.not.be.reverted;
+    expect(await account.isValidSignature(order, "0x")).to.not.equal("0x1626ba7e");
+  });
+});

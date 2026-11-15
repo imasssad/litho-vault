@@ -36,12 +36,15 @@ or the supporting services. Fill in the contacts before launch and rehearse one 
 **A signer key is compromised (a vault owner reports it)**
 1. If the vault has emergency freeze enabled, any signer votes to freeze it (not a proposal, not
    delayed) while the rest of this playbook runs — it buys time, it does not replace the steps
-   below. **Scope it correctly to the owners**: freeze stops the vault's *own* calls (any proposal —
-   transfer, token approval, anything else — cannot execute). It does **not** revoke a token
-   allowance or an EIP-712/EIP-1271 approval the vault already gave or signed before the freeze: an
-   external contract or spender already holding one can still use it. If the compromised key already
-   approved something before the freeze, check for a live allowance or a usable signature from it
-   (step 2b) — freezing does not undo that.
+   below. **Scope it correctly to the owners.** A freeze stops two things: the vault's own outgoing
+   calls (any proposal — transfer, token approval, anything else — cannot execute), and the vault
+   signing anything new (a proposal that would have it approve a hash is refused while frozen,
+   because that signature would move funds through whoever holds it with no outgoing call of the
+   vault's own). It does **not** revoke a token allowance or an EIP-712/EIP-1271 approval the vault
+   gave or signed *before* the freeze: an external contract or spender already holding one can still
+   use it. If the compromised key already approved something before the freeze, check for a live
+   allowance or a usable signature from it (step 2b) — freezing does not undo that. Withdrawing a
+   hash the vault signed earlier does still work while frozen, and is part of step 2b.
 2. The other signers cancel every pending proposal the attacker created or approved (cancel is not delayed).
    2b. Check whether the compromised key, before being removed, left behind a usable token
    allowance granted to an attacker-controlled address, or a signed hash an external contract would
