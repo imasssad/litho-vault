@@ -26,7 +26,7 @@ export function FrozenBanner({ snapshot }: { snapshot: VaultSnapshot }) {
       transfer, token approval or other outgoing call can execute, and no proposal can make it sign a hash. What a freeze does <strong>not</strong> do is take back
       an allowance or a signature it gave before the freeze — a spender holding one can still use it, so revoke those separately (see Emergency freeze below).
       Signers can still change the configuration (for example, rotate a compromised key), withdraw a hash the vault signed earlier, and lift the freeze early with
-      an approved proposal on the Policies page.
+      an approved proposal on the Policies page — which waits out the vault's payment delay, so a freeze is not undone instantly.
     </div>
   );
 }
@@ -72,7 +72,9 @@ export function FreezeCard({ snapshot }: { snapshot: VaultSnapshot }) {
         EIP-712/EIP-1271 approval the vault gave or signed <em>before</em> the freeze: an external contract or spender holding one from before can still use it, so
         revoke those separately if that's part of your response — withdrawing a hash still works while frozen. Configuration changes still work, so the owners can
         replace the key. A freeze ends by itself (at most 7 days) or earlier through an approved proposal, and the signers who started one cannot start another until
-        the cooldown has passed.
+        the cooldown has passed. Lifting early is a proposal like any other and takes the vault's <em>default</em> delay, the same one a payment waits out: `lift` is a
+        call to the freeze guard rather than a self-call, and only self-calls can be given their own per-function delay, so a lift cannot be made slower than that
+        either.
       </p>
 
       {config.enabled && !frozen && isHuman && (
@@ -91,7 +93,7 @@ export function FreezeCard({ snapshot }: { snapshot: VaultSnapshot }) {
       {frozen && role === "signer" && (
         <div className="actions">
           <Button onClick={() => setPending({ title: "Lift the emergency freeze", calls: [calls.lift()] })} testId="freeze-lift">
-            Propose lifting the freeze
+            Propose lifting the freeze (takes the payment delay)
           </Button>
         </div>
       )}

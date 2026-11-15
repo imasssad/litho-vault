@@ -54,8 +54,30 @@ or the supporting services. Fill in the contacts before launch and rehearse one 
    The configuration change bumps the epoch, voiding every pending approval, including the attacker's.
 4. If the owners cannot reach the threshold, the guardians start recovery; owners cancel any recovery
    request they did not expect.
-5. Once the compromised key is replaced, lift the freeze (an approved proposal, not delayed) if one
-   was started in step 1.
+5. Once the compromised key is replaced, lift the freeze if one was started in step 1. **Lifting is
+   delayed.** It is an approved proposal like any other, and because `lift` is a call to the freeze
+   guard rather than a self-call, it takes the vault's *default* delay — the same delay as a
+   payment, which the High Security preset sets to two days. Per-function delays can only be set
+   for self-calls, so a lift cannot be given its own, longer delay either (Autha LVT-03). Plan the
+   response around that: a freeze also ends by itself when its duration runs out.
+
+**Every outgoing payment is refused with `LimitedAssetBalanceUnreadable`**
+
+One of the vault's limited tokens has stopped answering `balanceOf` — it was upgraded, paused,
+self-destructed or is reverting for this account. The measured-outflow guard fails closed in both
+directions on purpose, because a read that fails before a batch and succeeds after it would hide a
+real outflow, so one broken token stops every outgoing batch, including ones that never touch it
+(Autha LVT-04). The vault is not stuck, only slowed:
+
+1. Propose `setAssetLimit(token, 0, 0)` for the broken token. This is a self-call, so it is exempt
+   from the measurement and executes even while every payment is refused.
+2. It waits out the delay configured for `setAssetLimit` — two days on Business, seven on Protocol
+   Treasury, fourteen on High Security. There is no way to shorten it; that delay is what protects
+   the limits themselves.
+3. Payments resume as soon as it executes.
+
+Keep the limited list short for this reason: it holds at most 16 tokens, and each one is a token
+whose issuer can slow the vault down.
 
 **A malicious proposal is pending**
 1. Any signer who sees it: do not approve. The proposer can cancel directly; any proposal can be

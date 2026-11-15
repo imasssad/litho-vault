@@ -161,7 +161,11 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
             })}
           </tbody>
         </table>
-        <p className="field-hint">Limits apply to every proposal, including swaps and bridges: the vault measures token balances before and after each batch.</p>
+        <p className="field-hint">
+          Limits apply to every proposal, including swaps and bridges: the vault measures token balances before and after each batch. Because the measurement has to
+          fail closed, a limited token whose <code>balanceOf</code> stops answering blocks <em>every</em> outgoing payment until its limit is removed — and removing it
+          waits out the delay set for <code>setAssetLimit</code>, up to 14 days on the High Security preset. Only limit tokens you are willing to be stopped by.
+        </p>
         {canPropose && (
           <>
             <div className="grid-3">
