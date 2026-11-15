@@ -37,7 +37,7 @@ export function VaultList() {
           <div className="stat-tile">
             <span className="stat-label">Total in your vaults</span>
             <span className="stat-value" data-testid="dashboard-total">
-              {dashboard.data ? <Amount value={dashboard.data.totalBalance} maxFraction={4} size={18} /> : "…"}
+              {dashboard.data ? <Amount value={dashboard.data.totalBalance} maxFraction={4} size={24} /> : "…"}
             </span>
           </div>
           <div className="stat-tile">

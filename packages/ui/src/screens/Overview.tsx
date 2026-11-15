@@ -37,7 +37,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
       <div className="grid-3">
         <Card title="Balance">
           <p className="big" data-testid="balance">
-            <Amount value={snapshot.balance} size={24} />
+            <Amount value={snapshot.balance} size={30} />
           </p>
           {snapshot.nativeLimit.maxPerDay > 0n && (
             <p className="field-hint">

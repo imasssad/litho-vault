@@ -65,7 +65,16 @@ export default async function globalSetup() {
     VITE_AI_GUARD: aiGuard,
     VITE_RECOVERY_GUARD: recoveryGuard,
     VITE_DEPLOY_BLOCK: "0",
-    VITE_KNOWN_TOKENS: `${token}:MLEP:18`,
+    // MLEP is the real deployed test token. The rest are label-only entries, one per symbol the
+    // app binds a coin mark to plus the two it deliberately does not (BLDR, DOGE), so the logo
+    // test can see every mark rendered on one screen. Known tokens are a naming list: nothing
+    // reads these addresses on chain.
+    VITE_KNOWN_TOKENS: [
+      `${token}:MLEP:18`,
+      ...["LITHO", "WLITHO", "JOT", "LAX", "COLLE", "IMAGE", "FGPT", "MUSA", "AGII", "LITBTC", "QTT", "BLDR", "DOGE"].map(
+        (symbol, i) => `0x${(i + 1).toString(16).padStart(40, "0")}:${symbol}:18`,
+      ),
+    ].join(","),
   };
   execFileSync("npx", ["vite", "build", "--outDir", "dist-e2e", "--emptyOutDir"], { cwd: webDir, env, stdio: "inherit" });
   const preview = spawn("npx", ["vite", "preview", "--outDir", "dist-e2e", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], { cwd: webDir, env, stdio: "ignore" });

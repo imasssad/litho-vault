@@ -2,7 +2,7 @@ import { displayAccount, isAnyAddress } from "@litho-vault/sdk";
 import { Interface } from "ethers";
 import { Fragment, useState } from "react";
 import { parseAbi, sanitizeUserData, useApp, type UserData } from "@litho-vault/app-core";
-import { AddressInput, AddressText, Badge, Button, Card, Empty, ErrorText, Field, TextInput } from "../components/common";
+import { AddressInput, AddressText, Badge, Button, Card, CoinIcon, Empty, ErrorText, Field, TextInput } from "../components/common";
 import { ThemeToggle } from "../components/ThemeToggle";
 
 export function Settings() {
@@ -255,8 +255,8 @@ function KnownList() {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const all = [
-    ...config.knownContracts.map((c) => ({ address: c.address, name: c.label, type: c.kind === "system" ? "System" : "Contract", from: SOURCE[c.source ?? "configured"] })),
-    ...config.knownTokens.map((t) => ({ address: t.address, name: t.name && t.name !== t.symbol ? `${t.symbol} · ${t.name}` : t.symbol, type: "Token", from: undefined })),
+    ...config.knownContracts.map((c) => ({ address: c.address, name: c.label, type: c.kind === "system" ? "System" : "Contract", from: SOURCE[c.source ?? "configured"], symbol: undefined as string | undefined })),
+    ...config.knownTokens.map((t) => ({ address: t.address, name: t.name && t.name !== t.symbol ? `${t.symbol} · ${t.name}` : t.symbol, type: "Token", from: undefined, symbol: t.symbol })),
   ];
   const rows = all.filter((r) => !q || r.name.toLowerCase().includes(q) || r.address.toLowerCase().includes(q));
   return (
@@ -272,7 +272,7 @@ function KnownList() {
           {rows.map((r) => (
             <li key={`${r.type}-${r.address}`} className="contact-row">
               <div className="contact-main">
-                <strong>{r.name}</strong> <Badge tone={r.type === "Token" ? "info" : r.type === "System" ? "success" : "muted"}>{r.type}</Badge>
+                {r.symbol && <CoinIcon symbol={r.symbol} size={20} />} <strong>{r.name}</strong> <Badge tone={r.type === "Token" ? "info" : r.type === "System" ? "success" : "muted"}>{r.type}</Badge>
                 {r.from && <span className="field-hint">{r.from}</span>}
                 <AddressText address={r.address} />
               </div>

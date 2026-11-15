@@ -122,9 +122,13 @@ export function AddressInput({
   // Confirms a pasted 0x address with its litho1 form; nothing extra once it already reads litho1.
   const other = parsed && !isLithoAddress(v) ? toLithoAddress(parsed) : null;
   // Picked rather than pasted: a recipient from the address book, a token from the known list.
-  const book =
+  const book: { address: string; label: string; symbol?: string }[] =
     picks === "tokens"
-      ? config.knownTokens.map((t) => ({ address: displayAccount(t.address), label: t.name && t.name !== t.symbol ? `${t.symbol} (${t.name})` : t.symbol }))
+      ? config.knownTokens.map((t) => ({
+          address: displayAccount(t.address),
+          label: t.name && t.name !== t.symbol ? `${t.symbol} (${t.name})` : t.symbol,
+          symbol: t.symbol,
+        }))
       : [
           ...userData.contacts.map((c) => ({ address: displayAccount(c.address), label: c.label })),
           ...userData.vaults.filter((x) => x.chainId === config.chain.id).map((x) => ({ address: displayAccount(x.address), label: `${x.name} (vault)` })),
@@ -136,7 +140,8 @@ export function AddressInput({
         <Select
           className="book-pick"
           value=""
-          options={book.map((b) => ({ value: b.address, label: b.label, detail: shortAccount(b.address) }))}
+          // A token is picked by its mark as much as by its name.
+          options={book.map((b) => ({ value: b.address, label: b.label, detail: shortAccount(b.address), icon: b.symbol ? <CoinIcon symbol={b.symbol} size={18} /> : undefined }))}
           placeholder={picks === "tokens" ? "Pick a known token…" : "Pick from the address book…"}
           ariaLabel={picks === "tokens" ? "Pick a known token" : "Pick from the address book"}
           testId={testId ? `${testId}-book` : undefined}
@@ -306,7 +311,7 @@ export function Amount({
   decimals = 18,
   symbol = "LITHO",
   maxFraction,
-  size = 14,
+  size = 17,
 }: {
   value: bigint;
   decimals?: number;
@@ -326,7 +331,7 @@ export function Amount({
  * An asset as a holder recognises it: its mark and symbol. An asset whose symbol we have not read
  * (an unlisted token) falls back to its address, which is the only honest thing left to show.
  */
-export function AssetLabel({ asset, symbol, size = 14 }: { asset?: string; symbol?: string; size?: number }) {
+export function AssetLabel({ asset, symbol, size = 17 }: { asset?: string; symbol?: string; size?: number }) {
   if (symbol) {
     return (
       <span className="amount">
@@ -422,6 +427,8 @@ export interface SelectOption<T> {
   label: string;
   /** Secondary text on the right of the item (e.g. a short address). */
   detail?: string;
+  /** Drawn before the label (e.g. a token's coin mark). */
+  icon?: ReactNode;
 }
 
 const ChevronIcon = () => (
@@ -631,6 +638,7 @@ export function Select<T extends string | number>({
                 onPointerMove={() => i !== active && setActive(i)}
                 onClick={() => choose(i)}
               >
+                {o.icon}
                 <span className="select-label">{o.label}</span>
                 {o.detail && <span className="select-detail">{o.detail}</span>}
                 {o.value === value && <CheckIcon />}

@@ -1,3 +1,5 @@
+import agii from "./coins/agii.png";
+import btc from "./coins/btc.png";
 import colle from "./coins/colle.png";
 import fgpt from "./coins/fgpt.png";
 import image from "./coins/image.png";
@@ -5,6 +7,7 @@ import jot from "./coins/jot.png";
 import lax from "./coins/lax.png";
 import litho from "./coins/litho.png";
 import musa from "./coins/musa.png";
+import quantt from "./coins/quantt.png";
 
 /**
  * Bundled coin logos, by symbol.
@@ -15,20 +18,22 @@ import musa from "./coins/musa.png";
  * therefore have to be committed here and imported, which also means a token cannot change the
  * picture the app shows by editing its own metadata.
  *
- * These are the marks Thanos Wallet ships and binds to these same symbols in its own token table
- * (`apps/web/lib/tokens.ts`, the 2026-06 client icon pack), copied from that repository and scaled
- * to 128x128 — large enough for the biggest place a coin is drawn (the balance card) on a 2x
- * screen, small enough that the whole set costs about as much as one screenshot. Taking them from
- * the wallet rather than drawing anything means a holder sees the same mark for the same asset in
- * both apps, and nothing here is invented.
+ * These are the marks Thanos Wallet ships and binds to these same symbols, copied from that
+ * repository and scaled to 128x128 — large enough for the biggest place a coin is drawn (the
+ * balance card) on a 2x screen, small enough that the whole set costs about as much as one
+ * screenshot. The binding follows the wallet's own resolvers, `apps/mobile/lib/token-icons.ts`
+ * (the fuller one, keyed by ticker) and `apps/web/lib/tokens.ts`, so a holder sees the same mark
+ * for the same asset in the wallet and here, and nothing is invented.
  *
- * `WLITHO` is wrapped LITHO: the same underlying asset, so it carries LITHO's mark, as it does
- * everywhere else in the ecosystem.
+ * Three entries are worth their reasoning. `WLITHO` is wrapped LITHO, the same underlying asset,
+ * so it carries LITHO's mark. `LITBTC` carries Bitcoin's, as the wallet maps `litbtc` to `btc.png`
+ * — it is Lithosphere's bridged BTC. `QTT` is the Quantts token (that is the name in this app's
+ * own Kamet list), so it carries the Quantt mark the wallet bundles.
  *
- * Symbols with no entry fall back to the lettered coin in `CoinIcon`, which is deliberate rather
- * than a gap to be filled with a guess: LitBTC, BLDR, DOGE, QTT and AGII have no mark the wallet
- * binds to them, and showing the wrong picture for an asset someone is about to send funds to is
- * worse than showing a letter.
+ * That covers every token in the three bundled lists but BLDR and DOGE, which have no mark
+ * anywhere in the wallet; they keep the lettered coin, as does any token a deployment configures
+ * itself. That is deliberate rather than a gap to be filled with a guess: showing the wrong
+ * picture for an asset someone is about to send funds to is worse than showing a letter.
  *
  * To add one, put the file in `coins/` and import it:
  *
@@ -47,6 +52,9 @@ const LOGOS: Record<string, string> = {
   IMAGE: image,
   FGPT: fgpt,
   MUSA: musa,
+  AGII: agii,
+  LITBTC: btc,
+  QTT: quantt,
 };
 
 /** The bundled logo for a symbol, or null when there is none and the lettered coin is used. */

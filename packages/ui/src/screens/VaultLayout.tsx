@@ -58,7 +58,7 @@ export function VaultLayout({
             <div className="vault-stat">
               <span className="vault-stat-label">Balance</span>
               <span className="vault-stat-value">
-                <Amount value={snapshot.data.balance} maxFraction={4} size={17} />
+                <Amount value={snapshot.data.balance} maxFraction={4} size={22} />
               </span>
             </div>
             <div className="vault-stat">
