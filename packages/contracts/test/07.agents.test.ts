@@ -275,13 +275,15 @@ describe("07 · Agent guard", function () {
       return { ...base, token1363: token };
     }
 
-    it("refuses a cap on an asset the measured-outflow guard does not weigh", async function () {
+    // The first fix for this refused the cap at the setter. Autha's retest (R2-01) showed that a
+    // precondition on one setter is not an invariant: `setAssetLimit(token, 0, 0)` later removed
+    // the measurement and left the cap standing, enforcing nothing. The cap is accepted here now,
+    // and the rule is decided on every agent call instead — see 15.autha-r2.test.ts.
+    it("accepts a cap on an unmeasured asset, because the rule is no longer the setter's", async function () {
       const { account, alice, bob, agent, token1363 } = await erc1363Fixture();
-      // The setter is a self-call through a proposal, so the refusal surfaces wrapped: assert the
-      // inner reason too, or this would pass for any failure at all.
-      await expect(govern(account, [alice, bob], "setAgentAssetLimit", [agent.address, await token1363.getAddress(), 100n, 100n]))
-        .to.be.revertedWithCustomError(account, "CallFailed")
-        .withArgs(0, account.interface.encodeErrorResult("AgentAssetNotMeasured", []));
+      const asset = await token1363.getAddress();
+      await govern(account, [alice, bob], "setAgentAssetLimit", [agent.address, asset, 100n, 100n]);
+      expect((await account.agentAssetLimit(agent.address, asset)).maxPerTx).to.equal(100n);
     });
 
     it("accepts the same cap once the asset carries an account-wide limit", async function () {

@@ -4,8 +4,11 @@
 #   certificate by itself as soon as the domain's DNS points at this server (directly, or through
 #   Cloudflare). Until then it keeps retrying in the background and the IP keeps working.
 # - http://<server IP> (any other name on port 80): a plain-text notice only. The app and the
-#   indexer are never served over plaintext http, so a wallet cannot be used against a page an
-#   on-path attacker could rewrite.
+#   indexer are never served over plaintext http — from any address, including Cloudflare's — so a
+#   wallet cannot be used against a page an on-path attacker could rewrite.
+#
+#   This requires Cloudflare's SSL/TLS mode to be Full (strict), which this origin supports: it
+#   holds its own certificate. See the http:// block below for what changed and why.
 #
 # On both, the indexer API is served from the same origin under /indexer, so the browser never
 # mixes http and https and needs no CORS. The web container's own headers (CSP and the rest) pass
@@ -39,22 +42,21 @@
 	import app
 }
 
-# Plain http on the domain redirects to https, except when Cloudflare already terminated https for
-# the visitor and talks to this server over http ("Flexible" SSL): redirecting that would loop.
-# (ACME http-01 challenges are answered before this block.)
+# Plain http on the domain always redirects to https. (ACME http-01 challenges are answered
+# before this block.)
+#
+# This used to serve the app over plaintext to Cloudflare's IP ranges when they sent
+# `X-Forwarded-Proto: https`, so that Cloudflare "Flexible" SSL — https to the visitor, plain http
+# to this server — would not redirect-loop. Autha's retest (R2-06) is right that this is a wallet
+# surface: on that hop an attacker between the CDN and this server could rewrite the transaction a
+# signer is about to approve, and the configuration advertised that the hop was acceptable.
+#
+# Cloudflare must therefore be set to Full (strict), which this origin supports: it holds its own
+# certificate. Under Full (strict) nothing reaches this block and the redirect below never fires.
+# Under Flexible the site would redirect-loop, visibly, instead of serving a page over plaintext —
+# which is the safer of the two failures for an application that signs transactions.
 http://{$SITE_DOMAIN:lithovault.ai} {
-	@cloudflare_https {
-		remote_ip 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
-		header X-Forwarded-Proto https
-	}
-	handle @cloudflare_https {
-		header Strict-Transport-Security "max-age=63072000"
-		header Cross-Origin-Opener-Policy "same-origin"
-		import app
-	}
-	handle {
-		redir https://{host}{uri} permanent
-	}
+	redir https://{host}{uri} permanent
 }
 
 www.{$SITE_DOMAIN:lithovault.ai}, http://www.{$SITE_DOMAIN:lithovault.ai} {

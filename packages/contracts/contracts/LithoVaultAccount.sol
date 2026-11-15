@@ -123,7 +123,7 @@ contract LithoVaultAccount is
         // call as the spend count below, since all three already need to walk every call).
         _checkTargets(calls);
         Spend[] memory spends =
-            spendOracle.collectSpends(calls, address(this), address(aiGuard), address(recoveryGuard));
+            spendOracle.collectSpends(calls, address(this), address(aiGuard), address(recoveryGuard), isAgent);
         _checkTxLimits(spends);
 
         uint64 earliest = uint64(block.timestamp) + delayFor(calls);

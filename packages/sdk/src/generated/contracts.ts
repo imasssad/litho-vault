@@ -39,7 +39,7 @@ export const LithoVaultAccountAbi = [
   },
   {
     "inputs": [],
-    "name": "AgentAssetNotMeasured",
+    "name": "AgentCallNotAccountable",
     "type": "error"
   },
   {

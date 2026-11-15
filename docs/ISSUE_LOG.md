@@ -4,6 +4,15 @@ The previous package is `litho-vault-audit-fbc5bae5c680` (commit `fbc5bae`, 2026
 
 The issues below are the app, SDK, indexer-API and deployment-tooling ones. Each comes with a regression test that fails on the previous code.
 
+**Autha retest LV-SR-2026-11-15-R2** found three HIGH issues in the agent spending envelope
+(R2-01, R2-02, R2-03) and four lower ones. All three HIGHs reproduce on the source they reviewed —
+`packages/contracts/test/15.autha-r2.test.ts` is those cases as regressions — and are fixed: an
+agent may only propose a call the vault can account for, and may not grant allowances. The rule is
+in `SpendOracle._requireAccountable`, documented in [AGENT_INTEGRATION.md](AGENT_INTEGRATION.md)
+along with the one case it does not close (a router moving a token with no account-wide limit).
+R2-06 (Cloudflare Flexible SSL) is fixed in `deploy/production/Caddyfile` and needs Cloudflare set
+to Full (strict) before it deploys. R2-04, R2-05 and R2-07 are open decisions, not defects.
+
 **Contract sources did change after this log was first written**, for the Autha source review (AV-01, AV-02, AV-05, LV-01, LV-02): seven contracts changed and `SpendOracle.sol` was added, so the sources SHA-256 is now `f3cc52e1…25eb88` against the deployed `73b5964c…bdf95b`. Those fixes are documented in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md), not here, and none of them is deployed — the chain still runs v1.0.1 from `fbc5bae`. See [AUDIT_HANDOFF.md](AUDIT_HANDOFF.md), "Status at handoff".
 
 Earlier fixed issues (contracts and the M2/M3 review) are in [SECURITY_TEST_MATRIX.md](SECURITY_TEST_MATRIX.md) and [SECURITY_REVIEW_M2_M3.md](SECURITY_REVIEW_M2_M3.md).
