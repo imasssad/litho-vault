@@ -1,6 +1,6 @@
 {
   "name": "@litho-vault/sdk",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "TypeScript SDK for Litho Vault (LEP100-15) multisignature accounts on Lithosphere",

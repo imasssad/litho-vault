@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { AbiCoder, Contract, TypedDataEncoder, getAddress, hexlify, keccak256, toBeHex, toUtf8Bytes, zeroPadValue, type Provider } from "ethers";
+import { AbiCoder, Contract, ZeroAddress, TypedDataEncoder, getAddress, hexlify, keccak256, toBeHex, toUtf8Bytes, zeroPadValue, type Provider } from "ethers";
 import { SYSTEM_CONTRACTS, codeHash, immutableRanges, immutableSlots, loadArtifact, maskImmutables, standardJsonInput, type SystemContract } from "./artifacts";
 import type { DeploymentRecord } from "./deploy";
 
@@ -24,6 +24,9 @@ const AI_GUARD_ABI = ["function freezeGuard() view returns (address)"];
 /** The EIP-712 domains the contracts sign or verify under (OpenZeppelin EIP712 immutables). */
 const EIP712_DOMAINS: Partial<Record<SystemContract, { name: string; version: string }>> = {
   aiGuard: { name: "LithoVault AI Guard", version: "1" },
+  // The account no longer inherits OpenZeppelin's EIP712 -- SignatureOracle builds the domain from
+  // the same constants instead -- so it has none of the cached-domain immutables. A record from
+  // before that change still does, which is why this is keyed per contract and kept lenient below.
   implementation: { name: "LithoVault", version: "1" },
 };
 
@@ -55,11 +58,22 @@ function expectedImmutables(key: SystemContract, record: DeploymentRecord): Reco
   if (key === "implementation") {
     expected.aiGuard = word(record.contracts.aiGuard.address);
     expected.recoveryGuard = word(record.contracts.recoveryGuard.address);
-    // Same as publish: a record from before the spend oracle has no entry to expect.
+    // Same as publish: a record from before the spend oracle has no entry to expect. The signature
+    // oracle is the same case one release later -- v1.0.1 and v1.2.0 predate it.
     if (record.contracts.spendOracle) expected.spendOracle = word(record.contracts.spendOracle.address);
+    if (record.contracts.signatureOracle) expected.signatureOracle = word(record.contracts.signatureOracle.address);
   }
   if (key === "aiGuard" && record.contracts.freezeGuard) expected.freezeGuard = word(record.contracts.freezeGuard.address);
-  if (key === "factory") expected.implementation = word(record.contracts.implementation.address);
+  if (key === "factory") {
+    expected.implementation = word(record.contracts.implementation.address);
+    // A factory from before the proxy has no registry immutable at all; one that has it may have
+    // been deployed with address(0), meaning its vaults accept any implementation their signers
+    // approve. Both are recorded faithfully rather than assumed.
+    if (record.contracts.registry) expected.implementationRegistry = word(record.contracts.registry.address);
+  }
+  // The publisher is the deployer: it can only append to the list, and a vault's signers can
+  // repoint or clear the registry, so this key cannot upgrade, block or reach any vault.
+  if (key === "registry") expected.publisher = word(record.deployer);
   return expected;
 }
 
@@ -141,9 +155,16 @@ export async function verifyDeployment(provider: Provider, record: DeploymentRec
     const coder = AbiCoder.defaultAbiCoder();
     check(
       "constructor arguments recorded",
-      c.implementation.constructorArgs.join() === [c.aiGuard.address, c.recoveryGuard.address, c.spendOracle.address].join()
-        && c.factory.constructorArgs.join() === c.implementation.address,
-      coder.encode(["address", "address", "address"], [c.aiGuard.address, c.recoveryGuard.address, c.spendOracle.address]),
+      c.implementation.constructorArgs.join() ===
+        [c.aiGuard.address, c.recoveryGuard.address, c.spendOracle.address, c.signatureOracle?.address]
+          .filter(Boolean)
+          .join()
+        && c.factory.constructorArgs.join() === [c.implementation.address, c.registry?.address].filter(Boolean).join()
+        && (!c.registry || c.registry.constructorArgs.join() === record.deployer),
+      coder.encode(
+        ["address", "address", "address", "address"],
+        [c.aiGuard.address, c.recoveryGuard.address, c.spendOracle.address, c.signatureOracle?.address ?? ZeroAddress],
+      ),
     );
   }
   return checks;

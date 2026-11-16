@@ -1,17 +1,25 @@
-// Moving a vault to the current contract version, from the app, by its own signers.
+// Taking a new contract version, from the app, by the vault's own signers.
 //
-// There is no upgrade in place: accounts are EIP-1167 clones of a fixed implementation, so nobody
-// -- including whoever runs this app -- can change the code under a vault. A newer version is a
-// new vault, and moving to it means creating one and transferring everything with ordinary
-// proposals the signers review and approve.
+// There are two kinds of vault on chain and they need opposite advice, so this screen reads which
+// one it is looking at before it offers anything:
 //
-// That has a consequence this screen states before anything else: THE VAULT ADDRESS CHANGES.
-// Anyone who pays in, and anything integrated against the old address, has to be told. A screen
-// that let someone click through a migration without reading that would be doing them harm.
+//   proxy (every vault from the current factory) -- the implementation is a storage slot the
+//     signers can rewrite, so an update is an ordinary proposal and THE ADDRESS DOES NOT CHANGE.
+//     This is the normal path. Nobody has to tell their counterparties anything.
+//
+//   clone (vaults from the factories before the proxy) -- the implementation is in immutable
+//     bytecode. No transaction from anyone can change it, so the only route to a new version is a
+//     new vault at a new address with the assets moved across. That set is closed and never grows.
+//
+// Offering the wrong one would be harmful in both directions: a migration to a proxy vault moves
+// someone's address for no reason, and an in-place upgrade on a clone simply reverts. So the
+// address warning below belongs to the clone path ONLY, and a new address is never something an
+// update forces -- it is something a user chooses.
 import { useState } from "react";
 import { useApp, useAsync } from "@litho-vault/app-core";
 import {
   VaultFactory,
+  adminCalls,
   describeMigration,
   displayAccount,
   planMigration,
@@ -19,6 +27,7 @@ import {
   toLithoAddress,
   upgradeStatus,
   type MigrationPlan,
+  type UpgradeStatus,
   type VaultSnapshot,
 } from "@litho-vault/sdk";
 import { LithoVault } from "@litho-vault/sdk";
@@ -68,6 +77,12 @@ export function Upgrade({ snapshot }: { snapshot: VaultSnapshot }) {
             This vault already runs the current version. <Badge tone="success">Up to date</Badge>
           </p>
         )}
+        {status.data.reason === "current" && status.data.inPlace && (
+          <p className="field-hint">
+            Future versions are taken in place, so this vault keeps its address. If you want a vault at a{" "}
+            <em>new</em> address, create one — that is a choice, never something an update forces on you.
+          </p>
+        )}
         {status.data.reason === "not-a-clone" && (
           <p data-testid="upgrade-state">
             This address does not answer as a Litho Vault account, so its version cannot be read. Nothing is offered here rather
@@ -87,6 +102,10 @@ export function Upgrade({ snapshot }: { snapshot: VaultSnapshot }) {
       </Card>
     );
   }
+
+  // A proxy vault takes the new version in place. No migration, no new address, nothing to tell
+  // anyone -- so none of the migration machinery below is reached.
+  if (status.data?.inPlace) return <InPlaceUpgrade snapshot={snapshot} status={status.data} />;
 
   return (
     <div className="stack">
@@ -228,6 +247,72 @@ function PlanView({ plan }: { plan: MigrationPlan }) {
             ))}
           </ul>
         )}
+      </Card>
+    </div>
+  );
+}
+
+/**
+ * The normal path: a proposal that repoints this vault at the new implementation.
+ *
+ * It states the three things a signer needs and nothing else: the address does not move, the
+ * proposal waits out this vault's timelock, and approving it voids every proposal approved against
+ * the old code. The last one matters because a signer who approved a payment yesterday will have to
+ * approve it again, and finding that out by surprise is how people lose confidence in a wallet.
+ */
+function InPlaceUpgrade({ snapshot, status }: { snapshot: VaultSnapshot; status: UpgradeStatus }) {
+  const upgradeCall = adminCalls(snapshot.address).upgradeTo(status.latest!);
+  return (
+    <div className="stack">
+      <Card title="A new version is available">
+        <p data-testid="upgrade-state">
+          This vault runs <AddressText address={status.current!} />. The current version is{" "}
+          <AddressText address={status.latest!} />.
+        </p>
+        <div className="warning warning-success" data-testid="upgrade-keeps-address">
+          <strong>Your vault address does not change.</strong> This vault takes the new version in place: there is
+          nothing to move, nobody to tell, and nothing to update anywhere you have published this address.
+        </div>
+        <p className="field-hint">
+          Nothing on this screen signs anything. It writes out the proposal this vault's signers would approve, the same
+          as any other change.
+        </p>
+      </Card>
+
+      <Card title="What approving it does">
+        <ul className="field-hint">
+          <li>
+            It needs the vault's usual quorum: {snapshot.threshold.toString()} approval
+            {snapshot.threshold === 1n ? "" : "s"}, and it waits out this vault's timelock like any configuration change.
+          </li>
+          <li>
+            <strong>Every proposal already approved is voided.</strong> They were reviewed against the old code, so each
+            one has to be approved again afterwards. Execute anything you want to go out under the current version
+            first.
+          </li>
+          <li>It is refused while the vault is frozen — lift the freeze first, which has its own delay.</li>
+          <li>Signers can cancel it during the timelock, as with any other proposal.</li>
+        </ul>
+      </Card>
+
+      <Card title="The proposal">
+        <details className="batch-import">
+          <summary>The prepared call, for New transaction → Load a prepared batch</summary>
+          {/* Loaded through the ordinary batch import, so the signers review it on the review
+              screen exactly as they would a payment -- including the decoded summary, which spells
+              out that the address does not change and that pending proposals are voided. */}
+          <pre className="mono small" data-testid="upgrade-call">
+            {JSON.stringify([upgradeCall], (_, value) => (typeof value === "bigint" ? value.toString() : value), 2)}
+          </pre>
+        </details>
+      </Card>
+
+      <Card title="If you want a new address instead">
+        <p className="field-hint">
+          You never have to move to get a new version. But if you want a vault at a different address — a fresh account
+          for a different purpose, or to leave an address behind — create one and move what you choose to move.{" "}
+          <Link to="/new">Create a vault</Link>.
+        </p>
       </Card>
     </div>
   );

@@ -25,8 +25,15 @@ async function main() {
   const aiGuard = await deploy("AITransactionGuard", [freezeGuard.address]);
   const recoveryGuard = await deploy("RecoveryGuard");
   const spendOracle = await deploy("SpendOracle");
-  const implementation = await deploy("LithoVaultAccount", [aiGuard.address, recoveryGuard.address, spendOracle.address]);
-  const factory = await deploy("LithoVaultFactory", [implementation.address]);
+  const signatureOracle = await deploy("SignatureOracle");
+  const implementation = await deploy("LithoVaultAccount", [
+    aiGuard.address,
+    recoveryGuard.address,
+    spendOracle.address,
+    signatureOracle.address,
+  ]);
+  const registry = await deploy("VaultImplementationRegistry", [await (await ethers.getSigners())[0]!.getAddress()]);
+  const factory = await deploy("LithoVaultFactory", [implementation.address, registry.address]);
   const lens = await deploy("LithoVaultLens");
 
   const record = {

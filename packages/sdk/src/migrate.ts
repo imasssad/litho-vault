@@ -216,6 +216,24 @@ export function cloneImplementation(code: string): Address | null {
   return m ? (getAddress(`0x${m[1]}`) as Address) : null;
 }
 
+/** keccak256("eip1967.proxy.implementation") - 1: where LithoVaultProxy keeps its implementation. */
+export const ERC1967_IMPLEMENTATION_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
+
+/**
+ * The implementation an ERC-1967 proxy currently delegates to, read from its storage.
+ *
+ * Read from the slot rather than by calling `implementation()`, so it answers for a vault whose
+ * implementation is broken, mid-upgrade, or not one of ours at all -- the cases where being told
+ * the truth matters most. Returns null when the slot is empty, which means the address is not a
+ * proxy of this kind and nothing should be claimed about it.
+ */
+export async function proxyImplementation(vault: string, provider: Provider): Promise<Address | null> {
+  const raw = await provider.getStorage(getAddress(vault), ERC1967_IMPLEMENTATION_SLOT);
+  const hex = `0x${raw.slice(-40)}`;
+  if (/^0x0{40}$/i.test(hex)) return null;
+  return getAddress(hex) as Address;
+}
+
 function chunk<T>(list: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
@@ -408,8 +426,28 @@ export function describeMigration(plan: MigrationPlan): string {
  * reports `available: false` with the reason, because telling a signer their vault is out of date
  * when it might not be is how people get talked into moving funds they did not need to move.
  */
+/**
+ * How a vault holds its implementation, which decides whether an update can keep its address.
+ *
+ * - `proxy`: an ERC-1967 proxy. The implementation is a storage slot its own signers can rewrite,
+ *   so taking a new version is a proposal and THE ADDRESS DOES NOT CHANGE.
+ * - `clone`: an EIP-1167 clone from a factory before the proxy. The implementation is in immutable
+ *   bytecode, so no transaction from anyone can change it. Taking a new version means a new vault
+ *   at a new address and moving the assets.
+ * - `unknown`: the code is neither, so nothing is claimed about it.
+ */
+export type VaultProxyKind = "proxy" | "clone" | "unknown";
+
 export interface UpgradeStatus {
-  /** The implementation this vault's clone points at, or null when the code is not a clone. */
+  /** Which shape this vault is, and therefore whether an update can keep its address. */
+  kind: VaultProxyKind;
+  /**
+   * Whether taking the new version keeps this vault's address. True for a proxy, false for a
+   * legacy clone. The UI must not offer a migration to a proxy vault, or an in-place upgrade to a
+   * clone: one is needless and the other is impossible.
+   */
+  inPlace: boolean;
+  /** The implementation this vault runs, or null when the code is neither shape. */
   current: Address | null;
   /** The implementation new vaults on this chain are created with, or null when none is published. */
   latest: Address | null;
@@ -422,10 +460,26 @@ export interface UpgradeStatus {
 
 export async function upgradeStatus(vault: string, chainId: number, provider: Provider): Promise<UpgradeStatus> {
   const deployment = PUBLISHED_DEPLOYMENTS[chainId] ?? null;
-  const current = cloneImplementation(await provider.getCode(getAddress(vault)));
+  const address = getAddress(vault);
   const latest = deployment?.implementation ?? null;
-  if (!current) return { current: null, latest, deployment, available: false, reason: "not-a-clone" };
-  if (!latest) return { current, latest: null, deployment: null, available: false, reason: "no-published-deployment" };
+
+  // Both shapes are read, because both exist on chain and they need opposite advice. The clone
+  // check is free -- it is in the code already fetched -- so it goes first.
+  const code = await provider.getCode(address);
+  let kind: VaultProxyKind = "unknown";
+  let current = cloneImplementation(code);
+  if (current) {
+    kind = "clone";
+  } else if (code !== "0x") {
+    current = await proxyImplementation(address, provider);
+    if (current) kind = "proxy";
+  }
+
+  const inPlace = kind === "proxy";
+  if (!current) return { kind, inPlace: false, current: null, latest, deployment, available: false, reason: "not-a-clone" };
+  if (!latest) {
+    return { kind, inPlace, current, latest: null, deployment: null, available: false, reason: "no-published-deployment" };
+  }
   const available = current.toLowerCase() !== latest.toLowerCase();
-  return { current, latest, deployment, available, reason: available ? "upgrade-available" : "current" };
+  return { kind, inPlace, current, latest, deployment, available, reason: available ? "upgrade-available" : "current" };
 }

@@ -1222,6 +1222,13 @@ tr.me td {
   color: var(--info);
 }
 
+/* Used where the notable thing is that nothing bad happens -- an upgrade that keeps the vault's
+   address. Both themes already define these tokens. */
+.warning-success {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
 .unknown-call-banner {
   border: 2.5px solid var(--danger);
   background: var(--danger-bg);

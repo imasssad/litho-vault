@@ -8,6 +8,8 @@ import type {
   LithoVaultLens,
   RecoveryGuard,
   SpendOracle,
+  SignatureOracle,
+  VaultImplementationRegistry,
 } from "../typechain-types";
 
 export const SignerType = { NONE: 0, KEY: 1, CONTRACT: 2, AGENT: 3, RECOVERY: 4 } as const;
@@ -37,15 +39,30 @@ export async function deploySystem() {
   )) as unknown as AITransactionGuard;
   const recoveryGuard = (await (await ethers.getContractFactory("RecoveryGuard")).deploy()) as unknown as RecoveryGuard;
   const spendOracle = (await (await ethers.getContractFactory("SpendOracle")).deploy()) as unknown as SpendOracle;
+  const signatureOracle = (await (
+    await ethers.getContractFactory("SignatureOracle")
+  ).deploy()) as unknown as SignatureOracle;
   const implementation = (await (await ethers.getContractFactory("LithoVaultAccount")).deploy(
     await aiGuard.getAddress(),
     await recoveryGuard.getAddress(),
     await spendOracle.getAddress(),
+    await signatureOracle.getAddress(),
   )) as unknown as LithoVaultAccount;
+
+  // Mirrors production: vaults are created pinned to the registry, and this release's
+  // implementation is published so they can actually run it. A test that upgrades to a different
+  // implementation must publish that one too, which is the behaviour being relied on.
+  const [deployer] = await ethers.getSigners();
+  const registry = (await (
+    await ethers.getContractFactory("VaultImplementationRegistry")
+  ).deploy(deployer!.address)) as unknown as VaultImplementationRegistry;
+  await registry.publish(await implementation.getAddress(), "test");
+
   const factory = (await (await ethers.getContractFactory("LithoVaultFactory")).deploy(
     await implementation.getAddress(),
+    await registry.getAddress(),
   )) as unknown as LithoVaultFactory;
-  return { freezeGuard, aiGuard, recoveryGuard, spendOracle, implementation, factory };
+  return { freezeGuard, aiGuard, recoveryGuard, spendOracle, signatureOracle, implementation, registry, factory };
 }
 
 export async function createAccount(

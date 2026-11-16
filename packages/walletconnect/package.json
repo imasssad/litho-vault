@@ -14,7 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@litho-vault/sdk": "1.0.0",
+    "@litho-vault/sdk": "2.0.0",
     "@walletconnect/sign-client": "2.25.0"
   },
   "devDependencies": {

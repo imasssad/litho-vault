@@ -1,4 +1,4 @@
-import { ContractFactory, Wallet, id, parseEther } from "ethers";
+import { ContractFactory, Wallet, ZeroAddress, id, parseEther } from "ethers";
 import { describe, expect, it } from "vitest";
 import {
   AIMode,
@@ -8,7 +8,7 @@ import {
   VaultFactory,
   adminCalls,
   callBuilders,
-  cloneImplementation,
+  proxyImplementation,
   describeError,
   describeMigration,
   freezeCalls,
@@ -37,8 +37,16 @@ async function deployNextVersion() {
   const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json", [freezeGuard]);
   const recoveryGuard = await deploy("guards/RecoveryGuard.sol/RecoveryGuard.json");
   const spendOracle = await deploy("helpers/SpendOracle.sol/SpendOracle.json");
-  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [aiGuard, recoveryGuard, spendOracle]);
-  const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation]);
+  const signatureOracle = await deploy("helpers/SignatureOracle.sol/SignatureOracle.json");
+  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [
+    aiGuard,
+    recoveryGuard,
+    spendOracle,
+    signatureOracle,
+  ]);
+  // No registry: this stands in for a release whose vaults accept any implementation their signers
+  // approve, which keeps the migration planner under test rather than the registry.
+  const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation, ZeroAddress]);
   return { factory: new VaultFactory(factory, provider, deployer), implementation };
 }
 
@@ -89,7 +97,7 @@ describe("migration to a new contract version", () => {
     await run(old, [a.setTargetAllowed(addresses.recorder, false)]);
 
     const next = await deployNextVersion();
-    expect(cloneImplementation(await provider.getCode(old.address))).toBe(addresses.implementation);
+    expect(await proxyImplementation(old.address, provider)).toBe(addresses.implementation);
     const plan = await planMigration(old, provider, {
       factory: next.factory,
       creator: deployer.address,
