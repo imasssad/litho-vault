@@ -21,7 +21,8 @@ on:
     - cron: "17 2 * * 1"
 
 permissions:
-  contents: read
+  # write only so the scan can publish its own report to the agent-scan branch below.
+  contents: write
 
 jobs:
   scan:
@@ -45,6 +46,36 @@ jobs:
           retention-days: 90
           name: agent-scan
           path: agent-scan.json
+      # The report is what the audit package has to carry, and an artifact expires and has to be
+      # fetched by hand. It is published to a branch of its own instead: nothing watches
+      # `agent-scan`, so a weekly scan adds no commit to main, runs no CI and redeploys nothing,
+      # while scripts/audit-package.sh can always read the current report from it.
+      - name: Publish the report to the agent-scan branch
+        if: always() && hashFiles('agent-scan.json') != ''
+        run: |
+          branch=agent-scan
+          head_block="$(node -p 'String(require("./agent-scan.json").headBlock)')"
+          findings="$(node -p 'String(require("./agent-scan.json").findings.length)')"
+          # Hold the report outside the working tree: checking the branch out would otherwise
+          # refuse to overwrite it, or delete it.
+          keep="$(mktemp -d)"
+          mv agent-scan.json "$keep/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --quiet origin "$branch" 2>/dev/null; then
+            git checkout --quiet -B "$branch" FETCH_HEAD
+          else
+            # First run: a branch with no history, holding the report and nothing else.
+            git checkout --quiet --orphan "$branch"
+            git reset --quiet
+          fi
+          mv "$keep/agent-scan.json" .
+          git add agent-scan.json
+          git commit -q -m "Agent scan of chain 9005 at head block ${head_block} (${findings} finding(s))" \
+            || { echo "The report is byte-identical to the last one; nothing to publish."; exit 0; }
+          git push --quiet origin "$branch"
+          echo "Published to the ${branch} branch: head block ${head_block}, ${findings} finding(s)."
+
       # The report is the evidence, so keep it readable without downloading the artifact.
       - name: Report
         if: always()
