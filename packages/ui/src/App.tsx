@@ -24,6 +24,7 @@ const ProposalDetail = lazy(() => import("./screens/ProposalDetail").then((m) =>
 const Proposals = lazy(() => import("./screens/Proposals").then((m) => ({ default: m.Proposals })));
 const Recovery = lazy(() => import("./screens/Recovery").then((m) => ({ default: m.Recovery })));
 const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
+const Upgrade = lazy(() => import("./screens/Upgrade").then((m) => ({ default: m.Upgrade })));
 const AddressBook = lazy(() => import("./screens/AddressBook").then((m) => ({ default: m.AddressBook })));
 const Signers = lazy(() => import("./screens/Signers").then((m) => ({ default: m.Signers })));
 const VaultList = lazy(() => import("./screens/VaultList").then((m) => ({ default: m.VaultList })));
@@ -208,6 +209,8 @@ function VaultTab({ snapshot, sub }: { snapshot: VaultSnapshot; sub: string }) {
       return <Recovery snapshot={snapshot} />;
     case "/agents":
       return <AgentsAI snapshot={snapshot} />;
+    case "/upgrade":
+      return <Upgrade snapshot={snapshot} />;
     case "/history":
       return <History snapshot={snapshot} />;
     default:
