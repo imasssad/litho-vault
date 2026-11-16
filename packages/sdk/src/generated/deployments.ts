@@ -15,13 +15,13 @@ export interface PublishedDeployment {
 /** The deployment new vaults are created from, by chain: the newest on that chain. */
 export const PUBLISHED_DEPLOYMENTS: Record<number, PublishedDeployment> = {
   9005: {
-    factory: "0x9842b6449764Fe12b277aA5E46f57a4E0Ee541c4",
-    lens: "0x853aa683E19F359B7D611D2437e51E52ec613Fc8",
-    aiGuard: "0x23c4684eeBD3191dd3b1303FeE6Cb9E7c7DbFD94",
-    recoveryGuard: "0x180Dc96d0D5C07CC8aca11eE076d095361f5e271",
-    freezeGuard: "0x82A7F3382be0654eee955B59ca0238502624547E",
-    implementation: "0x0d3A04E3956D2d912E45AD701faFD4F735737E02",
-    deployBlock: 12525735,
+    factory: "0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7",
+    lens: "0xa616445B54F185cb99ea50Da60a7b117b45063F0",
+    aiGuard: "0x6aa4C969ccb909a74feFEe511c7a6446B1022E7a",
+    recoveryGuard: "0x9098fE4f7FddbA558Fd96F748d4E97D7CB5866C3",
+    freezeGuard: "0x6a1bFb2d576DE588A0C3C7E98bA32CbeAd28463D",
+    implementation: "0x4CDF57695Da9f9355368dD36919B3912D4a2E251",
+    deployBlock: 14610803,
   },
 };
 
@@ -34,6 +34,15 @@ export const PUBLISHED_DEPLOYMENTS: Record<number, PublishedDeployment> = {
  */
 export const PUBLISHED_DEPLOYMENT_HISTORY: Record<number, PublishedDeployment[]> = {
   9005: [
+    {
+      factory: "0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7",
+      lens: "0xa616445B54F185cb99ea50Da60a7b117b45063F0",
+      aiGuard: "0x6aa4C969ccb909a74feFEe511c7a6446B1022E7a",
+      recoveryGuard: "0x9098fE4f7FddbA558Fd96F748d4E97D7CB5866C3",
+      freezeGuard: "0x6a1bFb2d576DE588A0C3C7E98bA32CbeAd28463D",
+      implementation: "0x4CDF57695Da9f9355368dD36919B3912D4a2E251",
+      deployBlock: 14610803,
+    },
     {
       factory: "0x9842b6449764Fe12b277aA5E46f57a4E0Ee541c4",
       lens: "0x853aa683E19F359B7D611D2437e51E52ec613Fc8",

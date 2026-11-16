@@ -105,9 +105,23 @@ export function renderAddressesDoc(records: DeploymentRecord[], explorer: (chain
     "",
   ];
   if (!records.length) lines.push("No network deployment has been published yet.", "");
+  // Which deployment on each chain is the one new vaults are created from. A chain can hold
+  // several while vaults migrate, and two identically headed tables would leave a reader guessing.
+  const current = new Map<number, number>();
+  for (const r of records) current.set(r.chainId, Math.max(current.get(r.chainId) ?? -1, r.deployBlock));
   for (const r of records) {
     const base = explorer(r.chainId);
-    lines.push(`## ${r.network} (chain ${r.chainId})`, "");
+    const isCurrent = current.get(r.chainId) === r.deployBlock;
+    const several = records.filter((o) => o.chainId === r.chainId).length > 1;
+    const label = !several ? "" : isCurrent ? " — current" : " — superseded, still in use by vaults created from it";
+    lines.push(`## ${r.network} (chain ${r.chainId})${label}`, "");
+    if (several && isCurrent) lines.push("New vaults are created from this factory.", "");
+    if (several && !isCurrent) {
+      lines.push(
+        "An earlier release. The contracts have no upgrade path, so vaults created from this factory keep running on it until their signers migrate them; the app still recognises them.",
+        "",
+      );
+    }
     lines.push(`Deployed ${r.deployedAt} by \`${r.deployer}\` from commit \`${r.gitCommit ?? "unknown"}\`.`);
     lines.push(`Compiler ${r.build.compiler}; sources SHA-256 \`${r.build.sourcesSha256}\`.`, "");
     lines.push("| Contract | Address | Runtime code hash (keccak256) | Deployment tx |", "|---|---|---|---|");
@@ -127,10 +141,27 @@ export function renderAddressesDoc(records: DeploymentRecord[], explorer: (chain
 
 export async function publish(explorer: (chainId: number) => string | undefined = (id) => (id === 9005 ? "https://lithoscan.ai" : undefined)) {
   const records = await loadRecords();
-  const seen = new Set<number>();
+  // Several records for one chain is the normal state during a migration, not an error: the
+  // contracts have no upgrade path, so a release is a new factory and the old one stays published
+  // while vaults move. What must not happen is two records describing the *same* deployment, which
+  // would make "newest" ambiguous and could publish either one as current.
+  const seen = new Map<string, string>();
   for (const r of records) {
-    if (seen.has(r.chainId)) throw new Error(`More than one deployment record for chain ${r.chainId}; archive the old one first`);
-    seen.add(r.chainId);
+    const key = `${r.chainId}:${r.contracts.factory.address.toLowerCase()}`;
+    const earlier = seen.get(key);
+    if (earlier) {
+      throw new Error(`Two deployment records describe the same factory on chain ${r.chainId}: ${earlier} and ${r.contracts.factory.address}`);
+    }
+    seen.set(key, r.contracts.factory.address);
+  }
+  const blocks = new Map<number, Set<number>>();
+  for (const r of records) {
+    const used = blocks.get(r.chainId) ?? new Set<number>();
+    if (used.has(r.deployBlock)) {
+      throw new Error(`Two deployments on chain ${r.chainId} record the same deployBlock ${r.deployBlock}; which one is current would be undecidable`);
+    }
+    used.add(r.deployBlock);
+    blocks.set(r.chainId, used);
   }
   await writeFile(SDK_DEPLOYMENTS_FILE, renderSdkModule(records));
   await writeFile(ADDRESSES_DOC, renderAddressesDoc(records, explorer));
