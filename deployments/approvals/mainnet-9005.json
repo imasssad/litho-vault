@@ -2,8 +2,8 @@
   "schema": 1,
   "chainId": 9005,
   "build": {
-    "tag": "v1.1.0",
-    "commit": "ce29381da938c08b0609684f49b2f5540a0c0272",
+    "tag": "v1.2.0",
+    "commit": "ae94dbf833365b93c9d824ef56a9fef51b4ba319",
     "sourcesSha256": "3555fe34bfb1cd0eeb2a37966d0559c31567504ae48b9ac7b019515c46f16e07"
   },
   "audit": {
@@ -26,7 +26,7 @@
     "fundedBy": "imasssad (developer), from a Thanos Wallet account"
   },
   "deploymentPlan": {
-    "document": "docs/LAUNCH_RUNBOOK.md §5 and the deploy workflow (Actions → deploy, network mainnet, from tag v1.1.0). Fixes in this build: Autha LVT-01 to LVT-06 and the source-review items AV-01, AV-02, AV-05, LV-01, LV-02, documented in docs/AUTHA_REVIEW_REPLY_LVT-R2.md.",
+    "document": "docs/LAUNCH_RUNBOOK.md §5 and the deploy workflow (Actions → deploy, network mainnet, from tag v1.2.0). Fixes in this build: Autha LVT-01 to LVT-06 and the source-review items AV-01, AV-02, AV-05, LV-01, LV-02, documented in docs/AUTHA_REVIEW_REPLY_LVT-R2.md.",
     "approvedOn": "2026-11-16"
   },
   "initialSettings": {
