@@ -112,9 +112,9 @@ export function VaultList() {
           <ul className="vault-list" data-testid="vault-list">
             {vaults.map((v) => (
               <li key={v.address} className="vault-row">
-                <span className="vault-avatar-sm">
+                <Link to={vaultPath(v.address)} className="vault-avatar-sm" ariaHidden tabIndex={-1}>
                   <Identicon address={v.address} size={40} />
-                </span>
+                </Link>
                 <div className="vault-row-main">
                   <Link to={vaultPath(v.address)} className="vault-link">
                     {v.name}
@@ -167,8 +167,11 @@ function VaultRowStats({ summary, loading }: { summary: VaultSummary | undefined
   if (summary.error) return <span className="field-error small">Could not read</span>;
   return (
     <span className="vault-row-stats">
-      <span className="vault-row-balance">
-        <Amount value={summary.balance} maxFraction={4} />
+      <span className="vault-row-balance" title={priceBasis()}>
+        {formatWeiAsFiat(summary.balance)}
+      </span>
+      <span className="vault-row-balance-native muted small">
+        <Amount value={summary.balance} maxFraction={4} size={13} />
       </span>
       <span className="muted small">
         {summary.threshold.toString()} of {summary.humans.toString()}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
+import { formatWeiAsFiat, priceBasis, roleOf, useApp, useDisplayCurrency, useSnapshot } from "@litho-vault/app-core";
 import type { VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, Badge, ErrorText, Identicon, Loading } from "../components/common";
 import { Link, vaultPath } from "../router";
@@ -25,6 +25,8 @@ export function VaultLayout({
   path: string;
   children: (snapshot: VaultSnapshot) => ReactNode;
 }) {
+  // Re-renders this header when the display currency changes in Settings.
+  useDisplayCurrency();
   const { userData, session, config } = useApp();
   const snapshot = useSnapshot(address);
   const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
@@ -57,8 +59,11 @@ export function VaultLayout({
           <div className="vault-stats">
             <div className="vault-stat">
               <span className="vault-stat-label">Balance</span>
-              <span className="vault-stat-value">
-                <Amount value={snapshot.data.balance} maxFraction={4} size={22} />
+              <span className="vault-stat-value" data-testid="vault-header-balance" title={priceBasis()}>
+                {formatWeiAsFiat(snapshot.data.balance)}
+              </span>
+              <span className="vault-stat-sub" data-testid="vault-header-balance-native">
+                <Amount value={snapshot.data.balance} maxFraction={4} size={13} />
               </span>
             </div>
             <div className="vault-stat">

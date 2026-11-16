@@ -1418,6 +1418,49 @@ tr.me td {
   letter-spacing: -0.01em;
 }
 
+/* The on-chain amount under the vault header's converted balance. */
+.vault-stat-sub {
+  display: block;
+  font-size: 13px;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Assets listed the way Safe lists them: what it is on the left, how much and what that is
+   worth on the right. */
+.asset-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.asset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.asset-row-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+}
+
+.asset-row-amounts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.asset-row-amount {
+  font-variant-numeric: tabular-nums;
+}
+
 .vault-header-badges {
   display: flex;
   gap: 7.5px;
@@ -1924,6 +1967,12 @@ a.btn {
 
 .vault-row-balance {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The on-chain amount under a row's converted balance. */
+.vault-row-balance-native {
+  display: block;
   font-variant-numeric: tabular-nums;
 }
 

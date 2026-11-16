@@ -63,14 +63,30 @@ export function match(pattern: string, path: string): Record<string, string> | n
   return params;
 }
 
-export function Link({ to, children, className }: { to: string; children: ReactNode; className?: string }) {
+export function Link({
+  to,
+  children,
+  className,
+  ariaLabel,
+  // A link that repeats one beside it (a row's avatar next to its name) is clickable but should
+  // not be a second tab stop or a second announcement: pass ariaHidden and tabIndex={-1}.
+  ariaHidden,
+  tabIndex,
+}: {
+  to: string;
+  children: ReactNode;
+  className?: string;
+  ariaLabel?: string;
+  ariaHidden?: boolean;
+  tabIndex?: number;
+}) {
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     navigate(to);
   };
   return (
-    <a href={`#${to}`} onClick={onClick} className={className}>
+    <a href={`#${to}`} onClick={onClick} className={className} aria-label={ariaLabel} aria-hidden={ariaHidden} tabIndex={tabIndex}>
       {children}
     </a>
   );

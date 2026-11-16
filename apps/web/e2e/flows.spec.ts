@@ -400,6 +400,31 @@ test.describe("Litho Vault main flows", () => {
     // The pick is remembered, so a reload does not quietly revert to dollars.
     await alice.reload();
     await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6017.62");
+
+    // The same setting reaches the vault's own header and its asset list, not just the dashboard.
+    await alice.getByTestId("vault-list").getByRole("link", { name: "Currency vault" }).click();
+    await expect(alice.getByTestId("vault-header-balance")).toHaveText("\u2c6017.62");
+    await expect(alice.getByTestId("vault-header-balance-native")).toHaveText("2 LITHO");
+    await expect(alice.getByTestId("balance-total")).toHaveText("\u2c6017.62");
+    // Safe-style asset row: what it is, how much of it, and what that is worth.
+    await expect(alice.getByTestId("asset-list")).toContainText("LITHO");
+    await expect(alice.getByTestId("balance")).toContainText("2 LITHO");
+  });
+
+  test("a vault row opens from its icon as well as its name", async ({ browser }) => {
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 1, "Icon click vault");
+    await alice.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
+
+    // The avatar is a link to the same place as the name beside it. It is hidden from assistive
+    // technology and out of the tab order on purpose: it repeats the name's link rather than
+    // adding a second announcement for the same destination.
+    const avatar = alice.getByTestId("vault-list").locator("a.vault-avatar-sm").first();
+    await expect(avatar).toHaveAttribute("aria-hidden", "true");
+    await expect(avatar).toHaveAttribute("tabindex", "-1");
+    await avatar.click();
+    await alice.waitForURL(new RegExp(`#/v/${toLithoAddress(vault)}`));
+    await expect(alice.getByTestId("vault-header")).toContainText("Icon click vault");
   });
 
   test("known contracts and tokens: listed in Settings, a token picked by name for a transfer", async ({ browser }) => {
