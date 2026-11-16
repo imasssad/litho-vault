@@ -70,7 +70,7 @@ async function deploy(name: string): Promise<Fixture> {
 }
 
 /** Runs the scanner as the operator would, and returns its exit code and parsed report. */
-function scan(factory: string, deployBlock: number) {
+function scan(factory: string, deployBlock: number, extraEnv: Record<string, string> = {}) {
   const recordPath = path.join(dir, "record.json");
   const out = path.join(dir, "agent-scan.json");
   writeFileSync(recordPath, JSON.stringify({ chainId: 31337, deployBlock, contracts: { factory: { address: factory } } }));
@@ -80,7 +80,7 @@ function scan(factory: string, deployBlock: number) {
     stdout = execFileSync("node", ["scripts/audit-agent-selectors.mjs", "--json", out], {
       cwd: REPO_ROOT,
       encoding: "utf8",
-      env: { ...process.env, LITHO_RPC_URL: node.url, DEPLOYMENT_RECORD: recordPath },
+      env: { ...process.env, LITHO_RPC_URL: node.url, DEPLOYMENT_RECORD: recordPath, ...extraEnv },
     });
   } catch (error) {
     const e = error as { status: number; stdout: string; stderr: string };
@@ -271,6 +271,28 @@ describe("the mainnet agent scan reads whichever build is deployed", () => {
     expect(both.report.findings[0]!.vault.toLowerCase()).toBe(address.toLowerCase());
     expect(both.report.findings[0]!.meetsFullPrecondition).toBe(true);
     expect(both.status).toBe(1);
+  }, 180_000);
+
+  it("collects every log when the span is walked one block at a time", async () => {
+    // The narrowing itself is covered in log-range.test.ts, against a node that refuses wide
+    // spans. This is the other half: the real scanner, reading a chain a block at a time, still
+    // sees the selector and the target it would otherwise report as absent.
+    const account = await deploy("AgentScanLegacyAccount");
+    const address = await account.getAddress();
+    const factory = await deploy("AgentScanFactory");
+    const block = await provider.getBlockNumber();
+    await (await factory.announce(address, [AGENT], [SIGNER_TYPE_AGENT])).wait();
+    await (await account.addSigner(AGENT, SIGNER_TYPE_AGENT)).wait();
+    await (await account.setAgentPermission(AGENT, PERMISSION)).wait();
+    await (await account.setAgentSelector(AGENT, OPAQUE, true)).wait();
+    await (await account.setAgentTarget(AGENT, ROUTER, true)).wait();
+
+    const { status, report } = scan(await factory.getAddress(), block, { LOG_CHUNK: "1" });
+    expect(report.findings).toHaveLength(1);
+    expect(report.findings[0]!.opaqueSelectors).toEqual([OPAQUE]);
+    expect(report.findings[0]!.allowedTargets.map((t) => t.toLowerCase())).toEqual([ROUTER]);
+    expect(report.findings[0]!.meetsFullPrecondition).toBe(true);
+    expect(status).toBe(1);
   }, 180_000);
 
   it("refuses to scan a chain the deployment record is not for", async () => {
