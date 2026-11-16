@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { ethers } from "hardhat";
 import fc from "fast-check";
-import { loadFixture } from "@nomicfoundation/hardhat-network-helpers";
+import { loadFixture, time } from "@nomicfoundation/hardhat-network-helpers";
 import type { Signer } from "ethers";
 import {
   APPROVAL_TYPES,
@@ -252,18 +252,34 @@ describe("11 · Property-based fuzz tests", function () {
         await token.mint(await account.getAddress(), 10_000n);
         const setLimit = await proposeAndApprove(account, signers[0], [await selfCall(account, "setAssetLimit", [tk, 0, 150])]);
         await account.connect(signers[0]).execute(setLimit);
+        // The cap is per UTC day (`currentDay() = block.timestamp / 1 days`), so the model has to
+        // follow the day rather than assume one. It used to assume one, which made the property
+        // false whenever a run straddled midnight: the budget legitimately resets and the call
+        // the model expected to revert succeeds. With enough runs that is reachable in a normal
+        // evening — counterexample [40,18,56,117] against a 150/day cap, failing only because
+        // the fourth landed in the next day. Each execution's block is pinned so the day the
+        // expectation is computed from is the day the call runs in.
         let spent = 0;
+        let day = await account.currentDay();
         for (const amount of amounts) {
           const id = await proposeAndApprove(account, signers[0], [
             call(tk, token.interface.encodeFunctionData("transfer", [pool[19].address, amount])),
           ]);
+          const at = (await time.latest()) + 1;
+          await time.setNextBlockTimestamp(at);
+          const executionDay = BigInt(Math.floor(at / 86_400));
+          if (executionDay !== day) {
+            day = executionDay;
+            spent = 0; // a new day: the cap starts again, which is the point of a daily cap
+          }
           if (spent + amount <= 150) {
             await account.connect(signers[0]).execute(id);
             spent += amount;
           } else {
             await expect(account.connect(signers[0]).execute(id)).to.be.revertedWithCustomError(account, "BudgetExceeded");
           }
-          expect(await account.spentPerDay(tk, await account.currentDay())).to.equal(BigInt(spent));
+          expect(await account.currentDay()).to.equal(day);
+          expect(await account.spentPerDay(tk, day)).to.equal(BigInt(spent));
         }
       }),
       params(),

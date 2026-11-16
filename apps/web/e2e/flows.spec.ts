@@ -222,6 +222,53 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("threshold-summary")).toHaveText("2 of 3");
   });
 
+  test("adding a trading agent sets the account-wide limit that bounds it, and says why", async ({ browser }) => {
+    test.setTimeout(180_000); // creates a vault and then executes a six-call batch
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 1);
+    const router = "0x2222222222222222222222222222222222222222";
+    const token = "0x3333333333333333333333333333333333333333";
+
+    await alice.goto(`/#/v/${vault}/agents`);
+    await alice.getByTestId("trading-agent-address").fill(addressOf(CAROL));
+    await alice.getByTestId("trading-agent-router").fill(router);
+    await alice.getByTestId("trading-agent-selectors").fill("0x7d3d6522");
+    await alice.getByTestId("trading-agent-asset").fill(token);
+
+    // No account-wide limit yet: the screen refuses rather than offering a half-configured agent.
+    await expect(alice.getByTestId("propose-trading-agent")).toBeDisabled();
+
+    await alice.getByTestId("trading-agent-per-tx").fill("100");
+    await alice.getByTestId("trading-agent-per-day").fill("500");
+    // The level-2 consequence is stated before anything is signed, not after.
+    await expect(alice.getByTestId("trading-agent-warning").first()).toContainText("any calldata");
+    await expect(alice.getByTestId("trading-agent-warning").first()).toContainText("account-wide limit");
+
+    await alice.getByTestId("propose-trading-agent").click();
+    // Six self-calls, atomically: add the signer, its permission, the router at level 2, the
+    // selector, the account-wide limit and the agent's own cap. The count is asserted because
+    // dropping any one of them is how this configuration goes wrong.
+    await expect(alice.getByTestId("review-action")).toHaveText("Batch of 6 × Configuration change");
+    // Granting level 2 is dangerous enough that the review refuses to proceed on a warning alone:
+    // the signer has to tick the acknowledgement, which is the behaviour we want here.
+    await expect(alice.getByTestId("confirm-propose")).toBeDisabled();
+    await alice.getByTestId("acknowledge").check();
+    await alice.getByTestId("confirm-propose").click();
+    await alice.waitForURL(/\/proposals\/\d+/);
+    // The proposal page says what level 2 costs, in the same terms the Agents screen used.
+    await expect(alice.getByText(/calldata the vault cannot account for/)).toBeVisible();
+    // And the acknowledgement is asked again where the signer acts: proposing it is not the same
+    // as executing it, so Execute stays disabled until this signer ticks it here too.
+    await expect(alice.getByTestId("execute")).toBeDisabled();
+    await alice.getByTestId("acknowledge").check();
+    await alice.getByTestId("execute").click();
+    await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
+
+    // The agent is now a signer with the envelope, and the limit that bounds it is on the account.
+    await alice.goto(`/#/v/${vault}/agents`);
+    await expect(alice.getByTestId("agent-list")).toContainText(shortAccount(addressOf(CAROL), 6));
+  });
+
   test("apply a security preset; later proposals wait for the timelock", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 1);

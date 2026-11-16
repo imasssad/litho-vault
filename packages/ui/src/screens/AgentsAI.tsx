@@ -2,6 +2,7 @@ import { useState } from "react";
 import { roleOf, useApp, useAsync, useVault } from "@litho-vault/app-core";
 import {
   isAnyAddress,
+  tradingAgentCalls,
   AIFailMode,
   AIMode,
   AI_MODE_LABEL,
@@ -15,7 +16,7 @@ import {
   type Call,
   type VaultSnapshot,
 } from "@litho-vault/sdk";
-import { AddressInput, AddressText, Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Select, TextInput } from "../components/common";
+import { AddressInput, AddressText, Badge, Button, Card, Checkbox, CoinIcon, Empty, ErrorText, Field, Select, TextInput } from "../components/common";
 import { ProposeModal } from "../components/ProposeModal";
 
 function PermissionSummary({ p }: { p: AgentPermission }) {
@@ -88,7 +89,7 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
         {snapshot.agents.length === 0 ? (
           <Empty>No agents. Add an Agent signer on the Signers page.</Empty>
         ) : (
-          <ul className="agent-list">
+          <ul className="agent-list" data-testid="agent-list">
             {snapshot.agents.map((a) => (
               <li key={a.address} className="agent">
                 <AddressText address={a.address} /> <Badge tone={a.permission.enabled ? "success" : "danger"}>{a.permission.enabled ? "Enabled" : "Disabled"}</Badge>
@@ -103,6 +104,8 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
           </ul>
         )}
       </Card>
+
+      {canPropose && <TradingAgentCard snapshot={snapshot} propose={propose} />}
 
       {snapshot.agents.length > 0 && (
         <Card title="Agent envelope">
@@ -274,5 +277,111 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
       </Card>
       {pending && <ProposeModal vault={snapshot.address} snapshot={snapshot} calls={pending.calls} title={pending.title} onClose={() => setPending(null)} />}
     </div>
+  );
+}
+
+/**
+ * Adding a trading agent — a Quantt agent, or any bot that swaps on a DEX — in one proposal.
+ *
+ * Separate from the envelope form above because a trading agent needs a configuration the form
+ * makes it easy to get half right. A swap is calldata the vault cannot account for, so the agent
+ * needs level 2 on the router; level 2 means the agent's own caps stop bounding that router, and
+ * what bounds it instead is an account-wide limit on each token traded. The two belong in the
+ * same proposal, and `tradingAgentCalls` refuses to build one without the other.
+ *
+ * Nothing here contacts Quantt. The agent's address is the one its own dashboard shows for the
+ * agent's wallet; this app never asks a trading service anything, which keeps the vault's network
+ * surface to the chain and the signers' wallets.
+ */
+function TradingAgentCard({ snapshot, propose }: { snapshot: VaultSnapshot; propose: (title: string, build: () => Call[]) => void }) {
+  const [agent, setAgent] = useState("");
+  const [router, setRouter] = useState("");
+  const [selectors, setSelectors] = useState("");
+  const [asset, setAsset] = useState("");
+  const [perTx, setPerTx] = useState("");
+  const [perDay, setPerDay] = useState("");
+  const [cosigners, setCosigners] = useState("1");
+  const [perDayCount, setPerDayCount] = useState("20");
+  const [until, setUntil] = useState("");
+
+  const setup = () => ({
+    agent: agent.trim(),
+    threshold: snapshot.threshold,
+    router: router.trim(),
+    selectors: selectors
+      .split(/[\s,]+/)
+      .map((x) => x.trim())
+      .filter(Boolean) as `0x${string}`[],
+    assets: [{ asset: asset.trim() || NATIVE_ASSET, maxPerTx: parseAmount(perTx || "0"), maxPerDay: parseAmount(perDay || "0") }],
+    minHumanCosigners: Number(cosigners || "0"),
+    maxTxPerDay: Number(perDayCount || "0"),
+    validUntil: until ? BigInt(Math.floor(new Date(until).getTime() / 1000)) : 0n,
+  });
+
+  // Built on every render so the warnings and any objection show before the proposal is made,
+  // not after it has been signed.
+  let preview: { warnings: string[] } | null = null;
+  let objection: string | null = null;
+  if (isAnyAddress(agent) && isAnyAddress(router)) {
+    try {
+      preview = tradingAgentCalls(snapshot.address, setup());
+    } catch (e) {
+      objection = (e as Error).message;
+    }
+  }
+
+  return (
+    <Card title={<span className="row-center"><CoinIcon symbol="QTT" size={18} /> Add a trading agent</span>}>
+      <p className="field-hint">
+        For a Quantt agent, or any bot that trades through a contract. Take the agent's on-chain address from its own dashboard — Litho Vault never contacts a trading
+        service. One proposal adds the agent, allows the contract it trades through, and sets the account-wide asset limit that bounds it.
+      </p>
+      <div className="grid-2">
+        <Field label="Agent address" hint="The wallet the agent signs with">
+          <AddressInput value={agent} onChange={setAgent} testId="trading-agent-address" />
+        </Field>
+        <Field label="Contract it trades through" hint="A router or pool">
+          <AddressInput value={router} onChange={setRouter} testId="trading-agent-router" />
+        </Field>
+      </div>
+      <Field label="Functions it may call" hint="4-byte selectors, separated by spaces or commas">
+        <TextInput value={selectors} onChange={setSelectors} testId="trading-agent-selectors" mono />
+      </Field>
+      <div className="grid-3">
+        <Field label="Asset it trades (empty = LITHO)">
+          <AddressInput value={asset} onChange={setAsset} testId="trading-agent-asset" />
+        </Field>
+        <Field label="Account-wide limit per transaction">
+          <TextInput value={perTx} onChange={setPerTx} testId="trading-agent-per-tx" />
+        </Field>
+        <Field label="Account-wide limit per day">
+          <TextInput value={perDay} onChange={setPerDay} testId="trading-agent-per-day" />
+        </Field>
+      </div>
+      <div className="grid-3">
+        <Field label="Human co-signers">
+          <TextInput value={cosigners} onChange={setCosigners} />
+        </Field>
+        <Field label="Max executions per day (0 = no cap)">
+          <TextInput value={perDayCount} onChange={setPerDayCount} />
+        </Field>
+        <Field label="Authority ends">
+          <TextInput value={until} onChange={setUntil} placeholder="YYYY-MM-DD" />
+        </Field>
+      </div>
+      {objection && <ErrorText error={objection} />}
+      {preview?.warnings.map((w) => (
+        <p key={w} data-testid="trading-agent-warning">
+          <Badge tone="warning">Note</Badge> {w}
+        </p>
+      ))}
+      <Button
+        testId="propose-trading-agent"
+        disabled={!preview}
+        onClick={() => propose(`Add trading agent ${shortAccount(agent.trim())}`, () => tradingAgentCalls(snapshot.address, setup()).calls)}
+      >
+        Propose adding this agent
+      </Button>
+    </Card>
   );
 }
