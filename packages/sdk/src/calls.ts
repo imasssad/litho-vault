@@ -115,6 +115,10 @@ export const ADMIN_FUNCTIONS = [
   "configureFreeze",
   "approveHash",
   "cancel",
+  // Taking a new contract version. Delayed like any other admin self-call (it is NOT protective),
+  // and it voids every pending proposal, because they were approved against the old code.
+  "upgradeTo",
+  "setImplementationRegistry",
 ] as const;
 export type AdminFunction = (typeof ADMIN_FUNCTIONS)[number];
 
@@ -151,6 +155,20 @@ export function adminCalls(vault: string) {
     replaceSigner: (oldSigner: string, newSigner: string) =>
       self("replaceSigner", [addr(oldSigner, "old signer"), addr(newSigner, "new signer")]),
     changeThreshold: (threshold: bigint | number) => self("changeThreshold", [threshold]),
+    /**
+     * Point this vault at a new implementation. THE VAULT'S ADDRESS DOES NOT CHANGE.
+     *
+     * Only works on an ERC-1967 proxy vault; a legacy EIP-1167 clone reverts, because its
+     * implementation is in immutable bytecode. Check `upgradeStatus().inPlace` before offering it.
+     */
+    upgradeTo: (implementation: string) => self("upgradeTo", [addr(implementation, "implementation")]),
+    /**
+     * Choose which registry this vault accepts implementations from, or the zero address to accept
+     * any its signers approve (Safe's model). The zero address is meaningful here, so unlike every
+     * other builder this one does not reject it.
+     */
+    setImplementationRegistry: (registry: string) =>
+      self("setImplementationRegistry", [addr(registry, "registry")]),
     setMinHumanApprovals: (value: bigint | number) => self("setMinHumanApprovals", [value]),
     setDefaultDelay: (seconds: bigint | number) => self("setDefaultDelay", [seconds]),
     setSelfCallDelay: (fn: AdminFunction, seconds: bigint | number) =>

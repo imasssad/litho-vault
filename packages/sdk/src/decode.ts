@@ -468,6 +468,15 @@ function describeAdmin(fn: AdminFunction, v: Result, ctx: DecodeContext): string
       return `Replace signer ${a(0)} with ${a(1)}`;
     case "changeThreshold":
       return `Change threshold to ${display(v[0])}`;
+    // The most powerful call in the contract: it replaces the code that decides who may spend. The
+    // summary says what it does AND what it does not do, because the address not changing is the
+    // thing a reviewer would otherwise go looking for.
+    case "upgradeTo":
+      return `Take a new contract version: run implementation ${a(0)} from now on. This vault's address does NOT change. Every proposal approved under the current version is voided and must be approved again`;
+    case "setImplementationRegistry":
+      return /^0x0{40}$/i.test(String(v[0]))
+        ? "Stop requiring implementations to be published: this vault will accept any contract version its signers approve"
+        : `Accept contract versions published by registry ${a(0)} only`;
     case "setMinHumanApprovals":
       return `Require at least ${display(v[0])} human approvals`;
     case "setDefaultDelay":

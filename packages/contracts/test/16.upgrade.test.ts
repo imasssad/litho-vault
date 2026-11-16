@@ -210,12 +210,11 @@ describe("16 · The implementation registry", function () {
     await expect(registry.publish(alice.address, "eoa")).to.be.revertedWithCustomError(registry, "NotAContract");
 
     // There is no function that removes one, so an implementation stays reachable forever.
-    expect(Object.keys(registry.interface.fragments.reduce((acc: Record<string, true>, frag) => {
-      if (frag.type === "function" && /remove|unpublish|revoke|disable|transfer/i.test((frag as { name?: string }).name ?? "")) {
-        acc[(frag as { name: string }).name] = true;
-      }
-      return acc;
-    }, {}))).to.deep.equal([]);
+    const removers = registry.interface.fragments
+      .filter((frag) => frag.type === "function")
+      .map((frag) => frag.format("sighash"))
+      .filter((sig) => /remove|unpublish|revoke|disable|transfer/i.test(sig));
+    expect(removers).to.deep.equal([]);
 
     expect(await registry.published()).to.deep.equal([await implementation.getAddress(), nextAddr]);
     expect(await registry.publishedCount()).to.equal(2n);
@@ -236,9 +235,7 @@ describe("16 · The proxy itself", function () {
   it("has no owner, admin or upgrade entry point of its own", async function () {
     const { account } = await loadFixture(baseFixture);
     const proxy = await ethers.getContractFactory("LithoVaultProxy");
-    const names = proxy.interface.fragments
-      .filter((f) => f.type === "function")
-      .map((f) => (f as { name: string }).name);
+    const names = proxy.interface.fragments.filter((f) => f.type === "function").map((f) => f.format("sighash"));
     // Nothing to call: no ProxyAdmin, no owner(), no upgradeTo on the proxy. The only code that
     // can write the slot is the implementation's own onlySelf path.
     expect(names).to.deep.equal([]);
