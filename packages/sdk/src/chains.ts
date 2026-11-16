@@ -1,4 +1,4 @@
-import { PUBLISHED_DEPLOYMENTS } from "./generated/deployments";
+import { PUBLISHED_DEPLOYMENTS, PUBLISHED_DEPLOYMENT_HISTORY, type PublishedDeployment } from "./generated/deployments";
 import type { Address } from "./types";
 
 export interface ChainConfig {
@@ -123,4 +123,33 @@ export function chainFromEnv(env: Record<string, string | undefined>, prefix = "
       deployBlock: deployBlock ? Number(deployBlock) : undefined,
     },
   };
+}
+
+/**
+ * Every deployment Litho Vault has published on a chain, newest first.
+ *
+ * There is more than one whenever a version has been released and vaults have not all migrated:
+ * the system contracts have no upgrade path, so a new version is a new factory and existing vaults
+ * stay where they were created (MIGRATION_PLAN.md). `chainFor(...).contracts` is the current set,
+ * which is what a new vault is created from; this is the whole set, for recognising a vault that
+ * an earlier version made.
+ */
+export function knownDeployments(chainId: number): readonly PublishedDeployment[] {
+  const history = PUBLISHED_DEPLOYMENT_HISTORY[chainId];
+  if (history?.length) return history;
+  const current = PUBLISHED_DEPLOYMENTS[chainId];
+  return current ? [current] : [];
+}
+
+/**
+ * Whether a factory is one of ours on this chain — any version, not only the current one.
+ *
+ * The import screen warns that a vault "was not created by this network's official factory". That
+ * warning is about provenance, so the honest test is against every factory we have published: a
+ * vault made by last year's factory is audited code we deployed, and telling its owners otherwise
+ * would be false and would push them to ignore the warning that matters.
+ */
+export function isKnownFactory(chainId: number, factory: string): boolean {
+  const wanted = factory.trim().toLowerCase();
+  return knownDeployments(chainId).some((d) => d.factory.toLowerCase() === wanted);
 }

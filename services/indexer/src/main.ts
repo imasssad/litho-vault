@@ -16,6 +16,23 @@ function address(name: string): string {
   return v;
 }
 
+/**
+ * One or more addresses, comma-separated. FACTORY takes a list because a chain carries more than
+ * one factory while a migration is under way: the contracts have no upgrade path, so vaults stay
+ * with the factory that created them and following only the newest would drop the rest.
+ */
+function addresses(name: string): string[] {
+  const list = env(name)
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (list.length === 0) throw new Error(`${name} is empty`);
+  for (const v of list) {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(v)) throw new Error(`Invalid address in ${name}: ${v}`);
+  }
+  return list;
+}
+
 /** The system contracts are deployed when FACTORY, AI_GUARD and RECOVERY_GUARD are all set. */
 function contractsConfigured(): boolean {
   const set = ["FACTORY", "AI_GUARD", "RECOVERY_GUARD"].filter((k) => process.env[k]?.trim());
@@ -98,7 +115,7 @@ async function main() {
   const indexer = new Indexer({
     provider,
     store,
-    factory: address("FACTORY"),
+    factory: addresses("FACTORY"),
     aiGuard,
     recoveryGuard: address("RECOVERY_GUARD"),
     freezeGuard,

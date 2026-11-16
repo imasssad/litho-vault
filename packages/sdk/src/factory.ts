@@ -10,6 +10,7 @@ import {
 } from "ethers";
 import { LithoVaultFactoryAbi, factoryInterface } from "./abi";
 import { displayAccount, parseAddress, requireAddress } from "./address";
+import { knownDeployments } from "./chains";
 import { MAX_SIGNERS, SignerType, isHumanSigner } from "./constants";
 import type { Address, CreateVaultConfig, Hex, SignerInfo } from "./types";
 
@@ -80,6 +81,32 @@ function parseCreated(log: { topics: readonly string[]; data: string; blockNumbe
 }
 
 /** Client for the deterministic vault factory. */
+/**
+ * Which of this chain's published factories created a vault, or null if none did.
+ *
+ * Asking only the current factory is wrong once a version has been released: the contracts have no
+ * upgrade path, so existing vaults stay with the factory that made them, and a vault from the
+ * previous one would be reported as having unknown provenance. Every published factory is asked,
+ * newest first, because a vault made by any of them is audited code we deployed.
+ */
+export async function creatingFactory(
+  vault: string,
+  chainId: number,
+  provider: Provider,
+): Promise<Address | null> {
+  const address = requireAddress(vault, "vault");
+  for (const deployment of knownDeployments(chainId)) {
+    const factory = new VaultFactory(deployment.factory, provider);
+    try {
+      if (await factory.isAccount(address)) return factory.address;
+    } catch {
+      // A factory that cannot be read (wrong chain, RPC trouble) is not an answer either way;
+      // try the others rather than report "unknown" on one failed call.
+    }
+  }
+  return null;
+}
+
 export class VaultFactory {
   readonly address: Address;
   private readonly read: Contract;

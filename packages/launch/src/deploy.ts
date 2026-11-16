@@ -30,11 +30,38 @@ export interface DeploymentRecord {
 }
 
 export function deploymentsDir() {
-  return path.join(REPO_ROOT, "deployments");
+  // Overridable so a test can drive the real deploy script without writing into the repository's
+  // own records, which describe systems that are live.
+  return process.env.DEPLOYMENTS_DIR ?? path.join(REPO_ROOT, "deployments");
 }
 
 export function recordPath(target: Pick<NetworkTarget, "label" | "chainId">) {
   return path.join(deploymentsDir(), `${target.label}-${target.chainId}.json`);
+}
+
+/**
+ * Where a second (or third) deployment on the same chain is recorded.
+ *
+ * A chain holds more than one deployment for as long as a migration takes: the system contracts
+ * have no upgrade path, so a new version is a new factory, and MIGRATION_PLAN.md says to keep the
+ * old factory listed because existing vaults go on using it until their signers move. Records are
+ * therefore per deployment, not per chain, and every one of them is published — a vault created by
+ * last year's factory is still a vault this app knows.
+ *
+ * The first deployment on a chain keeps the plain `<label>-<chainId>.json` name, so nothing that
+ * already points at it has to change.
+ */
+export function versionedRecordPath(target: Pick<NetworkTarget, "label" | "chainId">, version: string) {
+  const safe = version.trim().replace(/[^A-Za-z0-9._-]/g, "-");
+  if (!safe) throw new Error("A versioned deployment record needs a version");
+  return path.join(deploymentsDir(), `${target.label}-${target.chainId}-${safe}.json`);
+}
+
+/** The release this deployment is, for naming its record: the tag in CI, else the commit. */
+export function releaseVersion(): string {
+  const fromEnv = process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME;
+  if (fromEnv && fromEnv.trim()) return fromEnv.trim();
+  return gitCommit()?.slice(0, 12) ?? new Date().toISOString().slice(0, 10);
 }
 
 export function gitCommit(): string | null {

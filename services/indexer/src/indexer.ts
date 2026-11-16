@@ -12,7 +12,13 @@ import type { Store } from "./db";
 export interface IndexerOptions {
   provider: JsonRpcProvider;
   store: Store;
-  factory: string;
+  /**
+   * The factory to follow, or every factory on this chain. A chain carries more than one once a
+   * version has been released: the contracts have no upgrade path, so a new version is a new
+   * factory and existing vaults stay with the one that made them. Following only the newest would
+   * silently drop every vault created before it.
+   */
+  factory: string | string[];
   aiGuard: string;
   recoveryGuard: string;
   /** Emergency freeze guard (read from the AI guard by main.ts). Optional for older deployments. */
@@ -83,7 +89,23 @@ export class Indexer {
   private readonly batchSize: number;
   private readonly failedTxWindow: number;
   private readonly timestamps = new Map<number, number>();
-  private implementation: string | null = null;
+  /** Each followed factory's implementation, read once and kept: they never change. */
+  private readonly implementations = new Map<string, string>();
+
+  /** The factories this indexer follows, checksummed. */
+  private get factories(): string[] {
+    const configured = this.opts.factory;
+    return (Array.isArray(configured) ? configured : [configured]).map((f) => getAddress(f));
+  }
+
+  private async implementationOf(factory: string): Promise<string> {
+    const known = this.implementations.get(factory);
+    if (known) return known;
+    const read = new Contract(factory, ["function implementation() view returns (address)"], this.opts.provider);
+    const implementation = getAddress(await read.getFunction("implementation").staticCall());
+    this.implementations.set(factory, implementation);
+    return implementation;
+  }
 
   constructor(private readonly opts: IndexerOptions) {
     this.confirmations = opts.confirmations ?? 3;
@@ -196,7 +218,7 @@ export class Indexer {
   async indexRange(from: number, to: number, head: number): Promise<number> {
     const { provider, store } = this.opts;
     // 1. New vaults first, so their own events in the same range are picked up.
-    const factoryLogs = await provider.getLogs({ address: this.opts.factory, fromBlock: from, toBlock: to });
+    const factoryLogs = await provider.getLogs({ address: this.factories, fromBlock: from, toBlock: to });
     for (const log of factoryLogs) await this.onFactoryLog(log);
     // 2. Vault events and guard events.
     const vaults = new Set(this.vaultAddresses().map((a) => a.toLowerCase()));
@@ -245,9 +267,11 @@ export class Indexer {
     if (parsed?.name !== "AccountCreated") return;
     const { store, provider } = this.opts;
     const account = getAddress(parsed.args.account);
-    this.implementation ??= getAddress(await new Contract(this.opts.factory, ["function implementation() view returns (address)"], provider).getFunction("implementation").staticCall());
+    // Each factory clones its own implementation, so the code check has to use the implementation
+    // of the factory that emitted this log, not of whichever factory happens to be newest.
+    const implementation = await this.implementationOf(getAddress(log.address));
     const code = await provider.getCode(account, log.blockNumber);
-    const codeOk = code.toLowerCase() === cloneRuntime(this.implementation) ? 1 : 0;
+    const codeOk = code.toLowerCase() === cloneRuntime(implementation) ? 1 : 0;
     const ts = await this.timestamp(log.blockNumber);
     const args = jsonArgs(parsed);
     store.transaction(() => {

@@ -12,19 +12,31 @@ import {
   deploySystem,
   formatChecks,
   recordPath,
+  releaseVersion,
   requireMainnetApproval,
   requireMainnetConfirmation,
   targetFromEnv,
   verifyDeployment,
+  versionedRecordPath,
   walletFromKey,
   writeRecord,
 } from "../src";
 
 const target = targetFromEnv();
 requireMainnetConfirmation(target);
-const file = recordPath(target);
+// A chain can carry more than one deployment: the contracts have no upgrade path, so a new version
+// is a new factory, and the old one stays listed while vaults migrate (MIGRATION_PLAN.md). The
+// first deployment on a chain keeps the plain name; later ones are recorded per release, so this
+// never overwrites the record of a system that is still holding funds.
+const first = recordPath(target);
+const version = releaseVersion();
+const file = existsSync(first) ? versionedRecordPath(target, version) : first;
 if (existsSync(file) && process.env.OVERWRITE_RECORD !== "YES") {
   throw new Error(`${file} exists. Archive it (or set OVERWRITE_RECORD=YES) before deploying again`);
+}
+if (file !== first) {
+  console.log(`${first} already records a deployment on this chain; this one is recorded as ${file}`);
+  console.log("Both stay published: vaults created by the earlier factory go on working until their signers migrate them.");
 }
 const provider = await connect(target);
 const deployer = walletFromKey(process.env.DEPLOYER_PRIVATE_KEY, provider, "the deployer");

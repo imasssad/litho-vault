@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApp } from "@litho-vault/app-core";
-import { isAnyAddress, parseAddress, LithoVault, describeError } from "@litho-vault/sdk";
+import { isAnyAddress, parseAddress, LithoVault, creatingFactory, describeError } from "@litho-vault/sdk";
 import { AddressInput, Button, Card, ErrorText, Field, NotDeployedNotice, TextInput } from "../components/common";
 import { currentPath, navigate, vaultPath } from "../router";
 
@@ -11,7 +11,9 @@ export function ImportVault() {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
-  // A vault the official factory did not create is only added after the user saw the warning.
+  // A vault no factory of ours created is only added after the user saw the warning. "Ours" means
+  // any version published for this chain, not just the current one: the contracts have no upgrade
+  // path, so a vault made by an earlier release stays with the factory that made it.
   const [unofficial, setUnofficial] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const typed = isAnyAddress(address) ? parseAddress(address)! : null;
@@ -31,7 +33,14 @@ export function ImportVault() {
     try {
       const vault = new LithoVault(a, { provider: readProvider });
       if (!(await vault.isVault())) return setError("This address is not a Litho Vault on this network");
-      if (!confirming && factory && !(await factory.isAccount(a))) {
+      // The factory this app is configured with, then every other one published for the chain. The
+      // configured one has to come first: a chain with no published deployment (a local chain, or
+      // one configured by hand) has an empty history, and asking only the history would call every
+      // vault there unknown.
+      const ours = factory
+        ? (await factory.isAccount(a)) || Boolean(await creatingFactory(a, config.chain.id, readProvider))
+        : true;
+      if (!confirming && factory && !ours) {
         setUnofficial(a);
         return setWarning(
           "This vault was not created by this network's official factory. Its code may differ from the audited vault; only add it if you know where it came from.",
