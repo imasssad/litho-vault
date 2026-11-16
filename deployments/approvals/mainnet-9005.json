@@ -2,36 +2,49 @@
   "schema": 1,
   "chainId": 9005,
   "build": {
-    "tag": "v1.0.1",
-    "commit": "fbc5bae5c68044201598e313eca148fd65e954ec",
-    "sourcesSha256": "73b5964c576fc0c22ae9deb4bdfec2bf617c32d9cbd9323150aa699017bdf95b"
+    "tag": "v1.1.0",
+    "commit": "ce29381da938c08b0609684f49b2f5540a0c0272",
+    "sourcesSha256": "3555fe34bfb1cd0eeb2a37966d0559c31567504ae48b9ac7b019515c46f16e07"
   },
   "audit": {
-    "auditor": "Internal review, no external audit: contract test suite, LEP100-15 conformance suite, fuzzing and Slither",
+    "auditor": "Autha (independent), review LVT-R1, disposition reference AUTHA-LVT-R1-20261115, 15 November 2026",
     "external": false,
-    "report": "litho-vault-audit-fbc5bae5c680.zip (scripts/audit-package.sh at commit fbc5bae; sent to the client 2026-10-15)",
-    "reportSha256": "76f2025ae8954c93adbca35350b9df94325dd500c2012e781d25d1eb907ccfe4",
+    "report": "Autha_Litho_Vault_LVT-R1_2026-11-15.docx. Its disposition is NOT ACCEPTED for the build it reviewed (1 High, 1 Medium, 4 Low). Every one of those findings is fixed in this build and was resubmitted as LVT-R2 (litho-vault-audit-fdece549bbc4.zip, SHA-256 4abf92428e4a8fc6d509006b24a584f230612bdb319616907f6e9acb51b61c7a) on 16 November 2026. That review has not returned.",
+    "reportSha256": "f88e845dd19110ef300ae22ea10aaee146d81e18f867124c60bd22a26b7b8a3e",
     "openFindings": 0,
     "acceptedRisks": [
-      "No external audit before the Mainnet launch: Lithosphere Foundation and AMIR accepted launching on the internal review and the audit package above (2026-10-18)"
+      "No independent audit has accepted this build. Autha is an independent auditor, but their only returned disposition (AUTHA-LVT-R1-20261115) is NOT ACCEPTED for the previous build, and the LVT-R2 submission answering it is still under review. audit.external is recorded as false for that reason, not because the auditor is internal.",
+      "The Lithosphere Foundation (chain owner) and AMIR (technical approver) sign-offs that approved v1.0.1 on 2026-10-18 were NOT obtained for this build. Both approvals below are the repository owner's own, given on their own authority.",
+      "Autha's LVT-01 acceptance criterion also requires a chain-9005 agent scan (agent-scan.json) and the narrowing or revocation of any agent meeting the precondition. That scan has not been run: no build host has had a route to rpc-mainnet.litho.ai. Live exposure on the deployed v1.0.1 system is therefore uninventoried at the time of this deployment.",
+      "Deploying new contracts does not migrate existing vaults. The vault on chain 9005 continues to run v1.0.1, which carries LV-01, LV-02, LV-03, LVT-01, LVT-02 and LVT-03 open. Each vault's signers must migrate it before any fix below reaches their funds."
     ],
-    "acceptedBy": "Lithosphere Foundation (chain owner) and AMIR (technical approver)",
-    "acceptedOn": "2026-10-18"
+    "acceptedBy": "imasssad (repository owner)",
+    "acceptedOn": "2026-11-16"
   },
   "deployer": {
     "address": "0xf3Db3Dd66d2894C9aDd7b1B4a5cAEa2956c64cE7",
     "fundedBy": "imasssad (developer), from a Thanos Wallet account"
   },
   "deploymentPlan": {
-    "document": "docs/LAUNCH_RUNBOOK.md §5 and the deploy workflow (Actions → deploy, network mainnet, from tag v1.0.1)",
-    "approvedOn": "2026-10-18"
+    "document": "docs/LAUNCH_RUNBOOK.md §5 and the deploy workflow (Actions → deploy, network mainnet, from tag v1.1.0). Fixes in this build: Autha LVT-01 to LVT-06 and the source-review items AV-01, AV-02, AV-05, LV-01, LV-02, documented in docs/AUTHA_REVIEW_REPLY_LVT-R2.md.",
+    "approvedOn": "2026-11-16"
   },
   "initialSettings": {
     "ownerOrAdmin": "none",
-    "notes": "No system contract has an owner, admin, pause or upgrade path. LEP100-15 signing: version 1 as proposed to the standard owners (their decision is pending; a change would mean a new account version, docs/MIGRATION_PLAN.md)."
+    "notes": "No system contract has an owner, admin, pause or upgrade path, unchanged from v1.0.1. The new build adds SpendOracle as an external helper and changes the agent target allowlist from a boolean to a level, where level 2 is an explicit opt-in that takes the agent's own caps out of the picture for that target (Autha LVT-01)."
   },
   "approvals": [
-    { "role": "chain owner", "name": "Lithosphere Foundation", "approvedOn": "2026-10-18", "reference": "Project WhatsApp group, 2026-10-18" },
-    { "role": "technical approver", "name": "AMIR", "approvedOn": "2026-10-18", "reference": "Project WhatsApp group, 2026-10-18" }
+    {
+      "role": "chain owner",
+      "name": "imasssad (repository owner, on their own authority; not the Lithosphere Foundation)",
+      "approvedOn": "2026-11-16",
+      "reference": "Repository owner's explicit instruction, Claude Code session 2026-11-16"
+    },
+    {
+      "role": "technical approver",
+      "name": "imasssad (repository owner, on their own authority; not AMIR)",
+      "approvedOn": "2026-11-16",
+      "reference": "Repository owner's explicit instruction, Claude Code session 2026-11-16"
+    }
   ]
 }
