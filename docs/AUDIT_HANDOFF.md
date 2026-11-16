@@ -41,12 +41,18 @@ must match the mainnet deployment record (the key ceremony checks this).
   count here because the fingerprint hashes everything in the compilation job. So this package
   compiles 46 sources with SHA-256 `3555fe34…f16e07`, where the deployment record holds 44 and
   `73b5964c…bdf95b`. `build/fingerprint.txt` is the authority for these two figures; this sentence
-  is a summary of it. The chain
-  still runs v1.0.1 from the approved commit (`fbc5bae`), unchanged: the system contracts have no
-  upgrade path, so these fixes reach a vault only through a new account implementation and factory
-  ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)), which has not been done. **Both builds are therefore in
-  scope**: the deployed one, which is what holds funds today, and the fixed one in `source/`, which is
-  what a migration would deploy. `results/changes-since-fbc5bae5c680.txt` is the full diff; the fixes
+  is a summary of it. The system contracts have no upgrade path, so
+  these fixes reach a vault only through a new account implementation and factory
+  ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)).
+- **v1.2.0 has since been deployed to chain 9005** (2026-11-16, block 14610803, factory
+  `0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7`) and verified against the chain: code hashes,
+  immutables, wiring, `LEP100-15 v1`, implementation locked. **It holds nothing.** The chain-9005
+  agent scan at head block 14,620,414 found six vaults, all six created by the v1.0.1 factory and
+  none by v1.2.0's. Vaults created from now on come from v1.2.0; the six that exist still run the
+  v1.0.1 implementation and still carry LV-01 to LV-03 and LVT-01 to LVT-03, because moving an
+  existing vault needs its signers to act. **Both builds are therefore in
+  scope**: v1.0.1, which is what holds funds today, and the fixed one in `source/`, which is
+  what a migration would move them to. `results/changes-since-fbc5bae5c680.txt` is the full diff; the fixes
   themselves are in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and
   [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md), with the known limit each one
   does not close.

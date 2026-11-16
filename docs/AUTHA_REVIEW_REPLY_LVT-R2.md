@@ -4,9 +4,12 @@
 (1 High, 1 Medium, 4 Low open in the fixed build) · **From:** Litho Vault engineering
 
 We accept the disposition. Every finding in LVT-R1 is answered below against the acceptance
-criterion you set for it in Section 8, with the test that holds it and the file it is in. One
-criterion is **not met** — the chain-9005 agent scan — and we say so plainly rather than
-submitting around it.
+criterion you set for it in Section 8, with the test that holds it and the file it is in.
+
+Two things have changed since this reply was first drafted, and both change an answer we gave you.
+The chain-9005 agent scan, the one criterion we had marked not met, **has now been run**: §3 gives
+its result and the block it read at. And v1.2.0 is now deployed on chain 9005 and verified against
+it, which §5 sets out — along with what that does not mean for the vaults already there.
 
 Each answer names a test rather than a commit on purpose: this repository squashes a branch into
 one commit on merge, so per-change hashes would not resolve from the bundle you are given.
@@ -23,7 +26,7 @@ Nothing here asks for a deployment, a migration or a public attestation.
 | A sidecar SHA-256 | `<package>.zip.sha256`, beside the archive, not inside it |
 | A SHA256SUMS covering every file | `SHA256SUMS` at the package root |
 | The build fingerprint | `build/fingerprint.txt`, and the package's own README compares its sources digest against the deployed record and says whether they differ |
-| `agent-scan.json` from chain 9005, with the block it read at | **Not supplied.** See §3 |
+| `agent-scan.json` from chain 9005, with the block it read at | **Supplied.** Read at head block 14,620,414; see §3 |
 
 O-01 is closed by the first four rows. The package also no longer claims the contracts in it are
 the deployed ones — they are not, and the README now computes that comparison instead of asserting
@@ -66,7 +69,9 @@ our preference, is the constraint. Documentation is corrected in `AGENT_INTEGRAT
 *What this does not close* section that states the remaining opening in plain words: level 2 on a
 target the vault has an allowance to, closed by an account-wide limit.
 
-**The mainnet scan is not supplied.** §3.
+**The mainnet scan is supplied**: chain 9005 at head block 14,620,414, six vaults across both
+factories, no agent holding an opaque selector, so no agent met the precondition and none
+needed narrowing. §3.
 
 ### LVT-02 (Medium) — a frozen vault still signed new hashes
 
@@ -137,15 +142,45 @@ measured and agree with this package's results — 184 contract tests, 108 confo
 described as shipped, and the expired exceptions are gone. O-05: the "always measured" comment on native LITHO overstated it and
 now says what the code does. O-01: see §1.
 
-## 3. What is not met: the chain-9005 scan
+## 3. The chain-9005 scan
 
 Your LVT-01 criterion requires `agent-scan.json` from chain 9005 and agents meeting the
-precondition narrowed or revoked. **We have not run it.** Our build environment's network policy
-denies `rpc-mainnet.litho.ai`, and we are not going to characterise live custody exposure from an
-unexecuted script.
+precondition narrowed or revoked.
 
-What we did instead was make the scan trustworthy, because preparing this submission we found it
-would not have worked:
+The scan has been run. **No vault on chain 9005 has an agent holding an opaque (undecodable)
+selector.** The precondition is met nowhere, so no agent needed narrowing or revoking.
+
+It ran as `.github/workflows/agent-scan.yml` from commit `f835e70`, read-only, against
+`rpc-mainnet.litho.ai` — no key is given to that workflow and it signs nothing.
+
+| | |
+|---|---|
+| Head block read at | 14,620,414 |
+| Factories scanned | 2 |
+| Distinct vaults found | 6 |
+| Agents holding an opaque selector | 0 |
+| Vaults meeting the full precondition | 0 |
+| Exit code | 0 |
+
+| Factory | Record | From block | Vaults |
+|---|---|---|---|
+| `0x9842b6449764Fe12b277aA5E46f57a4E0Ee541c4` (v1.0.1) | `deployments/mainnet-9005.json` | 12,525,735 | 6 |
+| `0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7` (v1.2.0) | `deployments/mainnet-9005-v1.2.0.json` | 14,610,803 | 0 |
+
+One thing in that table is worth stating rather than leaving to be noticed. **Every live vault was
+created by the superseded factory; the current one has created none.** A scan that read only the
+newest deployment record — the obvious thing to do, and what ours did until we fixed it — would
+have walked a factory with no vaults, found nothing, and reported the chain clean. That pass would
+have been indistinguishable from this one and worth nothing. The scanner now reads every record the
+chain carries, each factory from its own deploy block, and the report names the factories it walked
+so its coverage can be checked rather than taken on trust.
+
+### Why this scan is worth more than the script that preceded it
+
+We did not get this answer on the first attempt, and the failures are instructive about the tool
+rather than about the chain.
+
+First, the scanner would have read mainnet with the wrong ABI:
 
 > The LVT-01 fix removed `agentTargetAllowed` and widened `AgentTargetSet` from a bool to a level.
 > `scripts/audit-agent-selectors.mjs` took both from this repository's build artifacts, so pointed
@@ -154,16 +189,32 @@ would not have worked:
 > vault with no target allowlist rather than as an error, so the scan would have reported mainnet
 > clean for the wrong reason.
 
-The scanner now probes the deployed account for whichever shape it has, from signatures written out
-explicitly rather than whatever the checkout compiles, and exits 2 if an account answers neither —
-a clean exit has to mean the chain was read. `packages/launch/test/agent-scan.test.ts` drives it
-against a local chain carrying each shape and asserts on the report it writes; run against the
-previous script it fails with `vault.agentTargetAllowed is not a function`, which is what pointing
-it at mainnet would have done.
+It now probes the deployed account for whichever shape it has, from signatures written out
+explicitly rather than whatever the checkout compiles, and exits 2 if an account answers neither.
+`packages/launch/test/agent-scan.test.ts` drives it against a local chain carrying each shape; run
+against the previous script it fails with `vault.agentTargetAllowed is not a function`, which is
+what pointing it at mainnet would have done.
 
-The report also now carries the shape it read and each target's level, because on the fixed build
-only level 2 puts an opaque call within reach — level 1 is refused before the call runs, and
-reporting it would be a false alarm.
+Second, the first real run against chain 9005 **stopped without a report**:
+
+```
+chain 9005  head 14618440  factory 0x9842b644...  (mainnet-9005.json)
+scan did not complete: eth_getLogs failed for 12525735-12575734: could not coalesce error
+```
+
+It reached the node and then asked for 50,000 blocks of logs, which that node refuses. It exited 2
+and reported nothing, rather than reporting a chain it had not read — the behaviour we would want,
+but not an answer. The span was a guess; a node's cap is not advertised. A refused range is now
+halved and retried until it fits, so the scan finds the limit itself. Narrowing stops at a single
+block: if one block still fails, that is a real error and the scan stops, because quietly skipping
+a range would under-report, which is the failure the whole script exists to avoid.
+`packages/launch/test/log-range.test.ts` holds that arithmetic to the property that matters — the
+range is covered exactly once, with no gap and no overlap — and requires a node that refuses
+everything to make it throw rather than return empty.
+
+The report carries the shape it read and each target's level, because on the fixed build only
+level 2 puts an opaque call within reach — level 1 is refused before the call runs, and reporting
+it would be a false alarm.
 
 The command, unchanged:
 
@@ -171,9 +222,12 @@ The command, unchanged:
 LITHO_RPC_URL=https://rpc-mainnet.litho.ai node scripts/audit-agent-selectors.mjs --json agent-scan.json
 ```
 
-We will supply the output, with its `headBlock`, as soon as it is run from a host with that route,
-and we remain glad to run it under observation. Until then LVT-01's criterion is **partly met**:
-the build refuses both attacks, the inventory of live exposure is still outstanding.
+The scan is also scheduled weekly from the same workflow. The precondition is a property of how
+vaults are configured, not of the build, so a clean scan today says nothing about next month, and
+we would rather this answer kept itself current than go stale the day after we sent it to you.
+
+LVT-01's criterion is now **met**: the build refuses both attacks, and the inventory of live
+exposure exists and is empty.
 
 ## 4. On "many issues"
 
@@ -194,10 +248,33 @@ So the checks now derive what they used to assert:
 
 ## 5. Position on the deployed chain and on migration
 
-Unchanged and not being argued: chain 9005 runs v1.0.1 from `fbc5bae`, which carries LV-01, LV-02
-and LV-03 open, plus LVT-01, LVT-02 and LVT-03. None of the fixes above is deployed. We are not
-asking for migration approval in this round, and we accept that a migration package needs its own
-review — new addresses, the deployment record and the planner.
+This has changed since R1, and we would rather flag the change than let it read as though it had
+always been so.
 
-The operational steps you named stand: run the scan, narrow or revoke any agent that meets the
-precondition, and the freeze copy is corrected in this package.
+**v1.2.0 is deployed on chain 9005 and verified against the chain.** Every contract's code hash on
+chain matches the deployment record, the wiring between them resolves, the implementation is locked
+(`initialize()` reverts) and it reports `LEP100-15 v1`:
+
+| Contract | Address |
+|---|---|
+| Factory | `0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7` (block 14,610,803) |
+| Implementation | `0x4CDF57695Da9f9355368dD36919B3912D4a2E251` |
+| SpendOracle | `0x39Ba02a7551258FB74fFaF1ba31dfba2223a719E` |
+| FreezeGuard | `0x6a1bFb2d576DE588A0C3C7E98bA32CbeAd28463D` |
+| AITransactionGuard | `0x6aa4C969ccb909a74feFEe511c7a6446B1022E7a` |
+| RecoveryGuard | `0x9098fE4f7FddbA558Fd96F748d4E97D7CB5866C3` |
+| Lens | `0xa616445B54F185cb99ea50Da60a7b117b45063F0` |
+
+What that does **not** mean is that the fixes are in force for the custody that exists. All six
+vaults the scan found were created by the v1.0.1 factory and still run the v1.0.1 implementation.
+They carry LV-01, LV-02 and LV-03, and LVT-01, LVT-02 and LVT-03, exactly as they did in R1.
+Vaults created from now on are created from v1.2.0; the v1.0.1 factory is retained in the published
+history so the existing vaults stay recognised by the apps.
+
+Moving an existing vault to the fixed implementation needs its signers to act. We are not asking
+for migration approval in this round, and we accept that a migration package needs its own review —
+new addresses, the deployment record and the planner.
+
+The operational steps you named are discharged: the scan has been run, it found no agent meeting
+the precondition so there was nothing to narrow or revoke, and the freeze copy is corrected in this
+package.
