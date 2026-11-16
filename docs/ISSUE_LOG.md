@@ -23,7 +23,21 @@ shape the deployed account has, from signatures written out explicitly, and
 previous script fails that test. Autha's LVT-01 acceptance rests on this scan's output, so the tool
 is now tested rather than assumed.
 
-**Contract sources did change after this log was first written**, for the Autha source review (AV-01, AV-02, AV-05, LV-01, LV-02): seven production contracts changed and `SpendOracle.sol` was added, and the Autha retests then changed several of them again, so the sources SHA-256 is now `3555fe34…f16e07` over 46 files against the deployed `73b5964c…bdf95b` over 44 (`build/fingerprint.txt` in the audit package is the authority). Those fixes are documented in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md) and [AUTHA_REVIEW_REPLY_LVT-R2.md](AUTHA_REVIEW_REPLY_LVT-R2.md), not here, and none of them is deployed — the chain still runs v1.0.1 from `fbc5bae`. See [AUDIT_HANDOFF.md](AUDIT_HANDOFF.md), "Status at handoff".
+**Running that scanner for real found two more defects in it**, neither of which a local test would
+have shown. It read a single deployment record, defaulting to the fixed `mainnet-9005.json`; once
+v1.2.0 was deployed the chain carried two factories, and the newest record pointed at the one that
+had created nothing. Scanning it alone would have found zero vaults and reported chain 9005 clean —
+a pass indistinguishable from a real one, and wrong, because all six live vaults belong to the
+superseded factory. It now reads every record the chain carries, each factory from its own deploy
+block. Then the first real run stopped with `eth_getLogs failed for 12525735-12575734: could not
+coalesce error`: it asked for 50,000 blocks of logs, which the node refuses, and a node's cap is
+not advertised. A refused range is now halved until it fits, narrowing no further than a single
+block, because quietly skipping a range would under-report — the failure the script exists to
+avoid. `packages/launch/test/log-range.test.ts` holds that arithmetic to covering the range exactly
+once, with no gap and no overlap. Both defects are the same shape as the ones above: a tool
+asserting a result it had not derived.
+
+**Contract sources did change after this log was first written**, for the Autha source review (AV-01, AV-02, AV-05, LV-01, LV-02): seven production contracts changed and `SpendOracle.sol` was added, and the Autha retests then changed several of them again, so the sources SHA-256 is now `3555fe34…f16e07` over 46 files against the deployed `73b5964c…bdf95b` over 44 (`build/fingerprint.txt` in the audit package is the authority). Those fixes are documented in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md) and [AUTHA_REVIEW_REPLY_LVT-R2.md](AUTHA_REVIEW_REPLY_LVT-R2.md), not here, and v1.2.0 has since been deployed to chain 9005 and verified against it — but it holds nothing: the agent scan found six live vaults, all six created by the v1.0.1 factory, so the custody that exists still runs v1.0.1 from `fbc5bae` until its signers migrate. See [AUDIT_HANDOFF.md](AUDIT_HANDOFF.md), "Status at handoff".
 
 Earlier fixed issues (contracts and the M2/M3 review) are in [SECURITY_TEST_MATRIX.md](SECURITY_TEST_MATRIX.md) and [SECURITY_REVIEW_M2_M3.md](SECURITY_REVIEW_M2_M3.md).
 
