@@ -17,7 +17,8 @@
     "test": "vitest run",
     "fingerprint": "tsx bin/fingerprint.ts",
     "migrate": "tsx bin/migrate.ts",
-    "token-list": "tsx bin/token-list.ts"
+    "token-list": "tsx bin/token-list.ts",
+    "inventory": "tsx bin/inventory.ts"
   },
   "dependencies": {
     "@litho-vault/sdk": "1.0.0",
