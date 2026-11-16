@@ -109,6 +109,27 @@ Level 2 on a target the vault has an allowance to. That is a deliberate opening 
 accident: it takes a self-call that says so, the review screen flags it, and `agentTargetLevel`
 shows it. The configuration that closes it is the account-wide limit above.
 
+## Trading agents, and why they come as one proposal
+
+A trading agent — a Quantt agent, or any bot that swaps through a contract — runs straight into the
+rule above. Its work is a swap, a swap's calldata is none of the four shapes the vault decodes, and
+a router is not an asset, so the account-wide check on the target finds nothing. **Level 2 on the
+router is the only way such an agent can trade at all**, and level 2 means the agent's own per-asset
+caps stop bounding that router. What bounds it instead is an account-wide limit on each token the
+agent trades, which holds for every outflow of that token no matter who moved it or how.
+
+So the two belong together, and `tradingAgentCalls` (`packages/sdk/src/trading-agent.ts`) builds
+them together in one atomic proposal: add the agent signer, set its permission, give the router
+level 2, allow the swap selectors, and set both the account-wide limit and the agent's own cap. It
+refuses to build a batch with no account-wide limit, or one set to zero, because that is exactly
+the configuration Autha LVT-01 is about. The Agents & AI screen offers it as **Add a trading
+agent**, and states the level-2 consequence on screen before anything is signed.
+
+The agent's on-chain address is supplied by whoever runs the agent — for Quantt it is what its own
+dashboard reports for the agent's wallet. **Litho Vault never contacts a trading service.** Keeping
+the vault's network surface to the chain and the signers' wallets is worth more than filling in one
+field automatically, and it means no third party learns which vault is being configured.
+
 ## Verified
 
 `packages/sdk/test/agent-flow.test.ts` runs this exact path against a real local chain (no mocks):
