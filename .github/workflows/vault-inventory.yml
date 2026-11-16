@@ -1,0 +1,66 @@
+name: vault-inventory
+
+# Lists every vault on a chain, with its live state, as the first step of a migration.
+#
+# It runs here because the inventory needs a route to rpc-mainnet.litho.ai, and because the list
+# has to come from the chain rather than from an app view: the app shows the vaults a particular
+# signer holds or imported, which on chain 9005 is three of the six that exist.
+#
+# Read-only. No deployer key is given to this workflow and it signs nothing. On demand only: an
+# inventory is read before planning a migration, not on a schedule.
+on:
+  workflow_dispatch:
+    inputs:
+      network:
+        description: Which network to inventory
+        required: false
+        default: mainnet
+        type: choice
+        options: [mainnet, testnet]
+      rpc_url:
+        description: RPC endpoint (defaults to the network's own in the SDK)
+        required: false
+        type: string
+      chain_id:
+        description: Chain ID (required for testnet; ignored for mainnet)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    name: Vault inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      # The inventory reads the account and factory ABIs from the compiled artifacts.
+      - run: npm run compile -w @litho-vault/contracts
+      - name: Inventory every vault recorded for this chain
+        env:
+          NETWORK: ${{ inputs.network }}
+          RPC_URL: ${{ inputs.rpc_url }}
+          CHAIN_ID: ${{ inputs.chain_id }}
+          OUT: vault-inventory.json
+        run: npm run inventory -w @litho-vault/launch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          retention-days: 30
+          name: vault-inventory
+          path: vault-inventory.json
+      # The list is what the next step is planned from, so keep it readable without downloading.
+      - name: Report
+        if: always()
+        run: |
+          [ -f vault-inventory.json ] || { echo "No inventory was produced; see the step above."; exit 0; }
+          {
+            echo '```json'
+            cat vault-inventory.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
