@@ -1,7 +1,17 @@
 import { displayAccount, isAnyAddress } from "@litho-vault/sdk";
 import { Interface } from "ethers";
 import { Fragment, useState } from "react";
-import { parseAbi, sanitizeUserData, useApp, type UserData } from "@litho-vault/app-core";
+import {
+  FX_CURRENCIES,
+  applyDisplayCurrency,
+  parseAbi,
+  priceBasis,
+  sanitizeUserData,
+  useApp,
+  useDisplayCurrency,
+  type DisplayCurrency,
+  type UserData,
+} from "@litho-vault/app-core";
 import { AddressInput, AddressText, Badge, Button, Card, CoinIcon, Empty, ErrorText, Field, TextInput } from "../components/common";
 import { ThemeToggle } from "../components/ThemeToggle";
 
@@ -16,6 +26,11 @@ export function Settings() {
   // Imported contacts and ABIs become trusted (no unknown-contract warning), so an import is
   // previewed and confirmed, never applied straight from pasted text.
   const [pending, setPending] = useState<UserData | null>(null);
+  const currency = useDisplayCurrency();
+  // What a pick ACTUALLY resolved to. applyDisplayCurrency falls back to USD when a live rate
+  // cannot be fetched rather than converting at a guess, so when the pick does not stick we say
+  // so: silently reverting the picker reads as a bug.
+  const [fxNote, setFxNote] = useState<string | null>(null);
   const c = config.chain.contracts ?? {};
   const systemContracts: [string, string | undefined][] = [
     ["Vault factory", c.factory],
@@ -33,6 +48,29 @@ export function Settings() {
           <span className="field-hint">
             Saved on this device only, never in the vault or on the chain. “System” follows your operating system's
             light or dark setting.
+          </span>
+        </div>
+        <div className="field">
+          <span className="field-label" id="currency-label">Currency</span>
+          <select
+            aria-labelledby="currency-label"
+            data-testid="currency-select"
+            value={currency}
+            onChange={(e) => {
+              const pick = e.target.value as DisplayCurrency;
+              void applyDisplayCurrency(pick).then((actual) => {
+                setFxNote(actual === pick ? null : `Couldn't fetch live ${pick} rates — showing USD.`);
+              });
+            }}
+          >
+            {FX_CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+          <span className="field-hint" data-testid="currency-hint">
+            {fxNote ?? priceBasis()}
           </span>
         </div>
       </Card>

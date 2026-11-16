@@ -1,5 +1,5 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
-import { VaultAppProvider, accountProblem, refreshAccounts, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
+import { VaultAppProvider, accountProblem, initDisplayCurrency, refreshAccounts, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
 import { parseAddress, parseChainId, shortAccount, toLithoAddress, type VaultSnapshot } from "@litho-vault/sdk";
 import { Button, Loading, TxLink } from "./components/common";
 import { ConnectDialog, useAutoReconnect } from "./connect/ConnectDialog";
@@ -329,6 +329,13 @@ function Shell({ platform }: { platform: PlatformOptions }) {
 
 /** The complete Litho Vault app. Each platform passes its configuration, storage and wallet options. */
 export function LithoVaultApp({ config, store, platform }: { config: AppConfig; store: KeyValueStore; platform: PlatformOptions }) {
+  // Restore the saved display currency once, here rather than in each platform's entry point, so
+  // web, desktop, extension and mobile all boot with the user's pick already applied. It resolves
+  // to USD if a live rate cannot be fetched, so a failure here cannot show converted-looking
+  // numbers at the wrong rate.
+  useEffect(() => {
+    void initDisplayCurrency();
+  }, []);
   return (
     <VaultAppProvider config={config} store={store}>
       <Shell platform={platform} />

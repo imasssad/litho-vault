@@ -19,6 +19,7 @@ import {
   type VaultSnapshot,
 } from "@litho-vault/sdk";
 import { useApp } from "./context";
+import { getDisplayCurrency, subscribeFx, type DisplayCurrency } from "./fx";
 import { AccountMismatchError, signerFor, type WalletSession } from "./session";
 
 export interface AsyncState<T> {
@@ -275,4 +276,17 @@ export function useSigner() {
       throw error;
     }
   }, [session, setSession, config.chain]);
+}
+
+/**
+ * Re-renders the caller whenever the display currency changes, and returns the active one.
+ *
+ * Every fiat figure is formatted at render time from a USD value, so one subscription per view is
+ * enough: switching currency in Settings updates the dashboard, the vault rows and any other
+ * price in the same tick.
+ */
+export function useDisplayCurrency(): DisplayCurrency {
+  const [code, setCode] = useState<DisplayCurrency>(() => getDisplayCurrency());
+  useEffect(() => subscribeFx(() => setCode(getDisplayCurrency())), []);
+  return code;
 }

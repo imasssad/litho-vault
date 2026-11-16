@@ -17,6 +17,12 @@ export function contentSecurityPolicy(env: Record<string, string | undefined>) {
     "'self'",
     rpc,
     origin(env.VITE_INDEXER_URL),
+    // Exchange rates for the display-currency picker (Settings -> Currency), keyless and read-only.
+    // It is listed because the alternative is a picker that silently falls back to USD for every
+    // non-fixed currency. USD and LAX are fixed rates resolved locally and need no network at all,
+    // so blocking this host degrades the feature rather than breaking the app. Nothing about a
+    // vault, a signer or a proposal is sent here: the request carries no path but the currency.
+    "https://api.coinbase.com",
     env.VITE_WALLETCONNECT_PROJECT_ID ? "https://*.walletconnect.com https://*.walletconnect.org wss://relay.walletconnect.com wss://relay.walletconnect.org" : null,
   ].filter(Boolean);
   const common = [

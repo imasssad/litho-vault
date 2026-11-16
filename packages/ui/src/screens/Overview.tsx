@@ -1,10 +1,12 @@
-import { roleOf, useApp, useAsync, useHistory, useOpenProposals } from "@litho-vault/app-core";
+import { formatWeiAsFiat, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useOpenProposals } from "@litho-vault/app-core";
 import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
-import { AddressText, Amount, AssetLabel, Button, Card, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
+import { AddressText, Amount, AssetLabel, Button, Card, CoinIcon, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
 import { Link, navigate, vaultPath } from "../router";
 
 export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
+  // Re-renders the figures below when the display currency changes in Settings.
+  useDisplayCurrency();
   const { registry, session } = useApp();
   const me = session?.address ?? null;
   const role = roleOf(snapshot, me);
@@ -36,9 +38,26 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
     <div className="stack">
       <div className="grid-3">
         <Card title="Balance">
-          <p className="big" data-testid="balance">
-            <Amount value={snapshot.balance} size={30} />
+          <p className="big" data-testid="balance-total" title={priceBasis()}>
+            {formatWeiAsFiat(snapshot.balance)}
           </p>
+          {/* One row per asset, the way Safe lists them: what it is on the left, how much of it
+              and what that is worth on the right. Only the native asset is held directly by the
+              vault here; limited tokens appear under Policies. */}
+          <ul className="asset-list" data-testid="asset-list">
+            <li className="asset-row">
+              <span className="asset-row-name">
+                <CoinIcon symbol="LITHO" size={28} />
+                <span>LITHO</span>
+              </span>
+              <span className="asset-row-amounts">
+                <span className="asset-row-amount" data-testid="balance">
+                  <Amount value={snapshot.balance} size={15} />
+                </span>
+                <span className="asset-row-value muted small">{formatWeiAsFiat(snapshot.balance)}</span>
+              </span>
+            </li>
+          </ul>
           {snapshot.nativeLimit.maxPerDay > 0n && (
             <p className="field-hint">
               Daily LITHO budget: <Amount value={snapshot.nativeSpentToday} /> of <Amount value={snapshot.nativeLimit.maxPerDay} /> used today
