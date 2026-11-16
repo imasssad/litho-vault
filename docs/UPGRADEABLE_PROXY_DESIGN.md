@@ -165,16 +165,26 @@ That tarball is a snapshot. It contains `cloneImplementation` but **not** `upgra
 this repo's SDK has — so Thanos is already pinned to an older build, and both are called `1.0.0`.
 Nothing in the version string says Thanos is behind, and nothing will say it when the proxy lands.
 
-This has to be fixed before the proxy, not with it: the SDK needs a real version bump (1.1.0 for
-what has already diverged, 2.0.0 for the proxy, since `predictAddress` changes meaning), and
-Thanos needs to re-vendor. Otherwise Thanos keeps creating EIP-1167 clones from a stale factory
-while the app creates proxies, and every vault born in Thanos joins the un-upgradeable set.
+So the SDK needs a real version bump and Thanos needs to re-vendor, or nothing will ever signal
+that Thanos is behind.
 
-**b. `predictAddress` returns a different address.** Thanos shows the predicted address on its
-create screen before the user signs. It comes straight from the SDK's factory binding, so a
-re-vendored SDK fixes it — but a Thanos build with the old tarball against a new factory would
-show an address the factory will not produce. That is the one failure here that silently loses
-money, and it is why (a) comes first.
+**b. What a stale Thanos would and would not break.** Checked rather than assumed, by reading the
+vendored build:
+
+- **Addresses stay correct.** `VaultFactory.predictAddress` is a `staticCall` to the factory in
+  *both* the old and the new SDK, so a stale Thanos asks the new factory and gets the address that
+  factory will actually produce. An earlier draft of this note claimed the opposite and called it
+  the one failure that silently loses money. That was wrong.
+- **Creating still works.** `createAccount` keeps the same five arguments and `AccountCreated`
+  keeps its shape, so a stale Thanos creates proxy vaults correctly without knowing what they are.
+- **Signing still works.** The approval domain is built locally from name, version, chain ID and
+  the vault address, none of which changed.
+- **What it does lose:** its account ABI has no `upgradeTo` and its SDK has no `upgradeStatus`, so
+  Thanos cannot see that an upgrade exists, let alone offer one. Its users would simply never be
+  told — which is §7d below, and the real reason to re-vendor.
+
+Thanos also never calls `eip712Domain()` and never parses clone bytecode, so the two API changes
+that bit hardest inside this repository do not reach it at all.
 
 **c. The guard and implementation addresses in Thanos's config become creation defaults, not
 facts.** `MultisigEnv` pins `IMPLEMENTATION`, `AI_GUARD`, `RECOVERY_GUARD`, `FREEZE_GUARD`. Once
@@ -267,6 +277,8 @@ This must **not** land while `AUTHA-LVT-R1-20261115` is open: it changes the con
 review. The order that wastes least:
 
 1. This note reviewed by the client and by Autha — approach agreed before code.
+   The SDK version bump and the Thanos re-vendor can land independently and early: a stale Thanos
+   stays correct, it just cannot offer an upgrade (§7b).
 2. Autha's disposition on LVT-R2 returns.
 3. Build, with the tests above, as the next contract release.
 4. Audit that release, including this change.
