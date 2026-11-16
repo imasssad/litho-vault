@@ -26,7 +26,7 @@ Nothing here asks for a deployment, a migration or a public attestation.
 | A sidecar SHA-256 | `<package>.zip.sha256`, beside the archive, not inside it |
 | A SHA256SUMS covering every file | `SHA256SUMS` at the package root |
 | The build fingerprint | `build/fingerprint.txt`, and the package's own README compares its sources digest against the deployed record and says whether they differ |
-| `agent-scan.json` from chain 9005, with the block it read at | **Supplied.** `agent-scan.json` at the package root, read at head block 14,620,414; see §3 |
+| `agent-scan.json` from chain 9005, with the block it read at | **Supplied.** `agent-scan.json` at the package root; it carries the head block it read at, and is the authority for it. See §3 |
 
 O-01 is closed by the first four rows. The package also no longer claims the contracts in it are
 the deployed ones — they are not, and the README now computes that comparison instead of asserting
@@ -69,9 +69,8 @@ our preference, is the constraint. Documentation is corrected in `AGENT_INTEGRAT
 *What this does not close* section that states the remaining opening in plain words: level 2 on a
 target the vault has an allowance to, closed by an account-wide limit.
 
-**The mainnet scan is supplied**: chain 9005 at head block 14,620,414, six vaults across both
-factories, no agent holding an opaque selector, so no agent met the precondition and none
-needed narrowing. §3.
+**The mainnet scan is supplied**: chain 9005, six vaults across both factories, no agent holding
+an opaque selector, so no agent met the precondition and none needed narrowing. §3.
 
 ### LVT-02 (Medium) — a frozen vault still signed new hashes
 
@@ -150,12 +149,14 @@ precondition narrowed or revoked.
 The scan has been run. **No vault on chain 9005 has an agent holding an opaque (undecodable)
 selector.** The precondition is met nowhere, so no agent needed narrowing or revoking.
 
-It ran as `.github/workflows/agent-scan.yml` from commit `f835e70`, read-only, against
-`rpc-mainnet.litho.ai` — no key is given to that workflow and it signs nothing.
+It ran as `.github/workflows/agent-scan.yml`, read-only, against `rpc-mainnet.litho.ai` — no key
+is given to that workflow and it signs nothing. The scan is also scheduled, so the block it reads
+at advances; rather than restate a number here that a later run would contradict, the figures below
+are read from the `agent-scan.json` supplied with this package, which is the authority for them.
 
 | | |
 |---|---|
-| Head block read at | 14,620,414 |
+| Head block read at | the `headBlock` in the supplied `agent-scan.json` |
 | Factories scanned | 2 |
 | Distinct vaults found | 6 |
 | Agents holding an opaque selector | 0 |
