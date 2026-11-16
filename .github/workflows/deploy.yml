@@ -36,6 +36,10 @@ on:
         description: Point the production website at the new contracts and rebuild it
         type: boolean
         default: false
+      verify_only:
+        description: Verify the deployment already recorded for this network against the chain; deploy nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,12 +70,15 @@ jobs:
           TRIGGERED_BY: ${{ github.triggering_actor }}
           OWNER: ${{ github.repository_owner }}
           CONFIRM: ${{ inputs.confirm }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
         run: |
           if [ "$ACTOR" != "$OWNER" ] || [ "$TRIGGERED_BY" != "$OWNER" ]; then
             echo "::error::Only $OWNER can deploy to mainnet (started by $ACTOR, this attempt by $TRIGGERED_BY)"
             exit 1
           fi
-          if [ "$CONFIRM" != "deploy mainnet" ]; then
+          if [ "$VERIFY_ONLY" = "true" ]; then
+            echo "Verify-only: nothing is deployed, so the typed confirmation is not required."
+          elif [ "$CONFIRM" != "deploy mainnet" ]; then
             echo "::error::Type \"deploy mainnet\" in the confirm field to deploy to mainnet"
             exit 1
           fi
@@ -112,7 +119,10 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run compile -w @litho-vault/contracts
+      # Verify-only re-checks a deployment that already happened: no key is given to this step and
+      # it does not run, so nothing can be sent to the chain.
       - name: Deploy
+        if: inputs.verify_only != true
         env:
           DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
           CONFIRM_MAINNET: ${{ inputs.network == 'mainnet' && 'YES' || '' }}
@@ -131,8 +141,20 @@ jobs:
       - name: Addresses for the production server
         id: rec
         run: |
-          file=$(ls deployments/${NETWORK}-*.json | head -1)
+          # The newest record on this chain, by the block its factory went in. A chain can hold
+          # several once a release has been deployed, and `ls | head -1` would pick one by name.
+          file=$(node -e '
+            const fs = require("fs");
+            const prefix = `${process.env.NETWORK}-`;
+            const files = fs.readdirSync("deployments")
+              .filter((f) => f.startsWith(prefix) && f.endsWith(".json"))
+              .map((f) => `deployments/${f}`)
+              .map((f) => ({ f, block: Number(JSON.parse(fs.readFileSync(f, "utf8")).deployBlock ?? -1) }))
+              .sort((a, b) => b.block - a.block);
+            if (files[0]) process.stdout.write(files[0].f);
+          ')
           [ -n "$file" ] || { echo "::error::No deployment record for ${NETWORK}"; exit 1; }
+          echo "Newest ${NETWORK} record: $file"
           node -e '
             const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
             const c = r.contracts;

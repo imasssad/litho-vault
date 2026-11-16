@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -55,6 +56,37 @@ export function versionedRecordPath(target: Pick<NetworkTarget, "label" | "chain
   const safe = version.trim().replace(/[^A-Za-z0-9._-]/g, "-");
   if (!safe) throw new Error("A versioned deployment record needs a version");
   return path.join(deploymentsDir(), `${target.label}-${target.chainId}-${safe}.json`);
+}
+
+/**
+ * The newest deployment record for a chain, or the canonical one when there is only the first.
+ *
+ * Since a chain can carry several deployments, the file a step wants is rarely the fixed
+ * `<label>-<chainId>.json`: that name belongs to the *first* deployment on the chain, which after a
+ * release is the old one. Verifying or publishing the deployment that was just made means the
+ * newest record, chosen by the block its factory went in, not by the file name.
+ */
+export function newestRecordPath(target: Pick<NetworkTarget, "label" | "chainId">): string {
+  const dir = deploymentsDir();
+  const prefix = `${target.label}-${target.chainId}`;
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir).filter((f) => f === `${prefix}.json` || f.startsWith(`${prefix}-`));
+  } catch {
+    return recordPath(target);
+  }
+  const candidates = names
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => path.join(dir, f))
+    .map((file) => {
+      try {
+        return { file, deployBlock: Number(JSON.parse(readFileSync(file, "utf8")).deployBlock ?? -1) };
+      } catch {
+        return { file, deployBlock: -1 };
+      }
+    })
+    .sort((a, b) => b.deployBlock - a.deployBlock);
+  return candidates[0]?.file ?? recordPath(target);
 }
 
 /** The release this deployment is, for naming its record: the tag in CI, else the commit. */

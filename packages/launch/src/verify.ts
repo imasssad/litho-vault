@@ -157,6 +157,10 @@ export async function writeSourceBundles(record: DeploymentRecord, dir: string) 
   for (const key of Object.keys(SYSTEM_CONTRACTS) as SystemContract[]) {
     const { name, source } = SYSTEM_CONTRACTS[key];
     const entry = record.contracts[key];
+    // A record from an earlier release does not have every contract this build knows about:
+    // v1.0.1 predates SpendOracle. Bundle what the record actually holds rather than throwing,
+    // so an older deployment can still be verified and its sources resubmitted.
+    if (!entry) continue;
     const args = entry.constructorArgs.length ? coder.encode(entry.constructorArgs.map(() => "address"), entry.constructorArgs) : "0x";
     const file = path.join(dir, `${name}.standard-input.json`);
     await writeFile(file, `${JSON.stringify({ address: entry.address, ...standardJsonInput(source, name), constructorArguments: args }, null, 2)}\n`);
