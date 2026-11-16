@@ -33,7 +33,14 @@ export function ImportVault() {
     try {
       const vault = new LithoVault(a, { provider: readProvider });
       if (!(await vault.isVault())) return setError("This address is not a Litho Vault on this network");
-      if (!confirming && factory && !(await creatingFactory(a, config.chain.id, readProvider))) {
+      // The factory this app is configured with, then every other one published for the chain. The
+      // configured one has to come first: a chain with no published deployment (a local chain, or
+      // one configured by hand) has an empty history, and asking only the history would call every
+      // vault there unknown.
+      const ours = factory
+        ? (await factory.isAccount(a)) || Boolean(await creatingFactory(a, config.chain.id, readProvider))
+        : true;
+      if (!confirming && factory && !ours) {
         setUnofficial(a);
         return setWarning(
           "This vault was not created by this network's official factory. Its code may differ from the audited vault; only add it if you know where it came from.",
