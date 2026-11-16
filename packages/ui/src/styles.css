@@ -1870,6 +1870,14 @@ a.btn {
   font-variant-numeric: tabular-nums;
 }
 
+/* The on-chain amount under a converted total: present but secondary, because the converted
+   figure rests on a configured rate while this one is what the chain actually holds. */
+.stat-sub {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
 .waiting-list,
 .contact-list {
   list-style: none;

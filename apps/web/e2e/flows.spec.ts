@@ -369,9 +369,37 @@ test.describe("Litho Vault main flows", () => {
     await bob.getByTestId("import-submit").click();
     await bob.waitForURL(new RegExp(`#/v/${toLithoAddress(vault)}`));
     await bob.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
-    await expect(bob.getByTestId("dashboard-total")).toHaveText("2 LITHO");
+    // The headline is the total in the display currency, with the on-chain amount beneath it:
+    // 2 LITHO at the configured $8.82 rate.
+    await expect(bob.getByTestId("dashboard-total")).toHaveText("$17.64");
+    await expect(bob.getByTestId("dashboard-total-native")).toHaveText("2 LITHO");
     await expect(bob.getByTestId("dashboard-waiting-count")).toHaveText("1");
     await expect(bob.getByTestId("dashboard-waiting")).toContainText("Ops vault · proposal #1");
+  });
+
+  test("the display currency switch converts the dashboard total and survives a reload", async ({ browser }) => {
+    // LAX is a fixed peg resolved locally, so this exercises the picker end to end without
+    // depending on an exchange-rate API: a test that reached the network would flake offline and,
+    // worse, would pass for the wrong reason when the engine fell back to USD.
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 1, "Currency vault");
+    await fund(vault, "2");
+    await alice.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
+    await expect(alice.getByTestId("dashboard-total")).toHaveText("$17.64");
+
+    await alice.goto("/#/settings");
+    await alice.getByTestId("currency-select").selectOption("LAX");
+    // 1 LAX = $1.001, so the same holding reads slightly lower in LAX than in dollars.
+    await expect(alice.getByTestId("currency-hint")).toContainText("not a live market price");
+
+    await alice.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
+    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6017.62");
+    // The on-chain amount is unchanged by a display setting, and still shown.
+    await expect(alice.getByTestId("dashboard-total-native")).toHaveText("2 LITHO");
+
+    // The pick is remembered, so a reload does not quietly revert to dollars.
+    await alice.reload();
+    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6017.62");
   });
 
   test("known contracts and tokens: listed in Settings, a token picked by name for a transfer", async ({ browser }) => {

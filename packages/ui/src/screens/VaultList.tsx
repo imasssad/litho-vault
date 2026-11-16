@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { loadDashboard, useApp, useAsync, type VaultSummary } from "@litho-vault/app-core";
+import {
+  formatWeiAsFiat,
+  loadDashboard,
+  priceBasis,
+  useApp,
+  useAsync,
+  useDisplayCurrency,
+  type VaultSummary,
+} from "@litho-vault/app-core";
 import { displayAccount, shortAccount, type VaultCreatedEvent } from "@litho-vault/sdk";
 import { AddressText, Amount, Badge, Button, Card, Empty, ErrorText, Identicon, Loading, NotDeployedNotice } from "../components/common";
 import { Link, navigate, vaultPath } from "../router";
@@ -9,6 +17,8 @@ export function VaultList() {
   const vaults = userData.vaults.filter((v) => v.chainId === config.chain.id);
   const [scan, setScan] = useState(false);
   const me = session?.address ?? null;
+  // Subscribing here is what re-renders every figure below when the currency changes in Settings.
+  useDisplayCurrency();
   // One view across all vaults (additional scope #14): balances, open proposals, what waits for you.
   const dashboard = useAsync(() => loadDashboard(readProvider, vaults, me), [vaults.map((v) => v.address).join(), me], 30_000);
   const summary = new Map<string, VaultSummary>((dashboard.data?.vaults ?? []).map((v) => [v.address.toLowerCase(), v]));
@@ -36,9 +46,16 @@ export function VaultList() {
         <div className="stat-row" data-testid="dashboard">
           <div className="stat-tile">
             <span className="stat-label">Total in your vaults</span>
-            <span className="stat-value" data-testid="dashboard-total">
-              {dashboard.data ? <Amount value={dashboard.data.totalBalance} maxFraction={4} size={24} /> : "…"}
+            <span className="stat-value" data-testid="dashboard-total" title={priceBasis()}>
+              {dashboard.data ? formatWeiAsFiat(dashboard.data.totalBalance) : "…"}
             </span>
+            {dashboard.data && (
+              // The native amount stays on screen: it is the figure that is actually on chain,
+              // and the converted one rests on a configured rate rather than a market.
+              <span className="stat-sub" data-testid="dashboard-total-native">
+                <Amount value={dashboard.data.totalBalance} maxFraction={4} size={13} />
+              </span>
+            )}
           </div>
           <div className="stat-tile">
             <span className="stat-label">Vaults</span>

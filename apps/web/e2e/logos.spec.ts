@@ -44,7 +44,8 @@ test("every amount carries its coin's mark, and LITHO's is the picture, not a le
   expect(await balanceLogo.evaluate((img: HTMLImageElement) => img.naturalWidth), "LITHO's mark did not decode on the balance").toBeGreaterThan(0);
   await expect(page.getByTestId("vault-header").locator("img.coin-icon-logo")).toHaveCount(1);
   await page.goto("/#/");
-  await expect(page.getByTestId("dashboard-total").locator("img.coin-icon-logo")).toHaveCount(1);
+  // The mark belongs to the on-chain amount, which now sits under the converted total.
+  await expect(page.getByTestId("dashboard-total-native").locator("img.coin-icon-logo")).toHaveCount(1);
 
   // A token with no bundled mark gets the lettered coin -- never a broken image.
   await page.goto("/#/settings");
