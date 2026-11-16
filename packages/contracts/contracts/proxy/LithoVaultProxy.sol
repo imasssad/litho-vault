@@ -18,6 +18,7 @@ pragma solidity 0.8.36;
 /// signers approved. Nothing outside the signer set can reach it, which keeps the property the
 /// original design existed to protect while dropping the part that was merely a side effect of
 /// EIP-1167: that the signers could not either.
+// slither-disable-next-line locked-ether
 contract LithoVaultProxy {
     /// @dev keccak256("eip1967.proxy.implementation") - 1. The standard slot, derived so it cannot
     /// collide with the account's own sequentially-allocated storage.

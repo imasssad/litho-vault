@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ContractFactory, JsonRpcProvider, Wallet } from "ethers";
+import { ContractFactory, JsonRpcProvider, Wallet, ZeroAddress } from "ethers";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
@@ -48,8 +48,16 @@ export default async function globalSetup() {
   const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json", [freezeGuard]);
   const recoveryGuard = await deploy("guards/RecoveryGuard.sol/RecoveryGuard.json");
   const spendOracle = await deploy("helpers/SpendOracle.sol/SpendOracle.json");
-  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [aiGuard, recoveryGuard, spendOracle]);
-  const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation]);
+  const signatureOracle = await deploy("helpers/SignatureOracle.sol/SignatureOracle.json");
+  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [
+    aiGuard,
+    recoveryGuard,
+    spendOracle,
+    signatureOracle,
+  ]);
+  // No registry on the e2e chain: these vaults accept any implementation their signers approve, so
+  // the browser tests exercise the app rather than the publication step.
+  const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation, ZeroAddress]);
   const lens = await deploy("LithoVaultLens.sol/LithoVaultLens.json");
   const token = await deploy("test/Mocks.sol/MockToken.json");
   const recorder = await deploy("test/Mocks.sol/CallRecorder.json");

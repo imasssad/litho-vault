@@ -105,6 +105,7 @@ contract LithoVaultAccount is
     ) external {
         if (_initialized) revert AlreadyInitialized();
         _initialized = true;
+        // slither-disable-next-line missing-zero-check
         implementationRegistry = implementationRegistry_;
         if (signers.length == 0 || signers.length != types.length) revert InvalidThreshold();
         for (uint256 i; i < signers.length; ++i) {
@@ -577,6 +578,7 @@ contract LithoVaultAccount is
     /// exists so the registry is a rail the vault opts into rather than a gate held over it: no
     /// party outside the signer set can pin this vault to a list, and none can stop it leaving one.
     function setImplementationRegistry(address registry) external onlySelf {
+        // slither-disable-next-line missing-zero-check
         implementationRegistry = registry;
         _bumpEpoch();
         emit ImplementationRegistryChanged(registry);

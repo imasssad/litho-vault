@@ -1,6 +1,7 @@
 import { Contract, getAddress, type JsonRpcProvider, type Log } from "ethers";
 import {
   LithoVaultAccountAbi,
+  VAULT_PROXY_RUNTIME,
   accountInterface,
   aiGuardInterface,
   factoryInterface,
@@ -53,6 +54,46 @@ export function redactUrls(text: string): string {
 /** EIP-1167 runtime code of a clone of `implementation`. */
 export function cloneRuntime(implementation: string): string {
   return `0x363d3d373d3d3d363d73${implementation.slice(2).toLowerCase()}5af43d82803e903d91602b57fd5bf3`;
+}
+
+/**
+ * Whether `code` is a vault this factory could have created.
+ *
+ * Two shapes exist on chain and the check has to accept both:
+ *
+ *   clone  -- EIP-1167, the implementation inside the bytecode, so the code itself names the
+ *             version and must match this factory's implementation exactly.
+ *   proxy  -- ERC-1967, the implementation in STORAGE. Every proxy therefore has identical runtime
+ *             code, and matching it is the whole of the code check. The implementation a proxy
+ *             currently runs is mutable by design -- its signers can change it by proposal -- so it
+ *             is tracked as state, not folded into a verdict about the code.
+ *
+ * Before this, any vault from a proxy factory was recorded as code_ok = 0, i.e. flagged as not
+ * being one of ours at all.
+ */
+export function vaultCodeOk(code: string, implementation: string): boolean {
+  const lower = code.toLowerCase();
+  if (lower === cloneRuntime(implementation)) return true;
+  return withoutMetadata(lower) === withoutMetadata(VAULT_PROXY_RUNTIME);
+}
+
+/**
+ * A contract's runtime code without Solidity's appended CBOR metadata.
+ *
+ * The metadata ends in the IPFS hash of the source, so editing a COMMENT in LithoVaultProxy.sol
+ * changes it. Comparing whole bytecode would therefore mark every vault on the chain as
+ * unverified the next time someone touches a doc comment, and a monitoring service that cries wolf
+ * is worse than one that says nothing. The last two bytes give the metadata's own length, which is
+ * how the compiler intends it to be skipped.
+ *
+ * Clones are compared whole, because their 45 bytes carry no metadata at all.
+ */
+export function withoutMetadata(code: string): string {
+  const hex = code.toLowerCase().replace(/^0x/, "");
+  if (hex.length < 4) return hex;
+  const declared = Number.parseInt(hex.slice(-4), 16) * 2;
+  if (!Number.isFinite(declared) || declared <= 0 || declared + 4 > hex.length) return hex;
+  return hex.slice(0, hex.length - declared - 4);
 }
 
 function jsonArgs(parsed: { fragment: { inputs: readonly { name: string }[] }; args: readonly unknown[] }): Record<string, unknown> {
@@ -271,7 +312,7 @@ export class Indexer {
     // of the factory that emitted this log, not of whichever factory happens to be newest.
     const implementation = await this.implementationOf(getAddress(log.address));
     const code = await provider.getCode(account, log.blockNumber);
-    const codeOk = code.toLowerCase() === cloneRuntime(implementation) ? 1 : 0;
+    const codeOk = vaultCodeOk(code, implementation) ? 1 : 0;
     const ts = await this.timestamp(log.blockNumber);
     const args = jsonArgs(parsed);
     store.transaction(() => {

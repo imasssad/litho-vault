@@ -40,6 +40,7 @@ contract LithoVaultFactory {
     constructor(address implementation_, address implementationRegistry_) {
         if (implementation_.code.length == 0) revert InvalidImplementation();
         implementation = implementation_;
+        // slither-disable-next-line missing-zero-check
         implementationRegistry = implementationRegistry_;
     }
 

@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ContractFactory, JsonRpcProvider, Wallet } from "ethers";
+import { ContractFactory, JsonRpcProvider, Wallet, ZeroAddress } from "ethers";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
@@ -43,8 +43,14 @@ export default async function globalSetup() {
   const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json", [freezeGuard]);
   const recoveryGuard = await deploy("guards/RecoveryGuard.sol/RecoveryGuard.json");
   const spendOracle = await deploy("helpers/SpendOracle.sol/SpendOracle.json");
-  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [aiGuard, recoveryGuard, spendOracle]);
-  const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation]);
+  const signatureOracle = await deploy("helpers/SignatureOracle.sol/SignatureOracle.json");
+  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [
+    aiGuard,
+    recoveryGuard,
+    spendOracle,
+    signatureOracle,
+  ]);
+  const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation, ZeroAddress]);
   provider.destroy();
 
   const env = {

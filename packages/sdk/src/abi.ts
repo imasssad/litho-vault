@@ -22,7 +22,7 @@ export {
   SignatureOracleAbi,
   VaultImplementationRegistryAbi,
 };
-export { BATCH_SIMULATOR_RUNTIME } from "./generated/contracts";
+export { BATCH_SIMULATOR_RUNTIME, VAULT_PROXY_RUNTIME } from "./generated/contracts";
 
 export const ERC20_ABI = [
   "function name() view returns (string)",

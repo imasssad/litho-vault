@@ -18,6 +18,7 @@ const contracts = {
   FreezeGuard: "guards/FreezeGuard.sol/FreezeGuard.json",
   SignatureOracle: "helpers/SignatureOracle.sol/SignatureOracle.json",
   VaultImplementationRegistry: "proxy/VaultImplementationRegistry.sol/VaultImplementationRegistry.json",
+  LithoVaultProxy: "proxy/LithoVaultProxy.sol/LithoVaultProxy.json",
   BatchSimulator: "tools/BatchSimulator.sol/BatchSimulator.json",
 };
 
@@ -28,7 +29,14 @@ for (const [name, file] of Object.entries(contracts)) {
 }
 const simulator = JSON.parse(await readFile(path.join(artifacts, contracts.BatchSimulator), "utf8"));
 body += `/** Runtime code placed at a vault's address by a state-override eth_call (see simulate.ts). */\n`;
-body += `export const BATCH_SIMULATOR_RUNTIME = "${simulator.deployedBytecode}";\n`;
+body += `export const BATCH_SIMULATOR_RUNTIME = "${simulator.deployedBytecode}";\n\n`;
+
+// Every vault proxy has the SAME runtime code: its implementation lives in storage, not bytecode.
+// So this one constant identifies any vault created by a proxy factory, which is what the indexer
+// needs to verify a vault's code without being told which version it runs.
+const proxy = JSON.parse(await readFile(path.join(artifacts, contracts.LithoVaultProxy), "utf8"));
+body += `/** Runtime code of every LithoVaultProxy: the implementation is in storage, so it is identical for all vaults. */\n`;
+body += `export const VAULT_PROXY_RUNTIME = "${proxy.deployedBytecode}";\n`;
 
 await mkdir(path.dirname(out), { recursive: true });
 await writeFile(out, body);
