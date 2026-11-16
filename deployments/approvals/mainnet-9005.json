@@ -15,8 +15,8 @@
     "acceptedRisks": [
       "No independent audit has accepted this build. Autha is an independent auditor, but their only returned disposition (AUTHA-LVT-R1-20261115) is NOT ACCEPTED for the previous build, and the LVT-R2 submission answering it is still under review. audit.external is recorded as false for that reason, not because the auditor is internal.",
       "The Lithosphere Foundation (chain owner) and AMIR (technical approver) sign-offs that approved v1.0.1 on 2026-10-18 were NOT obtained for this build. Both approvals below are the repository owner's own, given on their own authority.",
-      "Autha's LVT-01 acceptance criterion also requires a chain-9005 agent scan (agent-scan.json) and the narrowing or revocation of any agent meeting the precondition. That scan has not been run: no build host has had a route to rpc-mainnet.litho.ai. Live exposure on the deployed v1.0.1 system is therefore uninventoried at the time of this deployment.",
-      "Deploying new contracts does not migrate existing vaults. The vault on chain 9005 continues to run v1.0.1, which carries LV-01, LV-02, LV-03, LVT-01, LVT-02 and LVT-03 open. Each vault's signers must migrate it before any fix below reaches their funds."
+      "Autha's LVT-01 acceptance criterion also requires a chain-9005 agent scan (agent-scan.json) and the narrowing or revocation of any agent meeting the precondition. That scan had NOT been run when this deployment was approved and made -- no build host then had a route to rpc-mainnet.litho.ai -- so live exposure on the deployed v1.0.1 system was uninventoried at the time of this deployment, and this approval was given accepting that. It has since been run, on 2026-11-16, from GitHub Actions (.github/workflows/agent-scan.yml): chain 9005 at head block 14623774, six vaults across both factories, no agent holding an opaque selector, so the precondition is met nowhere and no agent needed narrowing or revoking. See agent-scan.json and AUTHA_REVIEW_REPLY_LVT-R2.md section 3. This paragraph records both the state at approval and the later result rather than replacing one with the other.",
+      "Deploying new contracts does not migrate existing vaults. The agent scan since established that chain 9005 carries six vaults, all six created by the v1.0.1 factory and none yet by v1.2.0's; every one of them continues to run v1.0.1, which carries LV-01, LV-02, LV-03, LVT-01, LVT-02 and LVT-03 open. Each vault's signers must migrate it before any fix below reaches their funds. Accounts are EIP-1167 clones of a fixed implementation, so there is no upgrade path and no key that could apply these fixes for them: see MIGRATION_PLAN.md."
     ],
     "acceptedBy": "imasssad (repository owner)",
     "acceptedOn": "2026-11-16"
@@ -26,7 +26,7 @@
     "fundedBy": "imasssad (developer), from a Thanos Wallet account"
   },
   "deploymentPlan": {
-    "document": "docs/LAUNCH_RUNBOOK.md §5 and the deploy workflow (Actions → deploy, network mainnet, from tag v1.2.0). Fixes in this build: Autha LVT-01 to LVT-06 and the source-review items AV-01, AV-02, AV-05, LV-01, LV-02, documented in docs/AUTHA_REVIEW_REPLY_LVT-R2.md.",
+    "document": "docs/LAUNCH_RUNBOOK.md \u00a75 and the deploy workflow (Actions \u2192 deploy, network mainnet, from tag v1.2.0). Fixes in this build: Autha LVT-01 to LVT-06 and the source-review items AV-01, AV-02, AV-05, LV-01, LV-02, documented in docs/AUTHA_REVIEW_REPLY_LVT-R2.md.",
     "approvedOn": "2026-11-16"
   },
   "initialSettings": {
