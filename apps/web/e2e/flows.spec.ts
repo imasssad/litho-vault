@@ -223,6 +223,7 @@ test.describe("Litho Vault main flows", () => {
   });
 
   test("adding a trading agent sets the account-wide limit that bounds it, and says why", async ({ browser }) => {
+    test.setTimeout(180_000); // creates a vault and then executes a six-call batch
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 1);
     const router = "0x2222222222222222222222222222222222222222";
@@ -244,9 +245,18 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("trading-agent-warning").first()).toContainText("account-wide limit");
 
     await alice.getByTestId("propose-trading-agent").click();
-    await expect(alice.getByTestId("review-action")).toHaveText("Configuration change");
+    // Six self-calls, atomically: add the signer, its permission, the router at level 2, the
+    // selector, the account-wide limit and the agent's own cap. The count is asserted because
+    // dropping any one of them is how this configuration goes wrong.
+    await expect(alice.getByTestId("review-action")).toHaveText("Batch of 6 × Configuration change");
+    // Granting level 2 is dangerous enough that the review refuses to proceed on a warning alone:
+    // the signer has to tick the acknowledgement, which is the behaviour we want here.
+    await expect(alice.getByTestId("confirm-propose")).toBeDisabled();
+    await alice.getByTestId("acknowledge").check();
     await alice.getByTestId("confirm-propose").click();
     await alice.waitForURL(/\/proposals\/\d+/);
+    // The proposal page says what level 2 costs, in the same terms the Agents screen used.
+    await expect(alice.getByText(/calldata the vault cannot account for/)).toBeVisible();
     await alice.getByTestId("execute").click();
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
 
