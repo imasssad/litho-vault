@@ -45,12 +45,31 @@ describe("01 · Factory and initialization", function () {
   });
 
   it("refuses an implementation or guards without code", async function () {
-    const { implementation, spendOracle, deployer } = await loadFixture(systemFixture);
+    const { implementation, spendOracle, signatureOracle, deployer } = await loadFixture(systemFixture);
     const Factory = await ethers.getContractFactory("LithoVaultFactory");
-    await expect(Factory.deploy(deployer.address)).to.be.revertedWithCustomError(Factory, "InvalidImplementation");
+    await expect(Factory.deploy(deployer.address, ethers.ZeroAddress)).to.be.revertedWithCustomError(
+      Factory,
+      "InvalidImplementation",
+    );
     const Account = await ethers.getContractFactory("LithoVaultAccount");
     await expect(
-      Account.deploy(deployer.address, await implementation.getAddress(), await spendOracle.getAddress()),
+      Account.deploy(
+        deployer.address,
+        await implementation.getAddress(),
+        await spendOracle.getAddress(),
+        await signatureOracle.getAddress(),
+      ),
+    ).to.be.revertedWithCustomError(implementation, "NotAuthorized");
+
+    // The signature oracle is checked too, and by the base constructor, so it is rejected before
+    // the guards are even looked at. A vault wired to a verifier without code could not approve.
+    await expect(
+      Account.deploy(
+        await implementation.getAddress(),
+        await implementation.getAddress(),
+        await spendOracle.getAddress(),
+        deployer.address,
+      ),
     ).to.be.revertedWithCustomError(implementation, "NotAuthorized");
   });
 
@@ -70,11 +89,12 @@ describe("01 · Factory and initialization", function () {
 
   it("cannot be initialized twice, and the implementation is locked", async function () {
     const { account, implementation, alice } = await loadFixture(baseFixture);
-    await expect(account.initialize([alice.address], [SignerType.KEY], 1, 1)).to.be.revertedWithCustomError(
-      account,
-      "AlreadyInitialized",
-    );
-    await expect(implementation.initialize([alice.address], [SignerType.KEY], 1, 1)).to.be.revertedWithCustomError(
+    await expect(
+      account.initialize([alice.address], [SignerType.KEY], 1, 1, ethers.ZeroAddress),
+    ).to.be.revertedWithCustomError(account, "AlreadyInitialized");
+    await expect(
+      implementation.initialize([alice.address], [SignerType.KEY], 1, 1, ethers.ZeroAddress),
+    ).to.be.revertedWithCustomError(
       implementation,
       "AlreadyInitialized",
     );

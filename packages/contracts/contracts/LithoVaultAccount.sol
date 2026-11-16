@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.36;
 
-import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
 import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
@@ -25,17 +24,25 @@ import {AITransactionGuard} from "./guards/AITransactionGuard.sol";
 import {FreezeGuard} from "./guards/FreezeGuard.sol";
 import {RecoveryGuard} from "./guards/RecoveryGuard.sol";
 import {SpendOracle} from "./helpers/SpendOracle.sol";
+import {SignatureOracle} from "./helpers/SignatureOracle.sol";
 import {AgentGuard} from "./modules/AgentGuard.sol";
 import {BudgetGuard} from "./modules/BudgetGuard.sol";
 import {SignatureValidator} from "./modules/SignatureValidator.sol";
 import {TimelockGuard} from "./modules/TimelockGuard.sol";
+import {IVaultImplementationRegistry} from "./interfaces/IVaultImplementationRegistry.sol";
 
 /// @title LithoVaultAccount
 /// @notice LEP100-15 multisignature smart account for Lithosphere (EVM profile).
-/// @dev Deployed as EIP-1167 clones by LithoVaultFactory: each clone forwards to this one fixed
-/// implementation, which cannot be changed (no upgrade mechanism). Proposals can only CALL; this
-/// contract contains no DELEGATECALL, CALLCODE or SELFDESTRUCT. Every configuration change is a
-/// self-call that must pass the same proposal, approval, timelock and execution lifecycle as a payment.
+/// @dev Deployed behind an ERC-1967 proxy (LithoVaultProxy) by LithoVaultFactory, so a vault
+/// keeps ONE ADDRESS for its whole life and takes a new contract version in place. The
+/// implementation is repointed only by `upgradeTo`, which is `onlySelf`: a proposal at this
+/// vault's own threshold, delayed by the timelock, voiding every pending proposal. No owner, no
+/// admin and no key outside the signer set can reach it.
+///
+/// Proposals can only CALL; this contract contains no DELEGATECALL, CALLCODE or SELFDESTRUCT (the
+/// proxy's delegatecall is the proxy's, and its target is only ever changed by the rule above).
+/// Every configuration change is a self-call that must pass the same proposal, approval, timelock
+/// and execution lifecycle as a payment.
 contract LithoVaultAccount is
     SignatureValidator,
     TimelockGuard,
@@ -56,16 +63,29 @@ contract LithoVaultAccount is
     /// still stay under the EIP-170 deployment limit.
     SpendOracle public immutable spendOracle;
 
+    /// @notice Registry consulted before accepting a new implementation, or address(0) to accept
+    /// any. Set by the factory at creation and changeable only by this vault's own signers.
+    address public implementationRegistry;
+
     error AIAssessmentRequired(); // LEP15_AI_REQUIRED / LEP15_AI_ASSESSMENT_EXPIRED
     error AIRiskTooHigh(); // LEP15_AI_RISK_EXCEEDED
     error AccountFrozen(); // LEP15_FROZEN: emergency freeze, only configuration changes run
     error InvalidRecoveryConfig();
+    error InvalidImplementation();
+    error UnknownImplementation(); // the registry this vault trusts has not published it
+    error SameImplementation();
+
+    event Upgraded(address indexed implementation);
+    event ImplementationRegistryChanged(address registry);
 
     /// @dev Locks the implementation contract; clones are initialized by the factory. Clones share
     /// the implementation's code, so they share these immutable guard addresses.
-    constructor(AITransactionGuard aiGuard_, RecoveryGuard recoveryGuard_, SpendOracle spendOracle_)
-        EIP712("LithoVault", "1")
-    {
+    constructor(
+        AITransactionGuard aiGuard_,
+        RecoveryGuard recoveryGuard_,
+        SpendOracle spendOracle_,
+        SignatureOracle signatureOracle_
+    ) SignatureValidator(signatureOracle_) {
         if (
             address(aiGuard_).code.length == 0 || address(recoveryGuard_).code.length == 0
                 || address(spendOracle_).code.length == 0
@@ -80,10 +100,12 @@ contract LithoVaultAccount is
         address[] calldata signers,
         SignerType[] calldata types,
         uint256 threshold_,
-        uint256 minHumanApprovals_
+        uint256 minHumanApprovals_,
+        address implementationRegistry_
     ) external {
         if (_initialized) revert AlreadyInitialized();
         _initialized = true;
+        implementationRegistry = implementationRegistry_;
         if (signers.length == 0 || signers.length != types.length) revert InvalidThreshold();
         for (uint256 i; i < signers.length; ++i) {
             _addSigner(signers[i], types[i]);
@@ -414,13 +436,9 @@ contract LithoVaultAccount is
 
     function _approveWithSignatures(uint256 id, SignerSignature[] calldata signatures) internal {
         _requireOpen(id);
-        bytes32 digest = approvalDigest(id);
-        address previous;
+        _checkSignatures(approvalDigest(id), signatures);
         for (uint256 i; i < signatures.length; ++i) {
             address signer = signatures[i].signer;
-            if (signer <= previous) revert UnsortedSignatures();
-            previous = signer;
-            if (!_isValidSignatureOf(signer, digest, signatures[i].signature)) revert InvalidSignature(signer);
             if (isApproved[id][signer] || approvalRevoked[id][signer]) continue;
             _approveAs(id, signer);
         }
@@ -503,6 +521,67 @@ contract LithoVaultAccount is
     }
 
     /// @dev Emergency actions that only reduce what the account can do run without a timelock.
+    // =============================================================================================
+    // Upgrades (the vault's address never changes)
+    // =============================================================================================
+
+    /// @dev keccak256("eip1967.proxy.implementation") - 1, matching LithoVaultProxy.
+    bytes32 private constant _IMPLEMENTATION_SLOT = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
+
+    /// @notice The implementation this vault currently runs, read from the ERC-1967 slot.
+    function implementation() public view returns (address impl) {
+        assembly {
+            impl := sload(_IMPLEMENTATION_SLOT)
+        }
+    }
+
+    /// @notice Take a new contract version. The vault's address does not change.
+    ///
+    /// @dev `onlySelf` carries the whole authorisation model: this can only arrive as a proposal
+    /// that met this vault's threshold and minimum human approvals, waited out
+    /// `selfCallDelay[upgradeTo]` (or `defaultDelay`), and was visible on the review screen the
+    /// whole time. There is no admin path and no privileged key.
+    ///
+    /// Refused while the vault is frozen. A freeze otherwise stops only calls that leave the
+    /// account, which would have let a quorum swap the implementation during an emergency and so
+    /// skip the freeze-lift delay entirely. The emergency brake has to hold the most powerful
+    /// action in the contract, so the order is: lift the freeze, wait its delay, then upgrade.
+    ///
+    /// Every pending proposal is voided by `_bumpEpoch()`: they were reviewed against different
+    /// code, so re-approval under the new version is required rather than optional.
+    function upgradeTo(address newImplementation) external onlySelf {
+        if (newImplementation.code.length == 0) revert InvalidImplementation();
+        if (newImplementation == implementation()) revert SameImplementation();
+        _requireNotFrozen();
+
+        address registry = implementationRegistry;
+        if (registry != address(0) && !IVaultImplementationRegistry(registry).isPublishedImplementation(newImplementation))
+        {
+            revert UnknownImplementation();
+        }
+
+        assembly {
+            sstore(_IMPLEMENTATION_SLOT, newImplementation)
+        }
+        _bumpEpoch();
+        emit Upgraded(newImplementation);
+    }
+
+    function _requireNotFrozen() private view {
+        if (aiGuard.freezeGuard().isFrozen(address(this))) revert AccountFrozen();
+    }
+
+    /// @notice Choose which registry, if any, this vault will accept implementations from.
+    ///
+    /// @dev address(0) accepts any implementation the signers approve, which is Safe's model. This
+    /// exists so the registry is a rail the vault opts into rather than a gate held over it: no
+    /// party outside the signer set can pin this vault to a list, and none can stop it leaving one.
+    function setImplementationRegistry(address registry) external onlySelf {
+        implementationRegistry = registry;
+        _bumpEpoch();
+        emit ImplementationRegistryChanged(registry);
+    }
+
     function _isProtective(bytes4 selector) internal pure override returns (bool) {
         return selector == this.cancel.selector || selector == this.cancelRecovery.selector
             || selector == this.revokeAgent.selector;

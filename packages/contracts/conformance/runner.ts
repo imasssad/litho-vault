@@ -106,6 +106,8 @@ interface System {
   aiGuard: Contract;
   recoveryGuard: Contract;
   spendOracle: Contract;
+  signatureOracle: Contract;
+  registry: Contract;
   factory: Contract;
   implementation: Contract;
   lens: Contract;
@@ -128,12 +130,16 @@ export async function deployConformanceSystem(): Promise<System> {
   const aiGuard = await d("AITransactionGuard", [await freezeGuard.getAddress()]);
   const recoveryGuard = await d("RecoveryGuard");
   const spendOracle = await d("SpendOracle");
+  const signatureOracle = await d("SignatureOracle");
   const implementation = await d("LithoVaultAccount", [
     await aiGuard.getAddress(),
     await recoveryGuard.getAddress(),
     await spendOracle.getAddress(),
+    await signatureOracle.getAddress(),
   ]);
-  const factory = await d("LithoVaultFactory", [await implementation.getAddress()]);
+  const registry = await d("VaultImplementationRegistry", [signers[0]!.address]);
+  await (await registry.publish!(await implementation.getAddress(), "conformance")).wait();
+  const factory = await d("LithoVaultFactory", [await implementation.getAddress(), await registry.getAddress()]);
   const lens = await d("LithoVaultLens");
   const recorder = await d("CallRecorder");
   const token = await d("MockToken");
@@ -144,6 +150,8 @@ export async function deployConformanceSystem(): Promise<System> {
     aiGuard,
     recoveryGuard,
     spendOracle,
+    signatureOracle,
+    registry,
     factory,
     implementation,
     lens,

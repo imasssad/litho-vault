@@ -22,8 +22,11 @@ const SECP256K1_N = BigInt("0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBF
 describe("04 · Off-chain signatures, replay protection and contract signers", function () {
   it("computes the same EIP-712 domain a wallet uses", async function () {
     const { account } = await loadFixture(baseFixture);
-    // ERC-5267: wallets read the domain from eip712Domain().
-    const d = await account.eip712Domain();
+    // ERC-5267: wallets read the domain from eip712Domain(). It lives on the signature oracle
+    // now rather than on the account (the account was at the EIP-170 limit), reached through the
+    // account's own signatureOracle() so a caller still only needs the vault address to find it.
+    const oracle = await ethers.getContractAt("SignatureOracle", await account.signatureOracle());
+    const d = await oracle.eip712Domain(await account.getAddress());
     const expected = await approvalDomain(account);
     expect([d.name, d.version, d.chainId, d.verifyingContract]).to.deep.equal([
       expected.name,
@@ -39,9 +42,12 @@ describe("04 · Off-chain signatures, replay protection and contract signers", f
     // (generated and cross-checked by packages/sdk/test/signing-vectors.test.ts).
     const shared = JSON.parse(readFileSync(join(__dirname, "..", "conformance", "lep100-15.signing-vectors.json"), "utf8"));
     const { account } = await loadFixture(baseFixture);
-    expect(await account.CALL_TYPEHASH()).to.equal(shared.types.typehashes.Call);
-    expect(await account.APPROVAL_TYPEHASH()).to.equal(shared.types.typehashes.Approval);
-    const d = await account.eip712Domain();
+    // The typehashes live in SignatureOracle now (the account was at the EIP-170 limit), so the
+    // conformance vectors are pinned to the oracle the account actually uses, read off the account.
+    const oracle = await ethers.getContractAt("SignatureOracle", await account.signatureOracle());
+    expect(await oracle.CALL_TYPEHASH()).to.equal(shared.types.typehashes.Call);
+    expect(await oracle.APPROVAL_TYPEHASH()).to.equal(shared.types.typehashes.Approval);
+    const d = await oracle.eip712Domain(await account.getAddress());
     expect([d.name, d.version]).to.deep.equal([shared.vectors[0].domain.name, shared.vectors[0].domain.version]);
   });
 

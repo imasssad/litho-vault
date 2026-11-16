@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { ContractFactory, getAddress, type Provider, type Signer } from "ethers";
+import { Contract, ContractFactory, getAddress, type Provider, type Signer } from "ethers";
 import { REPO_ROOT, SYSTEM_CONTRACTS, buildFingerprint, codeHash, loadArtifact, type SystemContract } from "./artifacts";
 import type { NetworkTarget } from "./network";
 
@@ -128,8 +128,23 @@ export async function deploySystem(target: NetworkTarget, provider: Provider, de
   const aiGuard = await deploy("aiGuard", [freezeGuard]);
   const recoveryGuard = await deploy("recoveryGuard");
   const spendOracle = await deploy("spendOracle");
-  const implementation = await deploy("implementation", [aiGuard, recoveryGuard, spendOracle]);
-  await deploy("factory", [implementation]);
+  const signatureOracle = await deploy("signatureOracle");
+  const implementation = await deploy("implementation", [aiGuard, recoveryGuard, spendOracle, signatureOracle]);
+
+  // The registry's publisher is the deployer. It can only ever append, and a vault's signers can
+  // repoint or clear it, so this key cannot upgrade, block or reach any vault (see the registry's
+  // own doc comment and docs/UPGRADEABLE_PROXY_DESIGN.md §4).
+  const deployerAddress = getAddress(await deployer.getAddress());
+  const registry = await deploy("registry", [deployerAddress]);
+
+  // Publish this release's implementation, or no vault pinned to the registry could ever take it.
+  const registryAbi = loadArtifact(SYSTEM_CONTRACTS.registry.source, SYSTEM_CONTRACTS.registry.name).abi;
+  const publishTx = await new Contract(registry, registryAbi as never, deployer).publish!(implementation, releaseVersion());
+  const publishReceipt = await publishTx.wait();
+  if (!publishReceipt || publishReceipt.status !== 1) throw new Error("Publishing the implementation failed");
+  log(`registry.publish      ${implementation}  tx ${publishReceipt.hash}`);
+
+  await deploy("factory", [implementation, registry]);
   await deploy("lens");
   return {
     schema: 1,

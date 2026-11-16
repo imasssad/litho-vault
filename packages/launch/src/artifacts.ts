@@ -8,16 +8,25 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const CONTRACTS_DIR = path.resolve(here, "../../contracts");
 export const REPO_ROOT = path.resolve(here, "../../..");
 
-/** The seven system contracts, in deployment order. */
+/** The system contracts deployed once per release, in deployment order. */
 export const SYSTEM_CONTRACTS = {
   freezeGuard: { name: "FreezeGuard", source: "contracts/guards/FreezeGuard.sol" },
   aiGuard: { name: "AITransactionGuard", source: "contracts/guards/AITransactionGuard.sol" },
   recoveryGuard: { name: "RecoveryGuard", source: "contracts/guards/RecoveryGuard.sol" },
   spendOracle: { name: "SpendOracle", source: "contracts/helpers/SpendOracle.sol" },
+  signatureOracle: { name: "SignatureOracle", source: "contracts/helpers/SignatureOracle.sol" },
   implementation: { name: "LithoVaultAccount", source: "contracts/LithoVaultAccount.sol" },
+  registry: { name: "VaultImplementationRegistry", source: "contracts/proxy/VaultImplementationRegistry.sol" },
   factory: { name: "LithoVaultFactory", source: "contracts/LithoVaultFactory.sol" },
   lens: { name: "LithoVaultLens", source: "contracts/LithoVaultLens.sol" },
 } as const;
+
+/**
+ * The vault proxy. NOT in SYSTEM_CONTRACTS because it is never deployed once: the factory deploys
+ * one per vault, so there is no singleton address to record. Its artifact is still needed, for
+ * explorer verification of every vault address and to compute predicted addresses.
+ */
+export const VAULT_PROXY = { name: "LithoVaultProxy", source: "contracts/proxy/LithoVaultProxy.sol" } as const;
 export type SystemContract = keyof typeof SYSTEM_CONTRACTS;
 
 export interface Artifact {

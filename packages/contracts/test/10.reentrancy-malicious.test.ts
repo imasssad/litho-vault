@@ -133,7 +133,7 @@ describe("10 · Reentrancy and malicious calldata", function () {
     const reinit = await proposeAndApprove(
       f.account,
       f.alice,
-      [await selfCall(f.account, "initialize", [[f.frank.address], [SignerType.KEY], 1, 1])],
+      [await selfCall(f.account, "initialize", [[f.frank.address], [SignerType.KEY], 1, 1, ethers.ZeroAddress])],
       [f.bob],
     );
     await expect(f.account.connect(f.alice).execute(reinit)).to.be.revertedWithCustomError(f.account, "CallFailed");
