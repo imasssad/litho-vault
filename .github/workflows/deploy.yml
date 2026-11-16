@@ -131,8 +131,20 @@ jobs:
       - name: Addresses for the production server
         id: rec
         run: |
-          file=$(ls deployments/${NETWORK}-*.json | head -1)
+          # The newest record on this chain, by the block its factory went in. A chain can hold
+          # several once a release has been deployed, and `ls | head -1` would pick one by name.
+          file=$(node -e '
+            const fs = require("fs");
+            const prefix = `${process.env.NETWORK}-`;
+            const files = fs.readdirSync("deployments")
+              .filter((f) => f.startsWith(prefix) && f.endsWith(".json"))
+              .map((f) => `deployments/${f}`)
+              .map((f) => ({ f, block: Number(JSON.parse(fs.readFileSync(f, "utf8")).deployBlock ?? -1) }))
+              .sort((a, b) => b.block - a.block);
+            if (files[0]) process.stdout.write(files[0].f);
+          ')
           [ -n "$file" ] || { echo "::error::No deployment record for ${NETWORK}"; exit 1; }
+          echo "Newest ${NETWORK} record: $file"
           node -e '
             const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
             const c = r.contracts;

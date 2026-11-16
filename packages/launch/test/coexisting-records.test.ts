@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { REPO_ROOT, releaseVersion, startLocalNode, versionedRecordPath, type LocalNode } from "../src";
+import { REPO_ROOT, newestRecordPath, releaseVersion, startLocalNode, versionedRecordPath, type LocalNode } from "../src";
 
 let node: LocalNode;
 const deployments = mkdtempSync(path.join(tmpdir(), "litho-deployments-"));
@@ -66,6 +66,19 @@ describe("a second deployment on the same chain", () => {
     expect(b.contracts.factory.address).not.toBe(a.contracts.factory.address);
     expect(b.deployBlock).toBeGreaterThan(a.deployBlock);
   }, 300_000);
+
+  it("points verification at the newest deployment, not at the fixed file name", () => {
+    // The fixed name belongs to the FIRST deployment on a chain, which after a release is the old
+    // one. Verifying that instead of the deployment just made would print PASS about the wrong
+    // system -- which is exactly what happened on mainnet run #6.
+    process.env.DEPLOYMENTS_DIR = deployments;
+    const newest = newestRecordPath({ label: "testnet", chainId: 31337 });
+    expect(path.basename(newest)).toBe("testnet-31337-v1.1.0.json");
+
+    const first = JSON.parse(readFileSync(path.join(deployments, "testnet-31337.json"), "utf8"));
+    const chosen = JSON.parse(readFileSync(newest, "utf8"));
+    expect(chosen.deployBlock).toBeGreaterThan(first.deployBlock);
+  });
 
   it("refuses to overwrite a release's own record if that release is deployed twice", () => {
     const target = { label: "testnet", chainId: 31337 };

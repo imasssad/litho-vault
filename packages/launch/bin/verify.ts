@@ -3,10 +3,14 @@
 //   NETWORK=mainnet npm run verify -w @litho-vault/launch
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { connect, deploymentsDir, formatChecks, recordPath, submitExplorerVerification, targetFromEnv, verifyDeployment, writeSourceBundles, type DeploymentRecord } from "../src";
+import { connect, deploymentsDir, formatChecks, newestRecordPath, submitExplorerVerification, targetFromEnv, verifyDeployment, writeSourceBundles, type DeploymentRecord } from "../src";
 
 const target = targetFromEnv();
-const file = process.env.RECORD_FILE ?? recordPath(target);
+// The newest record on this chain, not the fixed name: after a release the fixed name is the
+// previous deployment's, and verifying that instead of the one just made would report PASS about
+// the wrong system. RECORD_FILE still pins a specific one.
+const file = process.env.RECORD_FILE ?? newestRecordPath(target);
+console.log(`Verifying ${file}`);
 const record = JSON.parse(await readFile(file, "utf8")) as DeploymentRecord;
 const provider = await connect(target);
 const checks = await verifyDeployment(provider, record);
