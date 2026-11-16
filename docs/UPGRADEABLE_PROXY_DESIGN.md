@@ -2,6 +2,10 @@
 
 **Status:** proposed, not built. For review by the client and by Autha before any code is written.
 **Decision taken:** Litho Vault adopts a Safe-style upgradeable proxy for vaults created from now on.
+**Confirmed by the client**, who accepts the one-time migration for the six existing vaults in exchange
+for never migrating again.
+**The rule this exists to serve:** an update never changes a vault's address. A new address happens only
+when a user decides they want a new vault. See *The product rule this follows* below.
 
 ## Why
 
@@ -141,6 +145,45 @@ old vaults and must gain a sibling that reads the ERC-1967 slot for new ones, wi
 `upgradeStatus()` trying both. Until that lands, a new-style vault would report `not-a-clone` and
 the Upgrade tab would decline to say anything — which is safe, but wrong.
 
+### 7. Thanos Wallet
+
+Thanos is not a separate concern: `@thanos/multisig` **is** a Litho Vault client. It depends on
+`@litho-vault/sdk` and drives the factory itself — `VaultFactory`, `predictAddress`,
+`createdFromReceipt`. The proxy change reaches it in four places.
+
+**a. The SDK is vendored as a tarball, under a version number that will not change.**
+
+```
+thanos-wallet/packages/multisig/package.json
+  "@litho-vault/sdk": "file:../../vendor/litho-vault-sdk-1.0.0.tgz"
+```
+
+That tarball is a snapshot. It contains `cloneImplementation` but **not** `upgradeStatus`, which
+this repo's SDK has — so Thanos is already pinned to an older build, and both are called `1.0.0`.
+Nothing in the version string says Thanos is behind, and nothing will say it when the proxy lands.
+
+This has to be fixed before the proxy, not with it: the SDK needs a real version bump (1.1.0 for
+what has already diverged, 2.0.0 for the proxy, since `predictAddress` changes meaning), and
+Thanos needs to re-vendor. Otherwise Thanos keeps creating EIP-1167 clones from a stale factory
+while the app creates proxies, and every vault born in Thanos joins the un-upgradeable set.
+
+**b. `predictAddress` returns a different address.** Thanos shows the predicted address on its
+create screen before the user signs. It comes straight from the SDK's factory binding, so a
+re-vendored SDK fixes it — but a Thanos build with the old tarball against a new factory would
+show an address the factory will not produce. That is the one failure here that silently loses
+money, and it is why (a) comes first.
+
+**c. The guard and implementation addresses in Thanos's config become creation defaults, not
+facts.** `MultisigEnv` pins `IMPLEMENTATION`, `AI_GUARD`, `RECOVERY_GUARD`, `FREEZE_GUARD`. Once
+guards live in each vault's storage, those env values describe only what a *newly created* vault
+starts with. Any screen that reads them to describe an existing vault must read the vault instead.
+
+**d. Thanos gains the upgrade path, or deliberately does not.** Thanos can create vaults, so its
+users can own a vault that has an upgrade available. Either it shows the same upgrade proposal the
+app does, or it says an upgrade is available and links to the app (`APP_URL` is already in its
+config). Either is defensible; showing nothing is not, because the vault's own signers are sitting
+in Thanos.
+
 ## What is given up
 
 The current README and `MIGRATION_PLAN.md` say, accurately, that nobody holds a key that can change
@@ -179,6 +222,41 @@ Beyond the usual suite, this needs tests that fail loudly if the model is wrong:
 - a storage-layout test that fails when a field is reordered or inserted
 - the full LEP100-15 conformance suite passes on a vault that has been upgraded, not only on a
   freshly created one
+
+## Which chain this has to be cleared on
+
+**Chain 9005 (Lithosphere Mainnet), and only 9005.**
+
+The SDK publishes deployments for one chain: `PUBLISHED_DEPLOYMENTS` has a single key, `9005`, and
+the only records on disk are `deployments/mainnet-9005.json` (v1.0.1) and
+`deployments/mainnet-9005-v1.2.0.json`. There is no vault factory on any other chain, so there is
+nothing to clear anywhere else.
+
+Thanos itself supports nine networks (700777, 900523, 9005, 1, 56, 1000000, 1000001, 900, 901),
+but its MultiSig defaults to 9005 and has no factory on the others. So the other eight are
+unaffected: this is a 9005-only change, on one factory, with six existing vaults and a current
+factory that has created none.
+
+## The product rule this follows
+
+An update must never move a vault's address. Addresses are kept deliberately — published for
+deposits, whitelisted by counterparties, referenced by integrators — and changing one on every
+contract fix is not a cost users should absorb for our release schedule.
+
+So the two things are separated for good:
+
+| | What it is | Who starts it | Address |
+|---|---|---|---|
+| **Upgrade** | take a new contract version | the vault's own signers, when they choose | **unchanged** |
+| **New vault** | start a fresh account | the user, because they want one | new by definition |
+
+A user who wants a new address can always create a vault and move to it — that stays available as
+a choice. What goes away is being *made* to. The app should never tell a signer their vault is out
+of date and offer only a migration; after this change the upgrade is a proposal they approve, and
+the address on their invoices stays the address on their invoices.
+
+The six existing vaults are the exception, and the only one: for them the forced-migration path is
+all there is, because their proxies cannot be changed. That is a closed set that never grows.
 
 ## Sequencing
 
