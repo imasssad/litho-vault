@@ -76,9 +76,12 @@ merely a side effect of EIP-1167: that the signers cannot either.
 
 Additionally:
 
-- **Timelocked.** `upgradeTo` joins `DELAYABLE_FUNCTIONS`, so it waits out the vault's configured
-  self-call delay like `addSigner` or `setAIConfig`. Signers get the same window to notice and
-  cancel.
+- **Timelocked.** There is no `DELAYABLE_FUNCTIONS` list to join: `TimelockGuard.delayFor` gives
+  every self-call the longest of `defaultDelay` and `selfCallDelay[selector]`, and the only
+  exemption is `_isProtective` (`cancel`, `cancelRecovery`, `revokeAgent`). So `upgradeTo` is
+  delayed by construction, a vault can give it a longer delay than other admin calls via
+  `setSelfCallDelay`, and it must NOT be added to `_isProtective`. Signers get the same window to
+  notice and cancel as for `addSigner`.
 - **Epoch bumped.** `upgradeTo` calls `_bumpEpoch()`. Every pending proposal becomes stale and
   must be re-approved, because they were reviewed against different code. This is the existing
   `StaleProposal` mechanism and it is not optional here.

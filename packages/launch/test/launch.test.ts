@@ -7,6 +7,7 @@ import {
   APPROVAL_TYPES,
   LithoVault,
   LithoVaultAccountAbi,
+  SignatureOracleAbi,
   SignerType,
   VaultFactory,
   approvalTypedData,
@@ -193,7 +194,16 @@ describe("deployment verification", () => {
 describe("chain and domain separation (Tasklist §3)", () => {
   it("the vault's EIP-712 domain binds this chain and this vault", async () => {
     const vault = await createVault([dev(1), dev(2)], 2, "domain");
-    const domain = await new Contract(vault.address, LithoVaultAccountAbi as never, provider).getFunction("eip712Domain").staticCall();
+    // ERC-5267 lives on SignatureOracle now, not on the vault: the account ran out of EIP-170 room
+    // when it gained upgradeTo, so the digest machinery moved out. A caller still needs only the
+    // vault address, because the vault names its own oracle.
+    const account = new Contract(vault.address, LithoVaultAccountAbi as never, provider);
+    const oracle = new Contract(
+      await account.getFunction("signatureOracle").staticCall(),
+      SignatureOracleAbi as never,
+      provider,
+    );
+    const domain = await oracle.getFunction("eip712Domain").staticCall(vault.address);
     expect(domain.name).toBe("LithoVault");
     expect(domain.version).toBe("1");
     expect(domain.chainId).toBe(31337n);

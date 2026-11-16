@@ -5,7 +5,7 @@
 // staying quiet, because the migration itself is the risky part.
 import { describe, expect, it } from "vitest";
 import { PUBLISHED_DEPLOYMENTS } from "../src/generated/deployments";
-import { cloneImplementation, upgradeStatus } from "../src/migrate";
+import { ERC1967_IMPLEMENTATION_SLOT, cloneImplementation, proxyImplementation, upgradeStatus } from "../src/migrate";
 
 const CHAIN = 9005;
 const published = PUBLISHED_DEPLOYMENTS[CHAIN]!;
@@ -14,8 +14,22 @@ const published = PUBLISHED_DEPLOYMENTS[CHAIN]!;
 const cloneCode = (implementation: string) =>
   `0x363d3d373d3d3d363d73${implementation.slice(2).toLowerCase()}5af43d82803e903d91602b57fd5bf3`;
 
-/** A provider that answers getCode and nothing else: that is all this reads. */
-const providerReturning = (code: string) => ({ getCode: async () => code }) as never;
+/** A provider that answers getCode and an empty ERC-1967 slot: the shape of a legacy clone. */
+const providerReturning = (code: string) =>
+  ({ getCode: async () => code, getStorage: async () => `0x${"0".repeat(64)}` }) as never;
+
+/** Runtime code of an ERC-1967 proxy: opaque, so the implementation can only come from storage. */
+const PROXY_CODE = "0x363d3d373d3d3d363d73000000000000000000000000000000000000000000005af43d82803e";
+
+/** A provider for a proxy: its code is not a clone, and its slot holds the implementation. */
+const proxyProvider = (implementation: string, code = PROXY_CODE) =>
+  ({
+    getCode: async () => code,
+    getStorage: async (_address: string, slot: string) => {
+      if (slot.toLowerCase() !== ERC1967_IMPLEMENTATION_SLOT) return `0x${"0".repeat(64)}`;
+      return `0x${implementation.slice(2).toLowerCase().padStart(64, "0")}`;
+    },
+  }) as never;
 
 const SOMEWHERE = "0x1111111111111111111111111111111111111111";
 const OLD_IMPLEMENTATION = "0x0d3A04E3956D2d912E45AD701faFD4F735737E02"; // v1.0.1 on chain 9005
@@ -26,6 +40,9 @@ describe("telling a vault it can upgrade", () => {
 
     expect(status.available).toBe(true);
     expect(status.reason).toBe("upgrade-available");
+    // A clone cannot be upgraded in place at any price, so the UI must offer a migration here.
+    expect(status.kind).toBe("clone");
+    expect(status.inPlace).toBe(false);
     expect(status.current?.toLowerCase()).toBe(OLD_IMPLEMENTATION.toLowerCase());
     expect(status.latest).toBe(published.implementation);
     expect(status.deployment?.factory).toBe(published.factory);
@@ -75,5 +92,67 @@ describe("telling a vault it can upgrade", () => {
     const status = await upgradeStatus(SOMEWHERE, CHAIN, providerReturning(cloneCode(unknownBuild)));
     expect(status.available).toBe(true);
     expect(status.current?.toLowerCase()).toBe(unknownBuild.toLowerCase());
+  });
+});
+
+describe("telling a proxy vault it can upgrade in place", () => {
+  it("reads the implementation from the ERC-1967 slot and says the address will not change", async () => {
+    const status = await upgradeStatus(SOMEWHERE, CHAIN, proxyProvider(OLD_IMPLEMENTATION));
+
+    expect(status.kind).toBe("proxy");
+    // The whole point of the change: taking the new version keeps this vault's address.
+    expect(status.inPlace).toBe(true);
+    expect(status.available).toBe(true);
+    expect(status.reason).toBe("upgrade-available");
+    expect(status.current?.toLowerCase()).toBe(OLD_IMPLEMENTATION.toLowerCase());
+    expect(status.latest).toBe(published.implementation);
+  });
+
+  it("stays quiet when a proxy already runs the current implementation", async () => {
+    const status = await upgradeStatus(SOMEWHERE, CHAIN, proxyProvider(published.implementation));
+    expect(status.kind).toBe("proxy");
+    expect(status.inPlace).toBe(true);
+    expect(status.available).toBe(false);
+    expect(status.reason).toBe("current");
+  });
+
+  it("claims nothing about an address whose slot is empty", async () => {
+    // Code that is not a clone and holds no implementation: some other contract, or an EOA. Saying
+    // "out of date" here would be a guess about someone's funds.
+    const status = await upgradeStatus(SOMEWHERE, CHAIN, proxyProvider("0x0000000000000000000000000000000000000000"));
+    expect(status.kind).toBe("unknown");
+    expect(status.inPlace).toBe(false);
+    expect(status.reason).toBe("not-a-clone");
+    expect(status.current).toBeNull();
+  });
+
+  it("does not read the slot of an address with no code at all", async () => {
+    // An empty account must not be described by whatever happens to sit in its storage.
+    let slotRead = false;
+    const status = await upgradeStatus(SOMEWHERE, CHAIN, {
+      getCode: async () => "0x",
+      getStorage: async () => {
+        slotRead = true;
+        return `0x${published.implementation.slice(2).padStart(64, "0")}`;
+      },
+    } as never);
+    expect(slotRead).toBe(false);
+    expect(status.kind).toBe("unknown");
+    expect(status.current).toBeNull();
+  });
+
+  it("prefers the clone's own bytecode over the slot when both would answer", async () => {
+    // A clone's storage is its own; it must never be mistaken for a proxy slot.
+    const provider = proxyProvider(published.implementation, cloneCode(OLD_IMPLEMENTATION));
+    const status = await upgradeStatus(SOMEWHERE, CHAIN, provider);
+    expect(status.kind).toBe("clone");
+    expect(status.current?.toLowerCase()).toBe(OLD_IMPLEMENTATION.toLowerCase());
+  });
+
+  it("reads a slot directly, for callers that only want the implementation", async () => {
+    expect(await proxyImplementation(SOMEWHERE, proxyProvider(OLD_IMPLEMENTATION))).toBe(
+      cloneImplementation(cloneCode(OLD_IMPLEMENTATION)),
+    );
+    expect(await proxyImplementation(SOMEWHERE, providerReturning("0x"))).toBeNull();
   });
 });

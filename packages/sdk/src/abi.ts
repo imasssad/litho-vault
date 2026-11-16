@@ -7,6 +7,8 @@ import {
   LithoVaultFactoryAbi,
   LithoVaultLensAbi,
   RecoveryGuardAbi,
+  SignatureOracleAbi,
+  VaultImplementationRegistryAbi,
 } from "./generated/contracts";
 
 export {
@@ -17,6 +19,8 @@ export {
   LithoVaultFactoryAbi,
   LithoVaultLensAbi,
   RecoveryGuardAbi,
+  SignatureOracleAbi,
+  VaultImplementationRegistryAbi,
 };
 export { BATCH_SIMULATOR_RUNTIME } from "./generated/contracts";
 

@@ -16,6 +16,8 @@ const contracts = {
   AITransactionGuard: "guards/AITransactionGuard.sol/AITransactionGuard.json",
   RecoveryGuard: "guards/RecoveryGuard.sol/RecoveryGuard.json",
   FreezeGuard: "guards/FreezeGuard.sol/FreezeGuard.json",
+  SignatureOracle: "helpers/SignatureOracle.sol/SignatureOracle.json",
+  VaultImplementationRegistry: "proxy/VaultImplementationRegistry.sol/VaultImplementationRegistry.json",
   BatchSimulator: "tools/BatchSimulator.sol/BatchSimulator.json",
 };
 

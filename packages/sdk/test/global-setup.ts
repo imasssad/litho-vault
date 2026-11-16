@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ContractFactory, JsonRpcProvider, Wallet } from "ethers";
+import { Contract, ContractFactory, JsonRpcProvider, Wallet } from "ethers";
 import type { TestProject } from "vitest/node";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -53,8 +53,23 @@ export default async function setup(project: TestProject) {
   const aiGuard = await deploy("guards/AITransactionGuard.sol/AITransactionGuard.json", [freezeGuard]);
   const recoveryGuard = await deploy("guards/RecoveryGuard.sol/RecoveryGuard.json");
   const spendOracle = await deploy("helpers/SpendOracle.sol/SpendOracle.json");
-  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [aiGuard, recoveryGuard, spendOracle]);
-  const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation]);
+  const signatureOracle = await deploy("helpers/SignatureOracle.sol/SignatureOracle.json");
+  const implementation = await deploy("LithoVaultAccount.sol/LithoVaultAccount.json", [
+    aiGuard,
+    recoveryGuard,
+    spendOracle,
+    signatureOracle,
+  ]);
+  // Vaults are created pinned to the registry, as in production, so this release's implementation
+  // has to be published or nothing could be created against it.
+  const registry = await deploy("proxy/VaultImplementationRegistry.sol/VaultImplementationRegistry.json", [
+    deployer.address,
+  ]);
+  const registryAbi = artifact("proxy/VaultImplementationRegistry.sol/VaultImplementationRegistry.json").abi;
+  await (
+    await new Contract(registry, registryAbi, deployer).publish!(implementation, "test", { nonce: nonce++ })
+  ).wait();
+  const factory = await deploy("LithoVaultFactory.sol/LithoVaultFactory.json", [implementation, registry]);
   const lens = await deploy("LithoVaultLens.sol/LithoVaultLens.json");
   const token = await deploy("test/Mocks.sol/MockToken.json");
   const token1363 = await deploy("test/Mocks.sol/MockToken1363.json");
@@ -63,7 +78,7 @@ export default async function setup(project: TestProject) {
   const recorder = await deploy("test/Mocks.sol/CallRecorder.json");
 
   project.provide("rpcUrl", url);
-  project.provide("addresses", { freezeGuard, aiGuard, recoveryGuard, spendOracle, implementation, factory, lens, token, token1363, nft, multi, recorder });
+  project.provide("addresses", { freezeGuard, aiGuard, recoveryGuard, spendOracle, signatureOracle, implementation, registry, factory, lens, token, token1363, nft, multi, recorder });
   provider.destroy();
 
   return () => {
@@ -78,6 +93,8 @@ declare module "vitest" {
       freezeGuard: string;
       aiGuard: string;
       recoveryGuard: string;
+      signatureOracle: string;
+      registry: string;
       spendOracle: string;
       implementation: string;
       factory: string;
