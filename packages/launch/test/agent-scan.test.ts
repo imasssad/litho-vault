@@ -35,6 +35,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "litho-agent-scan-"));
 interface Report {
   chainId: number;
   headBlock: number;
+  factories: { factory: string; record: string; deployBlock: number; vaultsCreated: number }[];
   vaultsCreated: number;
   findings: {
     vault: string;
@@ -80,6 +81,35 @@ function scan(factory: string, deployBlock: number) {
       cwd: REPO_ROOT,
       encoding: "utf8",
       env: { ...process.env, LITHO_RPC_URL: node.url, DEPLOYMENT_RECORD: recordPath },
+    });
+  } catch (error) {
+    const e = error as { status: number; stdout: string; stderr: string };
+    status = e.status;
+    stdout = `${e.stdout ?? ""}${e.stderr ?? ""}`;
+  }
+  return { status, stdout, report: JSON.parse(readFileSync(out, "utf8")) as Report };
+}
+
+/**
+ * Runs the scanner over a deployments directory, as it runs on chain 9005 — several records, no
+ * DEPLOYMENT_RECORD. Record order on disk is deliberately not deploy-block order: the scan sorts.
+ */
+function scanAll(records: { factory: string; deployBlock: number }[]) {
+  const recordsDir = mkdtempSync(path.join(tmpdir(), "litho-agent-scan-records-"));
+  records.forEach((r, i) => {
+    writeFileSync(
+      path.join(recordsDir, i === 0 ? "mainnet-9005.json" : `mainnet-9005-v1.${i}.0.json`),
+      JSON.stringify({ chainId: 31337, deployBlock: r.deployBlock, contracts: { factory: { address: r.factory } } }),
+    );
+  });
+  const out = path.join(recordsDir, "agent-scan.json");
+  let status = 0;
+  let stdout = "";
+  try {
+    stdout = execFileSync("node", ["scripts/audit-agent-selectors.mjs", "--json", out], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      env: { ...process.env, LITHO_RPC_URL: node.url, DEPLOYMENTS_DIR: recordsDir, DEPLOYMENT_RECORD: "" },
     });
   } catch (error) {
     const e = error as { status: number; stdout: string; stderr: string };
@@ -204,6 +234,45 @@ describe("the mainnet agent scan reads whichever build is deployed", () => {
     expect(stderr).toContain("scan did not complete");
   }, 180_000);
 
+  it("scans every factory the chain carries, not just the newest record", async () => {
+    // Chain 9005 carries two factories: v1.0.1's, which created the vault that is live today, and
+    // v1.2.0's, which is current. The vault is reachable only through the superseded one, so a
+    // scan that read the newest record alone would walk a factory that has created nothing and
+    // report the chain clean -- the same mistake as verifying one deployment and printing PASS
+    // for another.
+    const account = await deploy("AgentScanLegacyAccount");
+    const address = await account.getAddress();
+    const superseded = await deploy("AgentScanFactory");
+    const supersededBlock = await provider.getBlockNumber();
+    await (await superseded.announce(address, [AGENT], [SIGNER_TYPE_AGENT])).wait();
+    await (await account.addSigner(AGENT, SIGNER_TYPE_AGENT)).wait();
+    await (await account.setAgentPermission(AGENT, PERMISSION)).wait();
+    await (await account.setAgentSelector(AGENT, OPAQUE, true)).wait();
+    await (await account.setAgentTarget(AGENT, ROUTER, true)).wait();
+
+    // The current factory, deployed after it, has created nothing.
+    const current = await deploy("AgentScanFactory");
+    const currentBlock = await provider.getBlockNumber();
+
+    // Negative control: the newest record on its own sees no vault and exits clean.
+    const newest = scanAll([{ factory: await current.getAddress(), deployBlock: currentBlock }]);
+    expect(newest.report.vaultsCreated).toBe(0);
+    expect(newest.report.findings).toEqual([]);
+    expect(newest.status).toBe(0);
+
+    // Both records: the superseded factory's vault is read, and it meets the precondition.
+    const both = scanAll([
+      { factory: await superseded.getAddress(), deployBlock: supersededBlock },
+      { factory: await current.getAddress(), deployBlock: currentBlock },
+    ]);
+    expect(both.report.factories).toHaveLength(2);
+    expect(both.report.factories.map((f) => f.vaultsCreated)).toEqual([1, 0]);
+    expect(both.report.findings).toHaveLength(1);
+    expect(both.report.findings[0]!.vault.toLowerCase()).toBe(address.toLowerCase());
+    expect(both.report.findings[0]!.meetsFullPrecondition).toBe(true);
+    expect(both.status).toBe(1);
+  }, 180_000);
+
   it("refuses to scan a chain the deployment record is not for", async () => {
     const recordPath = path.join(dir, "wrong-chain.json");
     writeFileSync(recordPath, JSON.stringify({ chainId: 9005, deployBlock: 0, contracts: { factory: { address: ZeroAddress } } }));
@@ -221,6 +290,6 @@ describe("the mainnet agent scan reads whichever build is deployed", () => {
       stderr = e.stderr ?? "";
     }
     expect(status).toBe(2);
-    expect(stderr).toContain("deployment record is chain 9005");
+    expect(stderr).toContain("deployment record wrong-chain.json is chain 9005");
   }, 180_000);
 });

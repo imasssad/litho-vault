@@ -17,15 +17,20 @@
 //
 //   LITHO_RPC_URL=https://... node scripts/audit-agent-selectors.mjs [--json out.json]
 //
+// Every deployment record the chain carries is scanned, each factory from its own deploy block.
+// DEPLOYMENT_RECORD names a single one instead (how the tests point this at a fixture chain).
+//
 // Exits 1 if any vault currently meets the full precondition, 0 if none do, 2 on an error that
 // stopped the scan (so a clean exit always means the chain was actually read).
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Contract, JsonRpcProvider } from "ethers";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RPC = process.env.LITHO_RPC_URL ?? "https://rpc-mainnet.litho.ai";
+// `||`, not `??`: a workflow_dispatch input that was left blank arrives as an empty string,
+// which is not nullish, so `??` would hand the provider "" on every scheduled run.
+const RPC = process.env.LITHO_RPC_URL?.trim() || "https://rpc-mainnet.litho.ai";
 const CHUNK = Number(process.env.LOG_CHUNK ?? 50_000);
 
 // The only calldata shapes PolicyGuard._tokenSpend decodes an amount out of, plus the empty
@@ -89,8 +94,32 @@ async function targetShapeOf(address, provider) {
 }
 
 const artifact = (p) => JSON.parse(readFileSync(path.join(root, "packages/contracts/artifacts/contracts", p), "utf8")).abi;
-// Overridable so the scanner itself can be exercised against a local fixture chain.
-const record = JSON.parse(readFileSync(process.env.DEPLOYMENT_RECORD ?? path.join(root, "deployments/mainnet-9005.json"), "utf8"));
+
+const DEPLOYMENTS = process.env.DEPLOYMENTS_DIR ?? path.join(root, "deployments");
+const RECORD_PREFIX = process.env.RECORD_PREFIX ?? "mainnet-9005";
+
+/**
+ * Every deployment record for the chain, oldest factory first.
+ *
+ * A chain carries more than one once a release has been deployed. The superseded factory creates
+ * nothing new, but the vaults it already created are live and still hold agents, so reading a
+ * single record would walk one factory's AccountCreated logs and report the chain clean while the
+ * other factory's vaults went unread -- the same mistake as verifying one deployment and printing
+ * PASS for another. DEPLOYMENT_RECORD still names exactly one, which is how the tests point the
+ * scan at a local fixture chain.
+ */
+function loadRecords() {
+  const paths = process.env.DEPLOYMENT_RECORD
+    ? [process.env.DEPLOYMENT_RECORD]
+    : readdirSync(DEPLOYMENTS)
+        .filter((f) => f.startsWith(RECORD_PREFIX) && f.endsWith(".json"))
+        .map((f) => path.join(DEPLOYMENTS, f));
+  const loaded = paths
+    .map((file) => ({ file, record: JSON.parse(readFileSync(file, "utf8")) }))
+    .sort((a, b) => Number(a.record.deployBlock ?? 0) - Number(b.record.deployBlock ?? 0));
+  if (loaded.length === 0) throw new Error(`No deployment record matching ${RECORD_PREFIX}* in ${DEPLOYMENTS}`);
+  return loaded;
+}
 
 /** eth_getLogs in bounded ranges: public nodes cap the span, and a silent cap would under-report. */
 async function logsInChunks(contract, filter, fromBlock, toBlock) {
@@ -130,19 +159,40 @@ async function confirmed(events, keyOf, check) {
 }
 
 async function main() {
+  const records = loadRecords();
   const provider = new JsonRpcProvider(RPC, undefined, { staticNetwork: true });
   const network = await provider.getNetwork();
-  if (Number(network.chainId) !== record.chainId) {
-    throw new Error(`RPC is chain ${network.chainId}, deployment record is chain ${record.chainId}`);
+  for (const { file, record } of records) {
+    if (Number(network.chainId) !== record.chainId) {
+      throw new Error(`RPC is chain ${network.chainId}, deployment record ${path.basename(file)} is chain ${record.chainId}`);
+    }
   }
   const head = await provider.getBlockNumber();
   const factoryAbi = artifact("LithoVaultFactory.sol/LithoVaultFactory.json");
   const accountAbi = artifact("LithoVaultAccount.sol/LithoVaultAccount.json");
-  const factory = new Contract(record.contracts.factory.address, factoryAbi, provider);
 
-  console.log(`chain ${network.chainId}  head ${head}  factory ${record.contracts.factory.address}`);
-  const created = await logsInChunks(factory, factory.filters.AccountCreated(), record.deployBlock, head);
-  console.log(`${created.length} vault(s) created since block ${record.deployBlock}\n`);
+  // One pass per factory, each from its own deploy block. Two records naming the same factory
+  // (a re-recorded deployment) are walked once, and a vault seen twice is scanned once.
+  const created = [];
+  const factories = [];
+  const seenFactory = new Set();
+  const seenVault = new Set();
+  for (const { file, record } of records) {
+    const address = record.contracts.factory.address;
+    if (seenFactory.has(address.toLowerCase())) continue;
+    seenFactory.add(address.toLowerCase());
+    const factory = new Contract(address, factoryAbi, provider);
+    console.log(`chain ${network.chainId}  head ${head}  factory ${address}  (${path.basename(file)})`);
+    const events = await logsInChunks(factory, factory.filters.AccountCreated(), record.deployBlock, head);
+    console.log(`  ${events.length} vault(s) created since block ${record.deployBlock}`);
+    factories.push({ factory: address, record: path.basename(file), deployBlock: record.deployBlock, vaultsCreated: events.length });
+    for (const event of events) {
+      if (seenVault.has(event.args.account.toLowerCase())) continue;
+      seenVault.add(event.args.account.toLowerCase());
+      created.push(event);
+    }
+  }
+  console.log(`${created.length} distinct vault(s) across ${factories.length} factory(ies)\n`);
 
   const findings = [];
   for (const event of created) {
@@ -207,7 +257,7 @@ async function main() {
     }
   }
 
-  const report = { scannedAt: new Date().toISOString(), rpc: RPC, chainId: Number(network.chainId), headBlock: head, vaultsCreated: created.length, findings };
+  const report = { scannedAt: new Date().toISOString(), rpc: RPC, chainId: Number(network.chainId), headBlock: head, factories, vaultsCreated: created.length, findings };
   const jsonArg = process.argv.indexOf("--json");
   if (jsonArg !== -1 && process.argv[jsonArg + 1]) {
     writeFileSync(process.argv[jsonArg + 1], `${JSON.stringify(report, null, 2)}\n`);
