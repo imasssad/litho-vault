@@ -1,0 +1,57 @@
+name: agent-scan
+
+# Audits the live vaults on chain 9005 for the LV-01 / AV-01 precondition: an agent signer allowed
+# to call a selector the budget system cannot decode, on a target with no account-wide asset limit
+# to catch it by measurement. Autha's LVT-01 acceptance criterion rests on this scan's output.
+#
+# It runs here rather than from a developer's machine because the scan has to reach
+# rpc-mainnet.litho.ai, and because a scheduled run keeps the answer current: the precondition is a
+# property of how vaults are configured, so a clean scan today says nothing about next month.
+#
+# Read-only. No deployer key is given to this workflow and it signs nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      rpc_url:
+        description: RPC endpoint to scan (defaults to the mainnet RPC in the SDK)
+        required: false
+        type: string
+  schedule:
+    # 02:17 on Mondays. Off the hour, because jobs scheduled on the hour queue behind everyone else's.
+    - cron: "17 2 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Agent selector scan (chain 9005)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      # The scanner reads the factory and account ABIs from the compiled artifacts.
+      - run: npm run compile -w @litho-vault/contracts
+      - name: Scan every factory recorded for chain 9005
+        env:
+          LITHO_RPC_URL: ${{ inputs.rpc_url }}
+        run: node scripts/audit-agent-selectors.mjs --json agent-scan.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          retention-days: 90
+          name: agent-scan
+          path: agent-scan.json
+      # The report is the evidence, so keep it readable without downloading the artifact.
+      - name: Report
+        if: always()
+        run: |
+          [ -f agent-scan.json ] || { echo "The scan produced no report; see the step above."; exit 0; }
+          {
+            echo '```json'
+            cat agent-scan.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
