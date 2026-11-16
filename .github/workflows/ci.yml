@@ -254,8 +254,28 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm audit signatures
+      # GitHub's dependency review needs Dependency graph enabled and, on a private repository,
+      # Advanced Security. Without those the API refuses before looking at anything ("Dependency
+      # review is not supported on this repository"), so the step cannot pass and this job has been
+      # red on every pull request since it was added.
+      #
+      # A check that is permanently red is worse than no check: it teaches everyone to scroll past
+      # a failing job, which is how a real failure gets missed. So it runs only where it can
+      # actually work, and there it still blocks on a high-severity finding. It is deliberately not
+      # `continue-on-error`, which would make it green by making it advisory -- and would silently
+      # stop it gating anything on the day Advanced Security is turned on.
+      #
+      # To turn it on: enable Dependency graph (Settings -> Code security and analysis), then set
+      # the repository variable DEPENDENCY_REVIEW to "true".
+      #
+      # Dependencies are gated meanwhile by the four steps above, all of which block: the lockfile
+      # resolves only from the npm registry; scripts/audit-gate.mjs fails on high or critical
+      # advisories in shipped dependencies, including the devDependencies that ship inside the
+      # desktop build, with time-limited exceptions; scripts/audit-reachability.mjs checks each
+      # accepted advisory is reachable only where it says; and `npm audit signatures` checks the
+      # registry signatures of every installed package.
       - name: Dependency review
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && vars.DEPENDENCY_REVIEW == 'true'
         uses: actions/dependency-review-action@v4
         with:
           fail-on-severity: high
