@@ -10,8 +10,16 @@ The issues below are the app, SDK, indexer-API and deployment-tooling ones. Each
 agent may only propose a call the vault can account for, and may not grant allowances. The rule is
 in `SpendOracle._requireAccountable`, documented in [AGENT_INTEGRATION.md](AGENT_INTEGRATION.md)
 along with the one case it does not close (a router moving a token with no account-wide limit).
-R2-06 (Cloudflare Flexible SSL) is fixed in `deploy/production/Caddyfile` and needs Cloudflare set
-to Full (strict) before it deploys. R2-04, R2-05 and R2-07 are open decisions, not defects.
+R2-06 (Cloudflare Flexible SSL) is fixed in `deploy/production/Caddyfile` and the fix is live: the
+origin answers plain http with `403` and the HTTPS-only notice instead of serving the app, which
+`deploy-production`'s own public check records on every deploy (`http://85.137.172.109/ 403`,
+`http://85.137.172.109/indexer/health 403`, against `https://lithovault.ai/ 200`). The repository
+owner confirmed Cloudflare's SSL/TLS mode is **Full (strict)** on 2026-11-16, which is the
+prerequisite that made deploying that file safe. An SSL mode is not observable from outside
+Cloudflare, so that part is the owner's confirmation rather than something we measured; what
+corroborates it is that `http://lithovault.ai/` resolves in exactly one redirect to https with no
+loop, and under Flexible this configuration would redirect-loop. R2-04, R2-05 and R2-07 are open
+decisions, not defects.
 
 **The mainnet agent scanner was broken by our own LVT-01 fix**, found while preparing LVT-R2 and
 fixed in the same branch. Removing `agentTargetAllowed` and widening the `AgentTargetSet` event to
