@@ -1461,6 +1461,24 @@ tr.me td {
   font-variant-numeric: tabular-nums;
 }
 
+/* The ordered steps of a migration. Numbered because the order is not advice: settings are copied
+   to the new vault before the assets move to it. */
+.upgrade-steps {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.upgrade-steps > li {
+  margin-bottom: 14px;
+}
+
+.upgrade-steps pre {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
 .vault-header-badges {
   display: flex;
   gap: 7.5px;

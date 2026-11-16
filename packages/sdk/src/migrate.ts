@@ -3,6 +3,7 @@ import { ERC1155_ABI, ERC20_ABI, ERC721_ABI } from "./abi";
 import { displayAccount } from "./address";
 import { DELAYABLE_FUNCTIONS, adminCalls, callBuilders, type AdminFunction } from "./calls";
 import { AIMode, MAX_CALLS, NATIVE_ASSET, SIGNER_TYPE_LABEL, SignerType } from "./constants";
+import { PUBLISHED_DEPLOYMENTS, type PublishedDeployment } from "./generated/deployments";
 import type { VaultFactory } from "./factory";
 import { freezeCalls } from "./freeze";
 import { formatDuration } from "./format";
@@ -392,4 +393,39 @@ export function describeMigration(plan: MigrationPlan): string {
   }
   if (plan.notes.length) lines.push("## Notes", ...plan.notes.map((x) => `- ${x}`), "");
   return lines.join("\n");
+}
+
+/**
+ * Whether the vault at this address runs an older implementation than new vaults are created with.
+ *
+ * The question a dashboard has to answer before it offers anyone an upgrade, and it is answered
+ * from the chain: a clone's implementation is in its own bytecode, so this reads the account's
+ * code rather than trusting a record of what it was created from. A vault created by a factory
+ * nobody published, or by a version this build has never heard of, still answers correctly.
+ *
+ * `available` is true ONLY when both implementations are known and they differ. Anything this
+ * cannot read -- an address that is not a minimal clone, a chain with no published deployment --
+ * reports `available: false` with the reason, because telling a signer their vault is out of date
+ * when it might not be is how people get talked into moving funds they did not need to move.
+ */
+export interface UpgradeStatus {
+  /** The implementation this vault's clone points at, or null when the code is not a clone. */
+  current: Address | null;
+  /** The implementation new vaults on this chain are created with, or null when none is published. */
+  latest: Address | null;
+  /** The deployment new vaults come from, when this chain has one. */
+  deployment: PublishedDeployment | null;
+  available: boolean;
+  /** Why not, when `available` is false and it is not simply "already current". */
+  reason: "current" | "not-a-clone" | "no-published-deployment" | "upgrade-available";
+}
+
+export async function upgradeStatus(vault: string, chainId: number, provider: Provider): Promise<UpgradeStatus> {
+  const deployment = PUBLISHED_DEPLOYMENTS[chainId] ?? null;
+  const current = cloneImplementation(await provider.getCode(getAddress(vault)));
+  const latest = deployment?.implementation ?? null;
+  if (!current) return { current: null, latest, deployment, available: false, reason: "not-a-clone" };
+  if (!latest) return { current, latest: null, deployment: null, available: false, reason: "no-published-deployment" };
+  const available = current.toLowerCase() !== latest.toLowerCase();
+  return { current, latest, deployment, available, reason: available ? "upgrade-available" : "current" };
 }

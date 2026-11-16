@@ -801,6 +801,26 @@ test.describe("wallet safety", () => {
     expect(await page.evaluate(() => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(crypto.randomUUID()))).toBe(true);
   });
 
+  test("the Upgrade tab says what a migration costs before offering one", async ({ browser }) => {
+    // The e2e chain publishes no deployment, so this exercises the path that matters most: the
+    // screen must REFUSE to offer an upgrade it cannot target, rather than inviting someone to
+    // move funds to an address that does not exist.
+    const alice = await signerPage(browser, ALICE);
+    const vault = await createVaultViaUi(alice, [ALICE, BOB], 1, "Upgrade vault");
+    await alice.goto(`/#/v/${toLithoAddress(vault)}/upgrade`);
+
+    const state = alice.getByTestId("upgrade-state");
+    await expect(state).toBeVisible();
+    // Whatever it concludes, it never offers a move without naming the address consequence.
+    const offered = await alice.getByTestId("upgrade-address-warning").count();
+    if (offered === 0) {
+      await expect(state).toContainText(/already runs the current version|no published deployment|does not answer/);
+      await expect(alice.getByTestId("upgrade-plan")).toHaveCount(0);
+    } else {
+      await expect(alice.getByTestId("upgrade-address-warning")).toContainText("address will change");
+    }
+  });
+
   test("the page ships a strict Content Security Policy", async ({ page }) => {
     const response = await page.goto("/");
     const csp = response!.headers()["content-security-policy"]!;

@@ -14,6 +14,7 @@ const TABS = [
   ["/recovery", "Recovery"],
   ["/agents", "Agents & AI"],
   ["/history", "History"],
+  ["/upgrade", "Upgrade"],
 ] as const;
 
 export function VaultLayout({
