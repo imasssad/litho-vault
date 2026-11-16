@@ -257,6 +257,10 @@ test.describe("Litho Vault main flows", () => {
     await alice.waitForURL(/\/proposals\/\d+/);
     // The proposal page says what level 2 costs, in the same terms the Agents screen used.
     await expect(alice.getByText(/calldata the vault cannot account for/)).toBeVisible();
+    // And the acknowledgement is asked again where the signer acts: proposing it is not the same
+    // as executing it, so Execute stays disabled until this signer ticks it here too.
+    await expect(alice.getByTestId("execute")).toBeDisabled();
+    await alice.getByTestId("acknowledge").check();
     await alice.getByTestId("execute").click();
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
 
