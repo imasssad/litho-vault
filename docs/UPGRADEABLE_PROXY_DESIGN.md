@@ -154,19 +154,28 @@ Thanos is not a separate concern: `@thanos/multisig` **is** a Litho Vault client
 `@litho-vault/sdk` and drives the factory itself — `VaultFactory`, `predictAddress`,
 `createdFromReceipt`. The proxy change reaches it in four places.
 
-**a. The SDK is vendored as a tarball, under a version number that will not change.**
+**a. The SDK was vendored as a tarball, under a version number that would not change.** *Fixed.*
 
 ```
-thanos-wallet/packages/multisig/package.json
+thanos-wallet/packages/multisig/package.json   (before)
   "@litho-vault/sdk": "file:../../vendor/litho-vault-sdk-1.0.0.tgz"
 ```
 
-That tarball is a snapshot. It contains `cloneImplementation` but **not** `upgradeStatus`, which
-this repo's SDK has — so Thanos is already pinned to an older build, and both are called `1.0.0`.
-Nothing in the version string says Thanos is behind, and nothing will say it when the proxy lands.
+That tarball was a snapshot. It contained `cloneImplementation` but **not** `upgradeStatus`, which
+this repo's SDK had — so Thanos was already pinned to an older build, and both were called `1.0.0`.
+Nothing in the version string said Thanos was behind, and nothing would have said it when the
+proxy landed.
 
-So the SDK needs a real version bump and Thanos needs to re-vendor, or nothing will ever signal
-that Thanos is behind.
+Done: the SDK is now **2.0.0** (`predictAddress` changes meaning against the new factory, the
+account constructor gained an argument, ERC-5267 moved off the account) and re-vendored. Thanos had
+**two** pinned copies, not one — `packages/multisig` and `apps/mobile` each keep their own
+`vendor/` — and both now point at `litho-vault-sdk-2.0.0.tgz`. All 21 names Thanos imports from
+the SDK exist in the new build. Its `package-lock` files still name 1.0.0 until `npm install` runs
+in that repository.
+
+Inside this repository the bump was not free either: nine workspaces pin the SDK by exact version,
+so all nine and `package-lock.json` had to move with it or `npm ci` goes looking for
+`@litho-vault/sdk@1.0.0` on the public registry.
 
 **b. What a stale Thanos would and would not break.** Checked rather than assumed, by reading the
 vendored build:
