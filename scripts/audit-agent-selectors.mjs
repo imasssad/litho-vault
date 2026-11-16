@@ -26,12 +26,13 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Contract, JsonRpcProvider } from "ethers";
+import { logsInChunks } from "./lib/log-range.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // `||`, not `??`: a workflow_dispatch input that was left blank arrives as an empty string,
 // which is not nullish, so `??` would hand the provider "" on every scheduled run.
 const RPC = process.env.LITHO_RPC_URL?.trim() || "https://rpc-mainnet.litho.ai";
-const CHUNK = Number(process.env.LOG_CHUNK ?? 50_000);
+const CHUNK = Number(process.env.LOG_CHUNK ?? 10_000);
 
 // The only calldata shapes PolicyGuard._tokenSpend decodes an amount out of, plus the empty
 // selector (a plain value transfer, whose amount is declared by calls[i].value instead).
@@ -121,25 +122,6 @@ function loadRecords() {
   return loaded;
 }
 
-/** eth_getLogs in bounded ranges: public nodes cap the span, and a silent cap would under-report. */
-async function logsInChunks(contract, filter, fromBlock, toBlock) {
-  const out = [];
-  for (let start = fromBlock; start <= toBlock; start += CHUNK) {
-    const end = Math.min(start + CHUNK - 1, toBlock);
-    let attempt = 0;
-    for (;;) {
-      try {
-        out.push(...(await contract.queryFilter(filter, start, end)));
-        break;
-      } catch (error) {
-        if (++attempt > 3) throw new Error(`eth_getLogs failed for ${start}-${end}: ${error.shortMessage ?? error.message}`);
-        await new Promise((r) => setTimeout(r, 500 * attempt));
-      }
-    }
-  }
-  return out;
-}
-
 /** Candidate (agent -> values) from logs, then confirmed one by one against the live view. */
 async function confirmed(events, keyOf, check) {
   const candidates = new Map();
@@ -160,7 +142,9 @@ async function confirmed(events, keyOf, check) {
 
 async function main() {
   const records = loadRecords();
-  const provider = new JsonRpcProvider(RPC, undefined, { staticNetwork: true });
+  // batchMaxCount 1: the node answers a JSON-RPC batch with a shape ethers cannot match up,
+  // which surfaces as "could not coalesce error". Every other caller in this repo sends singly.
+  const provider = new JsonRpcProvider(RPC, undefined, { staticNetwork: true, cacheTimeout: -1, batchMaxCount: 1 });
   const network = await provider.getNetwork();
   for (const { file, record } of records) {
     if (Number(network.chainId) !== record.chainId) {
@@ -183,7 +167,7 @@ async function main() {
     seenFactory.add(address.toLowerCase());
     const factory = new Contract(address, factoryAbi, provider);
     console.log(`chain ${network.chainId}  head ${head}  factory ${address}  (${path.basename(file)})`);
-    const events = await logsInChunks(factory, factory.filters.AccountCreated(), record.deployBlock, head);
+    const events = await logsInChunks(factory, factory.filters.AccountCreated(), record.deployBlock, head, { chunk: CHUNK });
     console.log(`  ${events.length} vault(s) created since block ${record.deployBlock}`);
     factories.push({ factory: address, record: path.basename(file), deployBlock: record.deployBlock, vaultsCreated: events.length });
     for (const event of events) {
@@ -206,8 +190,8 @@ async function main() {
 
     const shape = await targetShapeOf(address, provider);
     const targetView = new Contract(address, shape.abi, provider);
-    const selectorLogs = await logsInChunks(vault, vault.filters.AgentSelectorSet(), event.blockNumber, head);
-    const targetLogs = await logsInChunks(targetView, targetView.filters.AgentTargetSet(), event.blockNumber, head);
+    const selectorLogs = await logsInChunks(vault, vault.filters.AgentSelectorSet(), event.blockNumber, head, { chunk: CHUNK });
+    const targetLogs = await logsInChunks(targetView, targetView.filters.AgentTargetSet(), event.blockNumber, head, { chunk: CHUNK });
     const liveSelectors = await confirmed(selectorLogs, (e) => e.args.selector, (a, s) => vault.agentSelectorAllowed(a, s));
     // Level 0 is "not allowed" in both shapes, so this reads the same either way.
     const liveTargets = await confirmed(targetLogs, (e) => e.args.target, async (a, t) => (await shape.read(targetView, a, t)) !== 0);
