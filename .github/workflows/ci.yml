@@ -265,8 +265,12 @@ jobs:
       # `continue-on-error`, which would make it green by making it advisory -- and would silently
       # stop it gating anything on the day Advanced Security is turned on.
       #
-      # To turn it on: enable Dependency graph (Settings -> Code security and analysis), then set
-      # the repository variable DEPENDENCY_REVIEW to "true".
+      # To turn it on, BOTH are needed while this repository is private: enable Dependency graph AND
+      # GitHub Advanced Security (Settings -> Code security and analysis; Advanced Security is a
+      # paid add-on), then set the repository variable DEPENDENCY_REVIEW to "true". Dependency
+      # graph on its own is not enough: the API still answers "Dependency review is not supported
+      # on this repository", the step fails, and this job is red on every pull request. If that
+      # happens, unset DEPENDENCY_REVIEW rather than making the step advisory.
       #
       # Dependencies are gated meanwhile by the four steps above, all of which block: the lockfile
       # resolves only from the npm registry; scripts/audit-gate.mjs fails on high or critical
