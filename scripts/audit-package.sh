@@ -152,10 +152,26 @@ for doc in AUDIT_HANDOFF ISSUE_LOG AUTHA_SOURCE_REVIEW_RESPONSE AUTHA_REVIEW_REP
   SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK MAINNET_APPROVAL ADDRESSES USER_GUIDE ENGINEERING; do
   cp "docs/$doc.md" "$out/docs/"
 done
-# The Mainnet deployment and its approval, when recorded.
-for record in deployments/mainnet-9005.json deployments/approvals/mainnet-9005.json; do
+# Every Mainnet deployment record and the approval, when recorded. A chain carries more than one
+# record once a release has been deployed, and copying the fixed name alone sent the auditor the
+# superseded deployment while the current one went unmentioned.
+for record in deployments/mainnet-9005*.json deployments/approvals/mainnet-9005.json; do
   [ -f "$record" ] && cp "$record" "$out/docs/$(echo "$record" | sed 's#^deployments/##; s#/#-#')"
 done
+
+# The chain-9005 agent scan Autha's LVT-01 criterion requires, "with the block it read at".
+# .github/workflows/agent-scan.yml publishes it to the agent-scan branch after every run, so the
+# package carries a current one without anyone remembering to fetch an artifact.
+if [ -f agent-scan.json ]; then
+  cp agent-scan.json "$out/agent-scan.json"
+  echo "agent-scan.json: from this working tree"
+elif git fetch --quiet origin agent-scan 2>/dev/null && git cat-file -e FETCH_HEAD:agent-scan.json 2>/dev/null; then
+  git show FETCH_HEAD:agent-scan.json > "$out/agent-scan.json"
+  echo "agent-scan.json: from the agent-scan branch"
+else
+  echo "No chain-9005 agent scan is in this package. Run the agent-scan workflow (Actions -> agent-scan -> Run workflow), which publishes the report to the agent-scan branch, then build the package again." > "$out/AGENT_SCAN_MISSING.txt"
+  echo "agent-scan.json: MISSING -- see AGENT_SCAN_MISSING.txt" >&2
+fi
 for pdf in AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2; do
   [ -f "docs/$pdf.pdf" ] && cp "docs/$pdf.pdf" "$out/docs/"
 done

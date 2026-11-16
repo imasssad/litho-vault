@@ -26,7 +26,7 @@ Nothing here asks for a deployment, a migration or a public attestation.
 | A sidecar SHA-256 | `<package>.zip.sha256`, beside the archive, not inside it |
 | A SHA256SUMS covering every file | `SHA256SUMS` at the package root |
 | The build fingerprint | `build/fingerprint.txt`, and the package's own README compares its sources digest against the deployed record and says whether they differ |
-| `agent-scan.json` from chain 9005, with the block it read at | **Supplied.** Read at head block 14,620,414; see §3 |
+| `agent-scan.json` from chain 9005, with the block it read at | **Supplied.** `agent-scan.json` at the package root, read at head block 14,620,414; see §3 |
 
 O-01 is closed by the first four rows. The package also no longer claims the contracts in it are
 the deployed ones — they are not, and the README now computes that comparison instead of asserting
