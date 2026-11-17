@@ -252,13 +252,13 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
                 <input className="input" type="number" value={ai.maxRiskScore} onChange={(e) => setAi({ ...ai, maxRiskScore: Number(e.target.value) })} />
               </Field>
               <Field label="Moderate risk from / approvals">
-                <div className="inline">
+                <div className="inline-row">
                   <input className="input" type="number" value={ai.moderateRisk} onChange={(e) => setAi({ ...ai, moderateRisk: Number(e.target.value) })} />
                   <input className="input" type="number" value={ai.moderateThreshold} onChange={(e) => setAi({ ...ai, moderateThreshold: Number(e.target.value) })} />
                 </div>
               </Field>
               <Field label="High risk from / approvals">
-                <div className="inline">
+                <div className="inline-row">
                   <input className="input" type="number" value={ai.highRisk} onChange={(e) => setAi({ ...ai, highRisk: Number(e.target.value) })} />
                   <input className="input" type="number" value={ai.highThreshold} onChange={(e) => setAi({ ...ai, highThreshold: Number(e.target.value) })} />
                 </div>

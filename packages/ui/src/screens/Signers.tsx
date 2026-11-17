@@ -36,7 +36,7 @@ export function Signers({ snapshot }: { snapshot: VaultSnapshot }) {
   return (
     <div className="stack">
       <Card title="Signers">
-        <table className="table" data-testid="signer-table">
+        <table className="data-table" data-testid="signer-table">
           <thead>
             <tr>
               <th>Signer</th>

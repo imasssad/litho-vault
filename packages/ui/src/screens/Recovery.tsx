@@ -133,7 +133,7 @@ export function Recovery({ snapshot }: { snapshot: VaultSnapshot }) {
         {(requests.data ?? []).length === 0 ? (
           <Empty>No recovery requests.</Empty>
         ) : (
-          <table className="table">
+          <table className="data-table">
             <thead>
               <tr>
                 <th>#</th>

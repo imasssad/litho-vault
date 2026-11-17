@@ -2,6 +2,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from "react-dom";
 import { useApp } from "@litho-vault/app-core";
 import { coinLogo } from "../brand/coinLogos";
+import { cn } from "../lib/cn";
+import { Button as ShadButton } from "./ui/button";
+import { Card as ShadCard, CardActions, CardHeader, CardTitle } from "./ui/card";
 import {
   PROPOSAL_STATE_LABEL,
   ProposalState,
@@ -19,19 +22,35 @@ import {
   type Warning,
 } from "@litho-vault/sdk";
 
+/**
+ * The card every screen uses. Now rendered by the shadcn Card underneath, with the same props.
+ *
+ * Converting it here rather than screen by screen is the point: all 17 screens import this one
+ * component, so they take the new styling together and none of them had to change. The `card`,
+ * `card-header` and `card-actions` class names are kept by the shadcn parts, because the e2e suite
+ * closes on `.card` and styles.css still reaches children through those names.
+ */
 export function Card({ title, actions, children, id }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <section className="card" id={id}>
+    <ShadCard id={id}>
       {(title || actions) && (
-        <header className="card-header">
-          {title && <h2>{title}</h2>}
-          {actions && <div className="card-actions">{actions}</div>}
-        </header>
+        <CardHeader>
+          {title && <CardTitle>{title}</CardTitle>}
+          {actions && <CardActions>{actions}</CardActions>}
+        </CardHeader>
       )}
       {children}
-    </section>
+    </ShadCard>
   );
 }
+
+/** This app's button kinds, mapped onto shadcn's variant names. */
+const BUTTON_VARIANT = {
+  primary: "default",
+  secondary: "secondary",
+  danger: "destructive",
+  ghost: "ghost",
+} as const;
 
 export function Button({
   children,
@@ -54,9 +73,20 @@ export function Button({
   className?: string;
 }) {
   return (
-    <button type={type} className={`btn btn-${kind}${className ? ` ${className}` : ""}`} onClick={onClick} disabled={disabled} data-testid={testId} title={title}>
+    <ShadButton
+      type={type}
+      variant={BUTTON_VARIANT[kind]}
+      // `btn btn-<kind>` stays for the hand-written rules and for any selector that depends on it.
+      // Those rules live in @layer base now, so the shadcn utilities win wherever the two disagree
+      // and the legacy declarations that do not conflict still apply.
+      className={cn(`btn btn-${kind}`, className)}
+      onClick={onClick}
+      disabled={disabled}
+      data-testid={testId}
+      title={title}
+    >
       {children}
-    </button>
+    </ShadButton>
   );
 }
 

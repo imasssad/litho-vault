@@ -142,7 +142,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
       </div>
       {snapshot.limitedAssets.length > 0 && (
         <Card title="Token limits">
-          <table className="table">
+          <table className="data-table">
             <thead>
               <tr>
                 <th>Token</th>

@@ -219,7 +219,7 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
       </Card>
 
       <Card title="Approvals">
-        <table className="table" data-testid="approvals-table">
+        <table className="data-table" data-testid="approvals-table">
           <thead>
             <tr>
               <th>Signer</th>
