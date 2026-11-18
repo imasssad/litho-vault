@@ -109,10 +109,45 @@ export function gitCommit(): string | null {
  * the factory (pointing at the implementation) and the lens. Each contract's runtime code is
  * read back and hashed into the record.
  */
-export async function deploySystem(target: NetworkTarget, provider: Provider, deployer: Signer, log: (m: string) => void = () => {}): Promise<DeploymentRecord> {
+/**
+ * Guards that hold PER-VAULT STATE, and must therefore be carried from release to release.
+ *
+ * The AI, recovery and freeze settings of every vault live in these contracts, keyed by account,
+ * and the guard addresses are `immutable` in the implementation. So a release that deploys fresh
+ * ones points every upgraded vault at contracts that have never heard of it: the AI gate reads back
+ * OFF and the emergency freeze reads back DISABLED, silently, on an upgrade whose proposal said
+ * only "take a new contract version".
+ *
+ * Reusing them is what makes an ordinary upgrade safe. A release that genuinely has to replace one
+ * sets REDEPLOY_GUARDS=1 and must then re-apply every vault's settings on the new guard -- see
+ * docs/UPGRADEABLE_PROXY_DESIGN.md. The stateless helpers (SpendOracle, SignatureOracle) are not
+ * listed: they hold nothing, so replacing them loses nothing, and LVT-01 was a SpendOracle fix.
+ *
+ * Proven by packages/contracts/test/17.upgrade-guard-state.test.ts.
+ */
+export const STATEFUL_GUARDS: SystemContract[] = ["freezeGuard", "aiGuard", "recoveryGuard"];
+
+export interface DeployOptions {
+  /** Already-deployed contracts to adopt instead of deploying, keyed as in SYSTEM_CONTRACTS. */
+  reuse?: Partial<Record<SystemContract, DeployedContract>>;
+}
+
+export async function deploySystem(target: NetworkTarget, provider: Provider, deployer: Signer, log: (m: string) => void = () => {}, options: DeployOptions = {}): Promise<DeploymentRecord> {
   const deployed = {} as Record<SystemContract, DeployedContract>;
   const deploy = async (key: SystemContract, args: string[] = []) => {
     const { name, source } = SYSTEM_CONTRACTS[key];
+    // Adopt a previous release's contract when asked to, so per-vault state stays reachable.
+    const kept = options.reuse?.[key];
+    if (kept) {
+      const keptCode = await provider.getCode(kept.address);
+      if (keptCode === "0x") throw new Error(`${name} reuse failed: no code at ${kept.address}`);
+      if (codeHash(keptCode) !== kept.codeHash) {
+        throw new Error(`${name} reuse failed: code at ${kept.address} does not match the recorded hash`);
+      }
+      deployed[key] = kept;
+      log(`${name.padEnd(20)} ${kept.address}  reused from an earlier release`);
+      return kept.address;
+    }
     const artifact = loadArtifact(source, name);
     const contract = await new ContractFactory(artifact.abi as never, artifact.bytecode, deployer).deploy(...args);
     const receipt = await contract.deploymentTransaction()!.wait();

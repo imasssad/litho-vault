@@ -206,6 +206,58 @@ app does, or it says an upgrade is available and links to the app (`APP_URL` is 
 config). Either is defensible; showing nothing is not, because the vault's own signers are sitting
 in Thanos.
 
+### 8. An upgrade can turn a vault's protections off (found while reviewing this, and mitigated)
+
+This is the sharpest edge in the design and it is not visible in the upgrade proposal, so it is
+written out here rather than left for the auditor to find.
+
+A vault's **AI configuration, recovery configuration and freeze configuration live in the guard
+contracts**, keyed by vault address — not in the account. The guard addresses are `immutable` in the
+implementation. So an upgrade to an implementation wired to *different* guards points the vault at
+contracts that have never heard of it, and every one of those settings reads back as its zero
+value:
+
+- the AI gate reads `OFF`
+- recovery reads unset
+- **the emergency freeze reads DISABLED**
+
+Nothing on chain announces it. The proposal the signers approved said only "take a new contract
+version". The old guards still hold the real settings, for a vault that no longer consults them.
+
+Proven, not theorised: `packages/contracts/test/17.upgrade-guard-state.test.ts` sets a freeze and an
+AI config, upgrades to an implementation with fresh guards, and asserts both come back off. The same
+file asserts the contrast — an upgrade that keeps the same guards keeps every setting — and that the
+signer set, threshold and balance are never affected either way, because those are the account's own
+storage.
+
+**Why it exists.** An earlier draft of this note had `setGuards` as a timelocked self-call and warned
+about exactly this. `setGuards` was then dropped and the guards went back to `immutable`, on the
+reasoning that swapping the implementation is how a guard fix ships. The warning did not travel with
+the change, and the hazard moved to `upgradeTo`.
+
+**Mitigation, in three layers.** None of them is a contract change, because none is needed: the
+guard getters are already public.
+
+1. **A release carries its stateful guards forward.** `packages/launch/bin/deploy.ts` now reuses
+   `freezeGuard`, `aiGuard` and `recoveryGuard` from the newest record for the chain, verifying the
+   code hash matches before adopting one. So an ordinary release — one that changes the account —
+   leaves every vault's settings exactly where they are, and upgrading is safe by construction.
+   `REDEPLOY_GUARDS=1` opts out for a release that genuinely replaces a guard. The stateless helpers
+   (`SpendOracle`, `SignatureOracle`) are deliberately not carried forward: they hold nothing, and
+   LVT-01 was a `SpendOracle` fix.
+2. **The app refuses to offer it quietly.** `upgradeStatus` reads the guards from the vault and from
+   the target implementation and returns a `guardChange`. When they differ, the Upgrade screen shows
+   a danger notice naming which guards change, saying the freeze would be disabled, and telling the
+   signers to re-apply the settings in the same proposal.
+3. **It is disclosed here and in the audit package** rather than described as a solved problem.
+
+**What is still true after all three.** A proposal crafted outside the app can still move a vault to
+an implementation with different guards, and the contract will allow it: `upgradeTo` checks the
+registry, the freeze and the code, not the guard addresses. Enforcing guard equality on chain was
+considered and not done — the account has 80 bytes of EIP-170 headroom and three external calls plus
+comparisons do not fit, and a hard equality check would also block the legitimate case of shipping a
+guard fix. **This is the first thing we would like the reviewer's opinion on.**
+
 ## What is given up
 
 The current README and `MIGRATION_PLAN.md` say, accurately, that nobody holds a key that can change

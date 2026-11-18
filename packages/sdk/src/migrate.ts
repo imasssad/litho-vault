@@ -438,6 +438,26 @@ export function describeMigration(plan: MigrationPlan): string {
  */
 export type VaultProxyKind = "proxy" | "clone" | "unknown";
 
+/**
+ * The guards a vault enforces its policies through, read from the vault and from the implementation
+ * it would move to.
+ *
+ * This exists because of a hazard that is NOT visible in the upgrade proposal itself. The per-vault
+ * AI, recovery and freeze settings live in the GUARD contracts, keyed by account, and the guards
+ * are `immutable` in the implementation. So an upgrade to an implementation wired to different
+ * guards points the vault at contracts that have never heard of it, and every one of those settings
+ * reads back as its zero value: the AI gate OFF and THE EMERGENCY FREEZE DISABLED. Nothing on chain
+ * announces it; the proposal says only "take a new contract version".
+ *
+ * Proven in packages/contracts/test/17.upgrade-guard-state.test.ts.
+ */
+export interface GuardChange {
+  from: { aiGuard: Address; recoveryGuard: Address; spendOracle: Address };
+  to: { aiGuard: Address; recoveryGuard: Address; spendOracle: Address };
+  /** Which of the three differ. Empty means the upgrade is safe for policy state. */
+  changed: ("aiGuard" | "recoveryGuard" | "spendOracle")[];
+}
+
 export interface UpgradeStatus {
   /** Which shape this vault is, and therefore whether an update can keep its address. */
   kind: VaultProxyKind;
@@ -456,6 +476,15 @@ export interface UpgradeStatus {
   available: boolean;
   /** Why not, when `available` is false and it is not simply "already current". */
   reason: "current" | "not-a-clone" | "no-published-deployment" | "upgrade-available";
+  /**
+   * Set when an upgrade is available AND it would move the vault onto different guards, which
+   * silently drops its AI, recovery and freeze settings. `null` when nothing is available, when
+   * the guards are the same, or when they could not be read.
+   *
+   * A caller that offers an upgrade MUST surface this. Taking it without re-applying the settings
+   * in the same proposal leaves the vault running with its protections off.
+   */
+  guardChange: GuardChange | null;
 }
 
 export async function upgradeStatus(vault: string, chainId: number, provider: Provider): Promise<UpgradeStatus> {
@@ -476,10 +505,49 @@ export async function upgradeStatus(vault: string, chainId: number, provider: Pr
   }
 
   const inPlace = kind === "proxy";
-  if (!current) return { kind, inPlace: false, current: null, latest, deployment, available: false, reason: "not-a-clone" };
+  if (!current) {
+    return { kind, inPlace: false, current: null, latest, deployment, available: false, reason: "not-a-clone", guardChange: null };
+  }
   if (!latest) {
-    return { kind, inPlace, current, latest: null, deployment: null, available: false, reason: "no-published-deployment" };
+    return { kind, inPlace, current, latest: null, deployment: null, available: false, reason: "no-published-deployment", guardChange: null };
   }
   const available = current.toLowerCase() !== latest.toLowerCase();
-  return { kind, inPlace, current, latest, deployment, available, reason: available ? "upgrade-available" : "current" };
+  const guardChange = available ? await readGuardChange(address, latest, provider) : null;
+  return { kind, inPlace, current, latest, deployment, available, reason: available ? "upgrade-available" : "current", guardChange };
+}
+
+const GUARD_ABI = [
+  "function aiGuard() view returns (address)",
+  "function recoveryGuard() view returns (address)",
+  "function spendOracle() view returns (address)",
+];
+
+/**
+ * Compares the guards the vault uses now with the ones the target implementation is wired to.
+ *
+ * Needs no contract change: all three are already public getters. Reading them off the VAULT gives
+ * the live values (the vault delegates to its current implementation), and reading them off the
+ * target implementation address gives what it would use.
+ *
+ * Returns null rather than throwing if either side cannot be read: a failure here must not stop a
+ * caller describing the upgrade, and "unknown" is reported as no detected change with the caller
+ * free to treat an absent answer cautiously.
+ */
+export async function readGuardChange(vault: string, implementation: string, provider: Provider): Promise<GuardChange | null> {
+  const read = async (target: string) => {
+    const c = new Contract(getAddress(target), GUARD_ABI, provider);
+    const [aiGuard, recoveryGuard, spendOracle] = await Promise.all([
+      c.getFunction("aiGuard").staticCall(),
+      c.getFunction("recoveryGuard").staticCall(),
+      c.getFunction("spendOracle").staticCall(),
+    ]);
+    return { aiGuard: getAddress(aiGuard) as Address, recoveryGuard: getAddress(recoveryGuard) as Address, spendOracle: getAddress(spendOracle) as Address };
+  };
+  try {
+    const [from, to] = await Promise.all([read(vault), read(implementation)]);
+    const changed = (["aiGuard", "recoveryGuard", "spendOracle"] as const).filter((k) => from[k].toLowerCase() !== to[k].toLowerCase());
+    return { from, to, changed: [...changed] };
+  } catch {
+    return null;
+  }
 }

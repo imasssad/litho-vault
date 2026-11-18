@@ -273,6 +273,32 @@ function InPlaceUpgrade({ snapshot, status }: { snapshot: VaultSnapshot; status:
           <strong>Your vault address does not change.</strong> This vault takes the new version in place: there is
           nothing to move, nobody to tell, and nothing to update anywhere you have published this address.
         </div>
+        {/* The hazard that is invisible in the proposal itself. The AI, recovery and freeze settings
+            live in the guard contracts keyed by this vault, and the guards are fixed per
+            implementation -- so moving to an implementation wired to different guards reads those
+            settings back as zero: the AI gate off and THE FREEZE DISABLED. Nothing on chain says
+            so. If this is not shown here, a signer approves "take a new contract version" and ends
+            up with the vault's protections off. */}
+        {status.guardChange && status.guardChange.changed.length > 0 && (
+          <div className="warning warning-danger" data-testid="upgrade-guard-warning">
+            <strong>This upgrade would turn off this vault's protections.</strong> The new version uses different
+            guard contracts ({status.guardChange.changed.join(", ")}), and your AI policy, recovery and freeze
+            settings are stored in the guards this vault uses now. They do not move across.
+            <ul>
+              <li>
+                Your AI configuration and recovery configuration would read back as unset, and{" "}
+                <strong>the emergency freeze would be disabled</strong>.
+              </li>
+              <li>
+                Nothing on chain announces this. The proposal says only that the vault takes a new contract version.
+              </li>
+              <li>
+                Re-apply those settings in the <em>same</em> proposal as the upgrade, or approve them immediately
+                afterwards. Check the Agents &amp; AI, Recovery and Freeze screens once it has executed.
+              </li>
+            </ul>
+          </div>
+        )}
         <p className="field-hint">
           Nothing on this screen signs anything. It writes out the proposal this vault's signers would approve, the same
           as any other change.
