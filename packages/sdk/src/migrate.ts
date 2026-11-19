@@ -1,7 +1,7 @@
 import { Contract, formatEther, getAddress, hexlify, randomBytes, type Provider } from "ethers";
 import { ERC1155_ABI, ERC20_ABI, ERC721_ABI } from "./abi";
 import { displayAccount } from "./address";
-import { DELAYABLE_FUNCTIONS, adminCalls, callBuilders, type AdminFunction } from "./calls";
+import { ADMIN_SELECTORS, DELAYABLE_FUNCTIONS, adminCalls, callBuilders, type AdminFunction } from "./calls";
 import { AIMode, MAX_CALLS, NATIVE_ASSET, SIGNER_TYPE_LABEL, SignerType } from "./constants";
 import { PUBLISHED_DEPLOYMENTS, type PublishedDeployment } from "./generated/deployments";
 import type { VaultFactory } from "./factory";
@@ -452,10 +452,10 @@ export type VaultProxyKind = "proxy" | "clone" | "unknown";
  * Proven in packages/contracts/test/17.upgrade-guard-state.test.ts.
  */
 export interface GuardChange {
-  from: { aiGuard: Address; recoveryGuard: Address; spendOracle: Address };
-  to: { aiGuard: Address; recoveryGuard: Address; spendOracle: Address };
-  /** Which of the three differ. Empty means the upgrade is safe for policy state. */
-  changed: ("aiGuard" | "recoveryGuard" | "spendOracle")[];
+  from: { aiGuard: Address; recoveryGuard: Address; spendOracle: Address; signatureOracle: Address };
+  to: { aiGuard: Address; recoveryGuard: Address; spendOracle: Address; signatureOracle: Address };
+  /** Which of the four differ. Empty means the upgrade is safe for policy state. */
+  changed: ("aiGuard" | "recoveryGuard" | "spendOracle" | "signatureOracle")[];
 }
 
 export interface UpgradeStatus {
@@ -520,6 +520,10 @@ const GUARD_ABI = [
   "function aiGuard() view returns (address)",
   "function recoveryGuard() view returns (address)",
   "function spendOracle() view returns (address)",
+  // The EIP-712 approval checker. Not a per-vault settings store like the guards, but an upgrade
+  // to an implementation wired to a different one changes which signatures the vault accepts, and
+  // nothing in the proposal says so (Autha LVT-R2): it belongs in the same comparison.
+  "function signatureOracle() view returns (address)",
 ];
 
 /**
@@ -536,18 +540,110 @@ const GUARD_ABI = [
 export async function readGuardChange(vault: string, implementation: string, provider: Provider): Promise<GuardChange | null> {
   const read = async (target: string) => {
     const c = new Contract(getAddress(target), GUARD_ABI, provider);
-    const [aiGuard, recoveryGuard, spendOracle] = await Promise.all([
+    const [aiGuard, recoveryGuard, spendOracle, signatureOracle] = await Promise.all([
       c.getFunction("aiGuard").staticCall(),
       c.getFunction("recoveryGuard").staticCall(),
       c.getFunction("spendOracle").staticCall(),
+      c.getFunction("signatureOracle").staticCall(),
     ]);
-    return { aiGuard: getAddress(aiGuard) as Address, recoveryGuard: getAddress(recoveryGuard) as Address, spendOracle: getAddress(spendOracle) as Address };
+    return {
+      aiGuard: getAddress(aiGuard) as Address,
+      recoveryGuard: getAddress(recoveryGuard) as Address,
+      spendOracle: getAddress(spendOracle) as Address,
+      signatureOracle: getAddress(signatureOracle) as Address,
+    };
   };
   try {
     const [from, to] = await Promise.all([read(vault), read(implementation)]);
-    const changed = (["aiGuard", "recoveryGuard", "spendOracle"] as const).filter((k) => from[k].toLowerCase() !== to[k].toLowerCase());
+    const changed = (["aiGuard", "recoveryGuard", "spendOracle", "signatureOracle"] as const).filter(
+      (k) => from[k].toLowerCase() !== to[k].toLowerCase(),
+    );
     return { from, to, changed: [...changed] };
   } catch {
     return null;
   }
+}
+
+/** One `upgradeTo` found in a proposal's calls, checked against the chain (Autha LVT-07). */
+export interface PendingUpgradeCheck {
+  /** Index of the `upgradeTo` call in the proposal. */
+  callIndex: number;
+  implementation: Address;
+  /**
+   * The registry this vault enforces, or null when it has opted out (the zero address) — in which
+   * case nothing on chain vouches for the new code. If the SAME proposal also carries a
+   * `setImplementationRegistry`, this is the registry as that call would leave it, because the
+   * calls run in order and that is the registry the upgrade will actually be checked against.
+   */
+  registry: Address | null;
+  /** Whether that registry has published the implementation; null when there is no registry to ask or the read failed. */
+  published: boolean | null;
+  /** Guard and signature-oracle comparison, or null when it could not be read. */
+  guardChange: GuardChange | null;
+}
+
+const UPGRADE_CHECK_ABI = [
+  "function implementationRegistry() view returns (address)",
+  "function isPublishedImplementation(address) view returns (bool)",
+];
+
+/**
+ * Checks every `upgradeTo` in a batch against the chain: is the new implementation published in
+ * the registry the vault will be using when the call runs, and does it keep the vault's guards and
+ * signature oracle? `buildReview` turns the answers into warnings when they are passed in
+ * (`ReviewInput.upgradeChecks`); `reviewDraft` and `reviewProposal` pass them automatically.
+ *
+ * Returns [] for a batch with no upgrade. A read failure yields nulls rather than a throw: the
+ * review must still render, and a null is shown as "could not be verified", never as safe.
+ */
+export async function checkPendingUpgrades(vault: string, calls: readonly Call[], provider: Provider): Promise<PendingUpgradeCheck[]> {
+  const vaultAddress = getAddress(vault);
+  const upgradeSelector = ADMIN_SELECTORS.upgradeTo.toLowerCase();
+  const registrySelector = ADMIN_SELECTORS.setImplementationRegistry.toLowerCase();
+  const isSelf = (c: Call) => c.target.toLowerCase() === vaultAddress.toLowerCase();
+  if (!calls.some((c) => isSelf(c) && c.data.toLowerCase().startsWith(upgradeSelector))) return [];
+
+  const vaultContract = new Contract(vaultAddress, UPGRADE_CHECK_ABI, provider);
+  const currentRegistry: Address | null = await vaultContract
+    .getFunction("implementationRegistry")
+    .staticCall()
+    .then((r: string) => (BigInt(r) === 0n ? null : (getAddress(r) as Address)))
+    .catch(() => null);
+
+  const out: PendingUpgradeCheck[] = [];
+  // Walk in order, tracking what a same-batch setImplementationRegistry does BEFORE the upgrade
+  // runs: [setImplementationRegistry(0), upgradeTo(evil)] is the exact shape of Autha's LVT-H8,
+  // and a check against the registry the vault had when the proposal was made would call it safe.
+  let registry = currentRegistry;
+  for (let i = 0; i < calls.length; i++) {
+    const c = calls[i]!;
+    if (!isSelf(c)) continue;
+    const data = c.data.toLowerCase();
+    if (data.startsWith(registrySelector)) {
+      try {
+        const next = getAddress(`0x${data.slice(-40)}`) as Address;
+        registry = BigInt(next) === 0n ? null : next;
+      } catch {
+        registry = null;
+      }
+      continue;
+    }
+    if (!data.startsWith(upgradeSelector)) continue;
+    let implementation: Address;
+    try {
+      implementation = getAddress(`0x${data.slice(-40)}`) as Address;
+    } catch {
+      continue;
+    }
+    const published = registry
+      ? await new Contract(registry, UPGRADE_CHECK_ABI, provider)
+          .getFunction("isPublishedImplementation")
+          .staticCall(implementation)
+          .then((b: boolean) => b)
+          .catch(() => null)
+      : null;
+    const guardChange = await readGuardChange(vaultAddress, implementation, provider);
+    out.push({ callIndex: i, implementation, registry, published, guardChange });
+  }
+  return out;
 }

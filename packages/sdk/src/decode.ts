@@ -615,6 +615,33 @@ function adminWarnings(fn: AdminFunction, v: Result): Omit<Warning, "callIndex">
     case "setAgentSelector":
       out.push({ level: "info", code: "agent-change", message: "Changes what an automated agent may do" });
       break;
+    // The two most powerful calls a vault can approve (Autha LVT-07): an upgrade replaces the
+    // code that enforces every other rule, and leaving the registry removes the only check that
+    // the replacement is a published release.
+    case "upgradeTo":
+      out.push({
+        level: "danger",
+        code: "vault-upgrade",
+        message:
+          "REPLACES THE VAULT'S CODE: every rule this vault enforces — signers, limits, delays, the freeze — will be whatever the new implementation says. Verify the address against a published release before approving. The vault's address does not change.",
+      });
+      break;
+    case "setImplementationRegistry":
+      out.push(
+        BigInt(v[0] as string) === 0n
+          ? {
+              level: "danger",
+              code: "registry-opt-out",
+              message:
+                "Removes the published-release check: after this, an upgrade can point the vault at ANY contract its signers approve, not only releases the registry has published. Paired with an upgrade in the same proposal, nothing on-chain vouches for the new code.",
+            }
+          : {
+              level: "warning",
+              code: "registry-change",
+              message: "Changes which registry's published releases this vault will accept as upgrades",
+            },
+      );
+      break;
     default:
       break;
   }

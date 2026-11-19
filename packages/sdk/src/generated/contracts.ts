@@ -305,11 +305,6 @@ export const LithoVaultAccountAbi = [
   },
   {
     "inputs": [],
-    "name": "SameImplementation",
-    "type": "error"
-  },
-  {
-    "inputs": [],
     "name": "StaleProposal",
     "type": "error"
   },
@@ -1755,19 +1750,6 @@ export const LithoVaultAccountAbi = [
   },
   {
     "inputs": [],
-    "name": "implementation",
-    "outputs": [
-      {
-        "internalType": "address",
-        "name": "impl",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
     "name": "implementationRegistry",
     "outputs": [
       {
@@ -1868,6 +1850,19 @@ export const LithoVaultAccountAbi = [
         "internalType": "address[]",
         "name": "",
         "type": "address[]"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "maxSelfCallDelay",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
       }
     ],
     "stateMutability": "view",

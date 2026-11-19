@@ -95,6 +95,17 @@ export interface PresetOptions {
 
 const SIGNER_FUNCTIONS: AdminFunction[] = ["addSigner", "removeSigner", "replaceSigner", "changeThreshold", "setMinHumanApprovals"];
 
+/**
+ * Replacing the implementation replaces every rule the vault has, so the upgrade selectors get
+ * the LONGEST delay the preset configures, never less. Leaving them off this list was Autha
+ * LVT-07: every preset gave the upgrade the payment delay (1 day under Treasury) while a single
+ * token-limit change took 7. The contract now enforces the same thing on-chain — any proposal
+ * containing an upgrade selector waits at least `maxSelfCallDelay`, the high-water mark of every
+ * per-selector delay ever set — so this list is the preset saying it on purpose rather than the
+ * floor catching the omission.
+ */
+const UPGRADE_FUNCTIONS: AdminFunction[] = ["upgradeTo", "setImplementationRegistry"];
+
 /** Threshold and human minimum the preset recommends for a signer set. */
 export function presetThresholds(preset: SecurityPreset, signers: readonly SignerInfo[]) {
   const humans = signers.filter((s) => isHumanSigner(s.type)).length;
@@ -147,6 +158,7 @@ export function presetSetupCalls(vault: Address, preset: SecurityPreset, signers
     );
   }
   for (const fn of SIGNER_FUNCTIONS) calls.push(admin.setSelfCallDelay(fn, Math.max(preset.signerChangeDelay, preset.adminDelay)));
+  for (const fn of UPGRADE_FUNCTIONS) calls.push(admin.setSelfCallDelay(fn, Math.max(preset.signerChangeDelay, preset.adminDelay)));
   for (const fn of [
     "setDefaultDelay",
     "setSelfCallDelay",

@@ -76,12 +76,17 @@ merely a side effect of EIP-1167: that the signers cannot either.
 
 Additionally:
 
-- **Timelocked.** There is no `DELAYABLE_FUNCTIONS` list to join: `TimelockGuard.delayFor` gives
-  every self-call the longest of `defaultDelay` and `selfCallDelay[selector]`, and the only
-  exemption is `_isProtective` (`cancel`, `cancelRecovery`, `revokeAgent`). So `upgradeTo` is
-  delayed by construction, a vault can give it a longer delay than other admin calls via
-  `setSelfCallDelay`, and it must NOT be added to `_isProtective`. Signers get the same window to
-  notice and cancel as for `addSigner`.
+- **Timelocked, with a floor.** `TimelockGuard.delayFor` gives every self-call the longest of
+  `defaultDelay` and `selfCallDelay[selector]`, and the only exemption is `_isProtective`
+  (`cancel`, `cancelRecovery`, `revokeAgent`) — `upgradeTo` must NOT be added to it. That alone
+  proved not enough (Autha LVT-07): no preset put the upgrade selectors on its delay lists, so
+  the upgrade got the short payment delay while a single token-limit change waited days. Two
+  things now hold. On chain, any proposal containing `upgradeTo` or `setImplementationRegistry`
+  waits at least `maxSelfCallDelay` — the high-water mark of every per-selector delay the vault
+  has ever configured, which only rises — so an upgrade can never wait less than the slowest
+  settings change, whatever rides in the batch and whatever the preset forgot. In the SDK, every
+  preset also sets both selectors' delays explicitly to its longest settings delay, so the floor
+  is the stated policy rather than a safety net doing silent work.
 - **Epoch bumped.** `upgradeTo` calls `_bumpEpoch()`. Every pending proposal becomes stale and
   must be re-approved, because they were reviewed against different code. This is the existing
   `StaleProposal` mechanism and it is not optional here.
@@ -276,7 +281,7 @@ document that states the stronger claim has to change in the same release. The c
 | Question | Answer |
 |---|---|
 | Can anyone upgrade a vault without its signers? | No. `onlySelf` means a proposal at threshold; there is no admin, owner or backdoor. |
-| Can a malicious implementation be installed? | Only one the registry has published, and only by the vault's own threshold after its timelock. |
+| Can a malicious implementation be installed? | Only by the vault's own threshold, after a timelock that is at least the vault's longest-ever settings delay. The registry check holds while the vault is pinned to one, but the signers can leave the registry — including in the same batch as the upgrade (`[setImplementationRegistry(0), upgradeTo(...)]`, Autha's LVT-H8) — so "only published code" is NOT an absolute guarantee: it is an opt-in rail. What stands between a quorum and arbitrary code is the delay floor, the freeze check, and the review, which flags an upgrade whose effective registry is none, whose target is unpublished, or whose guards or signature oracle differ. |
 | What happens to proposals approved under the old code? | Voided. `upgradeTo` bumps `configEpoch`; they must be re-approved. |
 | Storage collision between versions? | ERC-1967 slot is derived to avoid it; the storage layout gets an append-only discipline and a layout test that fails on reordering. |
 | Can an upgrade bypass the freeze? | No — it is a self-call and goes through the same guards. A frozen vault refuses it, like any other proposal. |
@@ -294,6 +299,10 @@ Beyond the usual suite, this needs tests that fail loudly if the model is wrong:
 - storage survives an upgrade: signers, threshold, limits, agents and pending proposals read the
   same before and after
 - a storage-layout test that fails when a field is reordered or inserted
+  (`test/19.storage-layout.test.ts` against the committed `test/storage-layout.baseline.json`;
+  Autha LVT-R2 found this promised but not built)
+- an upgrade-carrying batch waits at least the vault's longest-ever settings delay, including
+  `[setImplementationRegistry(0), upgradeTo(...)]` (`test/18.autha-lvt-r2.test.ts`)
 - the full LEP100-15 conformance suite passes on a vault that has been upgraded, not only on a
   freshly created one
 

@@ -6,6 +6,7 @@ import { decodeCalls, type DecodedCall, type Warning } from "./decode";
 import { AIBlock, NATIVE_ASSET, PROPOSAL_STATE_LABEL, ProposalState } from "./constants";
 import type { FeeEstimate } from "./fees";
 import { formatDuration, formatTimestamp, formatTokenUnits, shortAddress } from "./format";
+import type { PendingUpgradeCheck } from "./migrate";
 import { checkPolicy, type TargetStatus } from "./policy";
 import type { Registry } from "./registry";
 import type { SimulationResult } from "./simulate";
@@ -24,6 +25,13 @@ export interface ReviewInput {
   approvals?: ApprovalEntry[];
   simulation?: SimulationResult | null;
   fees?: { propose?: FeeEstimate | null; approve?: FeeEstimate | null; execute?: FeeEstimate | null };
+  /**
+   * On-chain checks for any `upgradeTo` in the batch, from `checkPendingUpgrades` (Autha LVT-07):
+   * registry publication, and guard plus signature-oracle equality. `reviewDraft` and
+   * `reviewProposal` fill this in; a caller building the review by hand should too, because
+   * without it an upgrade shows only the generic calldata warning.
+   */
+  upgradeChecks?: PendingUpgradeCheck[];
 }
 
 export interface TransactionReview {
@@ -215,6 +223,32 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
   }
   if (input.state === ProposalState.STALE) warnings.push({ level: "danger", code: "stale", message: "The vault's configuration changed; this proposal can never be executed" });
   if (input.state === ProposalState.EXPIRED) warnings.push({ level: "danger", code: "expired", message: "This proposal has expired" });
+  // A pending upgrade, checked against the chain rather than taken at its word (Autha LVT-07).
+  for (const u of input.upgradeChecks ?? []) {
+    const impl = shortAddress(u.implementation);
+    if (u.registry === null) {
+      warnings.push({ level: "danger", code: "upgrade-no-registry", callIndex: u.callIndex, message: `No registry vouches for ${impl}: when this upgrade runs, the published-release check will be off (the vault has opted out, or a call in this same proposal opts it out first), so only your own verification of the address stands between the vault and arbitrary code` });
+    } else if (u.published === false) {
+      warnings.push({ level: "danger", code: "upgrade-not-published", callIndex: u.callIndex, message: `The registry at ${shortAddress(u.registry)} has NOT published ${impl}: this upgrade will fail on execution — or, if the registry is changed first, run code no release process has vouched for` });
+    } else if (u.published === null) {
+      warnings.push({ level: "warning", code: "upgrade-publication-unknown", callIndex: u.callIndex, message: `Could not verify whether ${impl} is a published release; treat it as unverified` });
+    } else {
+      warnings.push({ level: "info", code: "upgrade-published", callIndex: u.callIndex, message: `${impl} is published in this vault's registry (${shortAddress(u.registry)})` });
+    }
+    if (u.guardChange === null) {
+      warnings.push({ level: "warning", code: "upgrade-guards-unknown", callIndex: u.callIndex, message: `Could not compare the new implementation's guard contracts with this vault's; a guard change silently drops the AI, recovery and freeze settings` });
+    } else if (u.guardChange.changed.length > 0) {
+      const stateful = u.guardChange.changed.filter((k) => k !== "signatureOracle");
+      if (stateful.length > 0) {
+        warnings.push({ level: "danger", code: "upgrade-guard-change", callIndex: u.callIndex, message: `The new implementation uses different guard contracts (${stateful.join(", ")}): the AI, recovery and freeze settings stored in the current guards DO NOT move across and will read back as off` });
+      }
+      if (u.guardChange.changed.includes("signatureOracle")) {
+        warnings.push({ level: "danger", code: "upgrade-signature-oracle-change", callIndex: u.callIndex, message: `The new implementation checks signatures through a different contract: which wallet signatures this vault accepts would be decided by code this proposal does not show` });
+      }
+    } else {
+      warnings.push({ level: "info", code: "upgrade-guards-kept", callIndex: u.callIndex, message: `The new implementation keeps this vault's guard contracts and signature oracle` });
+    }
+  }
 
   const simulation = simulationSummary(input.simulation);
   if (simulation.status === "failed") warnings.unshift({ level: "danger", code: "simulation-failed", message: simulation.summary });

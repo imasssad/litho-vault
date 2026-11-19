@@ -279,10 +279,10 @@ function InPlaceUpgrade({ snapshot, status }: { snapshot: VaultSnapshot; status:
             settings back as zero: the AI gate off and THE FREEZE DISABLED. Nothing on chain says
             so. If this is not shown here, a signer approves "take a new contract version" and ends
             up with the vault's protections off. */}
-        {status.guardChange && status.guardChange.changed.length > 0 && (
+        {status.guardChange && status.guardChange.changed.some((k) => k !== "signatureOracle") && (
           <div className="warning warning-danger" data-testid="upgrade-guard-warning">
             <strong>This upgrade would turn off this vault's protections.</strong> The new version uses different
-            guard contracts ({status.guardChange.changed.join(", ")}), and your AI policy, recovery and freeze
+            guard contracts ({status.guardChange.changed.filter((k) => k !== "signatureOracle").join(", ")}), and your AI policy, recovery and freeze
             settings are stored in the guards this vault uses now. They do not move across.
             <ul>
               <li>
@@ -297,6 +297,16 @@ function InPlaceUpgrade({ snapshot, status }: { snapshot: VaultSnapshot; status:
                 afterwards. Check the Agents &amp; AI, Recovery and Freeze screens once it has executed.
               </li>
             </ul>
+          </div>
+        )}
+        {/* A different hazard from the settings loss above: the signature oracle decides which
+            wallet signatures this vault accepts, so a change to it is a change to who can approve,
+            and the proposal itself does not say so. */}
+        {status.guardChange && status.guardChange.changed.includes("signatureOracle") && (
+          <div className="warning warning-danger" data-testid="upgrade-signature-oracle-warning">
+            <strong>The new version checks signatures through a different contract.</strong> Which wallet signatures
+            this vault accepts would be decided by code this proposal does not show. Only approve if the release notes
+            for the new version name this change and say why.
           </div>
         )}
         <p className="field-hint">

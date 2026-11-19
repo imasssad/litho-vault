@@ -1,0 +1,206 @@
+[
+  {
+    "label": "_initialized",
+    "slot": "0",
+    "offset": 0,
+    "type": "t_bool"
+  },
+  {
+    "label": "_entered",
+    "slot": "0",
+    "offset": 1,
+    "type": "t_bool"
+  },
+  {
+    "label": "_signers",
+    "slot": "1",
+    "offset": 0,
+    "type": "t_array(t_address)dyn_storage"
+  },
+  {
+    "label": "signerType",
+    "slot": "2",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_enum(SignerType))"
+  },
+  {
+    "label": "threshold",
+    "slot": "3",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "minHumanApprovals",
+    "slot": "4",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "configEpoch",
+    "slot": "5",
+    "offset": 0,
+    "type": "t_uint64"
+  },
+  {
+    "label": "_humanCount",
+    "slot": "6",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "_agentCount",
+    "slot": "7",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "_guardianCount",
+    "slot": "8",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "proposalCount",
+    "slot": "9",
+    "offset": 0,
+    "type": "t_uint256"
+  },
+  {
+    "label": "_proposals",
+    "slot": "10",
+    "offset": 0,
+    "type": "t_mapping(t_uint256,t_struct(Proposal)_storage)"
+  },
+  {
+    "label": "_proposalCalls",
+    "slot": "11",
+    "offset": 0,
+    "type": "t_mapping(t_uint256,t_array(t_struct(Call)_storage)dyn_storage)"
+  },
+  {
+    "label": "_proposalSpends",
+    "slot": "12",
+    "offset": 0,
+    "type": "t_mapping(t_uint256,t_array(t_struct(Spend)_storage)dyn_storage)"
+  },
+  {
+    "label": "isApproved",
+    "slot": "13",
+    "offset": 0,
+    "type": "t_mapping(t_uint256,t_mapping(t_address,t_bool))"
+  },
+  {
+    "label": "approvalRevoked",
+    "slot": "14",
+    "offset": 0,
+    "type": "t_mapping(t_uint256,t_mapping(t_address,t_bool))"
+  },
+  {
+    "label": "approvedHashes",
+    "slot": "15",
+    "offset": 0,
+    "type": "t_mapping(t_bytes32,t_bool)"
+  },
+  {
+    "label": "defaultDelay",
+    "slot": "16",
+    "offset": 0,
+    "type": "t_uint64"
+  },
+  {
+    "label": "selfCallDelay",
+    "slot": "17",
+    "offset": 0,
+    "type": "t_mapping(t_bytes4,t_uint64)"
+  },
+  {
+    "label": "maxSelfCallDelay",
+    "slot": "18",
+    "offset": 0,
+    "type": "t_uint64"
+  },
+  {
+    "label": "assetLimit",
+    "slot": "19",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_struct(AssetLimit)_storage)"
+  },
+  {
+    "label": "_limitedAssets",
+    "slot": "20",
+    "offset": 0,
+    "type": "t_array(t_address)dyn_storage"
+  },
+  {
+    "label": "targetAllowlistEnabled",
+    "slot": "21",
+    "offset": 0,
+    "type": "t_bool"
+  },
+  {
+    "label": "targetAllowed",
+    "slot": "22",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_bool)"
+  },
+  {
+    "label": "targetDenied",
+    "slot": "23",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_bool)"
+  },
+  {
+    "label": "spentPerDay",
+    "slot": "24",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_mapping(t_uint256,t_uint256))"
+  },
+  {
+    "label": "_agentPermission",
+    "slot": "25",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_struct(AgentPermission)_storage)"
+  },
+  {
+    "label": "agentGeneration",
+    "slot": "26",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_uint256)"
+  },
+  {
+    "label": "_agentTarget",
+    "slot": "27",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_mapping(t_uint256,t_mapping(t_address,t_uint8)))"
+  },
+  {
+    "label": "_agentSelector",
+    "slot": "28",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_mapping(t_uint256,t_mapping(t_bytes4,t_bool)))"
+  },
+  {
+    "label": "_agentAssetLimit",
+    "slot": "29",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_mapping(t_uint256,t_mapping(t_address,t_struct(AssetLimit)_storage)))"
+  },
+  {
+    "label": "agentSpentPerDay",
+    "slot": "30",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_mapping(t_address,t_mapping(t_uint256,t_uint256)))"
+  },
+  {
+    "label": "agentTxPerDay",
+    "slot": "31",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_mapping(t_uint256,t_uint256))"
+  },
+  {
+    "label": "implementationRegistry",
+    "slot": "32",
+    "offset": 0,
+    "type": "t_address"
+  }
+]
