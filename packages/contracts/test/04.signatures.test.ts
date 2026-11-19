@@ -62,6 +62,22 @@ describe("04 · Off-chain signatures, replay protection and contract signers", f
     expect(await account.isApproved(id, carol.address)).to.equal(true);
   });
 
+  it("refuses an empty bundle: every execution trigger must be authenticated", async function () {
+    const { account, alice, bob, frank, eve } = await loadFixture(baseFixture);
+    const id = await proposeAndApprove(account, alice, [call(frank.address, "0x", 1n)], [bob]);
+    // Fully approved and ready — but eve is nobody. `execute` refuses her, and an empty bundle
+    // used to sail through signature checking (zero iterations) and pull the trigger anyway,
+    // which also let an agent whose owners set canExecute=false execute through this door. The
+    // relayer path stays open above because a non-empty bundle IS the authentication: at least
+    // one valid signer signature over this proposal's digest.
+    await expect(account.connect(eve).execute(id)).to.be.revertedWithCustomError(account, "NotAuthorized");
+    await expect(account.connect(eve).executeWithSignatures(id, [])).to.be.revertedWithCustomError(account, "NotAuthorized");
+    // A bundle whose signer already approved on-chain is still a valid authentication: the
+    // signature is verified even though the approval is skipped as already counted.
+    const bundle = await signatureBundle([bob], account, id);
+    await expect(account.connect(eve).executeWithSignatures(id, bundle)).to.changeEtherBalance(frank, 1n);
+  });
+
   it("records signatures without executing, and skips signers who already approved", async function () {
     const { account, alice, bob, frank, eve } = await loadFixture(baseFixture);
     const id = await proposeAndApprove(account, alice, [call(frank.address)]);
@@ -256,6 +272,10 @@ describe("04 · Off-chain signatures, replay protection and contract signers", f
   it("does not execute when signatures are not enough", async function () {
     const { account, alice, frank, eve } = await loadFixture(baseFixture);
     const id = await proposeAndApprove(account, alice, [call(frank.address)]);
-    await expect(account.connect(eve).executeWithSignatures(id, [])).to.be.revertedWithCustomError(account, "NotReady");
+    // Alice's own signature re-proves an approval already counted: valid authentication, still
+    // one approval against a threshold of two. (An EMPTY bundle now fails earlier, as
+    // NotAuthorized — see the empty-bundle test above.)
+    const bundle = await signatureBundle([alice], account, id);
+    await expect(account.connect(eve).executeWithSignatures(id, bundle)).to.be.revertedWithCustomError(account, "NotReady");
   });
 });

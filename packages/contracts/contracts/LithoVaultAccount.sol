@@ -235,11 +235,17 @@ contract LithoVaultAccount is
     }
 
     /// @notice Record off-chain approvals and execute in one transaction (relayer friendly).
+    /// @dev The bundle may not be empty: `execute` restricts who may pull the trigger, and an
+    /// empty bundle here sailed through signature checking (zero iterations) and made that
+    /// restriction bypassable by anyone — including an agent whose owners set canExecute false.
+    /// A non-empty bundle is what authenticates the relayer: at least one valid signer signature
+    /// over THIS proposal's digest, verified in _checkSignatures before anything runs.
     function executeWithSignatures(uint256 id, SignerSignature[] calldata signatures)
         external
         nonReentrant
         returns (bytes[] memory results)
     {
+        if (signatures.length == 0) revert NotAuthorized();
         _approveWithSignatures(id, signatures);
         return _execute(id);
     }

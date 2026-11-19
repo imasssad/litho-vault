@@ -135,7 +135,7 @@ something other than what they see:
 git checkout <tag>
 npm ci                                              # Node.js 22; lockfile-only, registry sources
 npm run compile -w @litho-vault/contracts           # solc 0.8.36 from the npm package, no download
-npm test -w @litho-vault/contracts                  # 215 tests: unit, security, property and stateful fuzzing, gas limits
+npm test -w @litho-vault/contracts                  # 216 tests: unit, security, property and stateful fuzzing, gas limits
 npm run coverage -w @litho-vault/contracts          # fails below 95% lines / 90% branches
 npm run conformance -w @litho-vault/contracts       # 108 LEP100-15 behaviour vectors
 FUZZ_RUNS=500 npm run test:fuzz -w @litho-vault/contracts
