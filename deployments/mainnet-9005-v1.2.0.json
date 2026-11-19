@@ -86,5 +86,8 @@
       "constructorArgs": []
     }
   },
-  "deployBlock": 14610803
+  "deployBlock": 14610803,
+  "knownOpenFindings": [
+    "LVT-01 (High; Autha AUTHA-LVT-R2-20261119, NOT ACCEPTED): this build's agent accountability rule runs only when an agent PROPOSES, so an agent's approval of a human-proposed call bypasses it (harness LVT-H6), and its limited-target escape lets an opaque allowance through on a measured asset (LVT-H7). Every vault this factory creates runs this code; the factory had created none as of the 2026-11-18 inventory, and none should be created from it. The fix (the twin rule, identified on chain by the account answering maxSelfCallDelay()) ships in the next release."
+  ]
 }

@@ -87,20 +87,22 @@ describe("Autha R2 — agent spending envelope", function () {
     expect(await token.balanceOf(await account.getAddress())).to.equal(1000n);
   });
 
-  it("R2-01: relaxing policy after the proposal stops it executing", async function () {
+  it("R2-01: measurement no longer excuses the opaque call at all, so the ordering race is gone", async function () {
     const f = await fixture();
-    const { account, alice, bob, agent, asset, token, frank } = f;
+    const { account, agent, asset, token, frank } = f;
     const opaque = token.interface.getFunction("transferAndCall")!.selector;
     await configure(f, opaque, { accountLimit: 500n, agentCap: 100n });
 
-    // Proposed while the asset is measured, so the envelope check passes at this point.
+    // This used to pass at proposal — the asset was measured, and the rule leaned on that — and
+    // the fix was to re-check at execution after the humans relaxed the limit. Autha's LVT-H7
+    // then showed the measurement excuse is unsound even while it holds (an allowance moves
+    // nothing during the batch), so a level-1 agent's opaque call is now refused outright at
+    // proposal, measured or not. There is no window left for the relaxation to race into.
     const data = token.interface.encodeFunctionData("transferAndCall", [frank.address, 400n, "0x"]);
-    const id = await proposeAndApprove(account, agent, [call(asset, data)], [alice]);
-
-    // The humans then remove the measurement the decision depended on.
-    await govern(account, [alice, bob], "setAssetLimit", [asset, 0n, 0n]);
-
-    await expect(account.connect(alice).execute(id)).to.be.reverted;
+    await expect(account.connect(agent).propose([call(asset, data)], 0, 0, ZERO_HASH)).to.be.revertedWithCustomError(
+      account,
+      "AgentCallNotAccountable",
+    );
     expect(await token.balanceOf(await account.getAddress())).to.equal(1000n);
   });
 

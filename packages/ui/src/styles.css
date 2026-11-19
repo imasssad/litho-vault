@@ -1,3 +1,44 @@
+/* ── Tailwind v4 ───────────────────────────────────────────────────────────────────────────────
+   Theme and utilities only: PREFLIGHT IS DELIBERATELY NOT IMPORTED. Preflight is a reset that
+   strips default margins and unstyles headings, lists and buttons, and the 2,200 lines of
+   hand-written CSS below assume those defaults. Importing it would restyle all 17 screens at once;
+   leaving it out lets Tailwind utilities and shadcn components be adopted screen by screen, beside
+   the existing CSS, with nothing changing until it is changed on purpose.
+
+   Layer order is declared first, and the hand-written CSS below is wrapped in `@layer base`, so
+   that utilities win. Both halves matter: unlayered CSS beats ANY layered CSS in the cascade, so
+   leaving the rules below unlayered would have let `.btn` quietly override every Tailwind class and
+   made this whole setup look like it did nothing. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* The components in this package live beside this file; each app's own sources are found by
+   Tailwind's automatic detection at its project root. Without this, a utility used only inside
+   @litho-vault/ui would be dropped as unused, because the package is reached through a
+   node_modules symlink and Tailwind does not scan node_modules. */
+@source "./**/*.{ts,tsx}";
+
+/* NOTE ON CLASS NAMES — `data-table` and `inline-row` are not arbitrary.
+   Tailwind ships bare-word utilities called `.table` (display: table) and `.inline`
+   (display: inline). Because the stylesheet below sits in @layer base and utilities win, a class
+   named `table` or `inline` in markup makes Tailwind generate its own utility of that name and
+   silently override this file. That is exactly what happened: it pinned `display: table` on the
+   approvals table, killed the phone rule that makes it scroll inside its card, and pushed the
+   proposal screen 18px wider than a phone.
+   Those two were the only collisions among the 174 class names here, checked against Tailwind's
+   bare-word utilities. Before adding a class, make sure Tailwind has no utility by that name. */
+
+/* ── The app's own stylesheet ──────────────────────────────────────────────────────────────────
+   Wrapped in `base` so Tailwind utilities and shadcn components can override it without !important
+   and without deleting anything. Nothing inside has changed; a rule's meaning relative to its
+   neighbours is the same, because they all moved into the same layer together.
+
+   This is what makes an incremental migration possible: a component converted to utilities takes
+   its new styling immediately, while every screen still on the old classes keeps rendering exactly
+   as before. */
+@layer base {
+
 /* Litho Vault — shared styles for the web app, the extension and the desktop app.
    Typography follows Thanos Wallet (apps/web/app/globals.css in the Thanos repo). Every size is
    1.254x that base (10% larger, then 20% more, then 5% smaller; client requests, 2026-10-17/18):
@@ -806,7 +847,7 @@ select.input {
   }
 }
 
-.inline {
+.inline-row {
   display: flex;
   gap: 10.1px;
   align-items: center;
@@ -997,13 +1038,13 @@ select.input {
   white-space: nowrap;
 }
 
-.table a {
+.data-table a {
   color: var(--primary);
   text-decoration: none;
   font-weight: 600;
 }
 
-.table a:hover {
+.data-table a:hover {
   text-decoration: underline;
 }
 
@@ -1114,22 +1155,22 @@ select.input {
 
 /* ---------------------------------------------------------------- tables */
 
-.table {
+.data-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 17.6px;
 }
 
-.table th,
-.table td {
+.data-table th,
+.data-table td {
   text-align: left;
   padding: 13.8px 12.5px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
 
-.table th {
+.data-table th {
   font-size: 13.8px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1138,19 +1179,19 @@ select.input {
   background: var(--panel-2);
 }
 
-.table th:first-child {
+.data-table th:first-child {
   border-top-left-radius: 10.1px;
 }
 
-.table th:last-child {
+.data-table th:last-child {
   border-top-right-radius: 10.1px;
 }
 
-.table tbody tr:hover td {
+.data-table tbody tr:hover td {
   background: var(--panel-2);
 }
 
-.table tr:last-child td {
+.data-table tr:last-child td {
   border-bottom: 0;
 }
 
@@ -2251,14 +2292,14 @@ a.btn {
   }
 
   /* Tables scroll sideways inside their card rather than widening the page. */
-  .table {
+  .data-table {
     display: block;
     overflow-x: auto;
     font-size: 15px;
   }
 
-  .table th,
-  .table td {
+  .data-table th,
+  .data-table td {
     padding: 9.4px 8.5px;
     white-space: nowrap;
   }
@@ -2292,4 +2333,65 @@ a.btn {
   .notice:nth-last-child(n + 3) {
     display: none;
   }
+}
+}
+
+/* ── Tailwind token bridge ─────────────────────────────────────────────────────────────────────
+   `inline` matters here: it makes the generated utilities emit `var(--bg)` rather than baking in
+   the value at build time, so every Tailwind class follows the live theme. The three-way theme
+   above (dark default, data-theme="light", and the system fallback) therefore keeps working with
+   no `dark:` variants anywhere, and `bg-background` recolours itself when the theme changes.
+
+   The shadcn names are aliased onto this app's tokens so a component pasted from shadcn themes
+   itself correctly with no edits. The app's own names are kept as well, so existing code and new
+   code can be mixed on one screen while a migration is in progress. */
+@theme inline {
+  /* shadcn's vocabulary, mapped onto the palette above. */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-text);
+  --color-secondary: var(--panel-2);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--panel-2);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--primary-text);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--primary-text);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--primary);
+
+  /* This app's own names, so a screen can be converted a piece at a time. */
+  --color-bg-2: var(--bg-2);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-faint: var(--faint);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+
+  --radius-sm: var(--radius-sm);
+  --radius-lg: var(--radius);
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --shadow-panel: var(--shadow);
+  --shadow-panel-lg: var(--shadow-lg);
 }

@@ -2,6 +2,7 @@ import type { Interface } from "ethers";
 import { isSelfCall } from "./calls";
 import { ProposalState, SignerType, isHumanSigner } from "./constants";
 import { estimateProposalFees, estimateProposeFee } from "./fees";
+import { checkPendingUpgrades } from "./migrate";
 import type { TargetStatus } from "./policy";
 import type { Registry } from "./registry";
 import { buildReview, type TransactionReview } from "./review";
@@ -68,6 +69,7 @@ export async function reviewDraft(vault: LithoVault, calls: readonly Call[], opt
     }),
   );
   const propose = options.from ? await estimateProposeFee(vault.provider, vault.address, options.from, calls).catch(() => null) : null;
+  const upgradeChecks = await checkPendingUpgrades(vault.address, calls, vault.provider).catch(() => []);
   return buildReview({
     snapshot,
     calls,
@@ -76,6 +78,7 @@ export async function reviewDraft(vault: LithoVault, calls: readonly Call[], opt
     userAbis: options.userAbis,
     simulation,
     fees: { propose },
+    upgradeChecks,
   });
 }
 
@@ -120,6 +123,7 @@ export async function reviewProposal(
         snapshot.limitedAssets.length,
       ).catch(() => null)
     : null;
+  const upgradeChecks = await checkPendingUpgrades(vault.address, calls, vault.provider).catch(() => []);
   const review = await buildReview({
     snapshot,
     calls,
@@ -132,6 +136,7 @@ export async function reviewProposal(
     approvals: details.approvals,
     simulation,
     fees: fees ?? undefined,
+    upgradeChecks,
   });
   return { review, details };
 }

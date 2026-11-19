@@ -88,7 +88,7 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
       </Card>
 
       <Card title="Timelock">
-        <table className="table">
+        <table className="data-table">
           <tbody>
             <tr>
               <td>Every proposal</td>
@@ -129,7 +129,7 @@ export function Policies({ snapshot }: { snapshot: VaultSnapshot }) {
       </Card>
 
       <Card title="Spending limits">
-        <table className="table">
+        <table className="data-table">
           <thead>
             <tr>
               <th>Asset</th>

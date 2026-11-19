@@ -73,7 +73,6 @@ contract LithoVaultAccount is
     error InvalidRecoveryConfig();
     error InvalidImplementation();
     error UnknownImplementation(); // the registry this vault trusts has not published it
-    error SameImplementation();
 
     event Upgraded(address indexed implementation);
     event ImplementationRegistryChanged(address registry);
@@ -145,9 +144,10 @@ contract LithoVaultAccount is
         // check are all enforced inside SpendOracle.collectSpends (folded into the same external
         // call as the spend count below, since all three already need to walk every call).
         _checkTargets(calls);
+        // collectSpends also enforces the per-transaction asset limits against the spends it just
+        // built (TxLimitExceeded): one walk, and ~150 bytes this contract does not have (EIP-170).
         Spend[] memory spends =
             spendOracle.collectSpends(calls, address(this), address(aiGuard), address(recoveryGuard), isAgent ? msg.sender : address(0));
-        _checkTxLimits(spends);
 
         uint64 earliest = uint64(block.timestamp) + delayFor(calls);
         uint64 executableAt = validAfter > earliest ? validAfter : earliest;
@@ -235,11 +235,17 @@ contract LithoVaultAccount is
     }
 
     /// @notice Record off-chain approvals and execute in one transaction (relayer friendly).
+    /// @dev The bundle may not be empty: `execute` restricts who may pull the trigger, and an
+    /// empty bundle here sailed through signature checking (zero iterations) and made that
+    /// restriction bypassable by anyone — including an agent whose owners set canExecute false.
+    /// A non-empty bundle is what authenticates the relayer: at least one valid signer signature
+    /// over THIS proposal's digest, verified in _checkSignatures before anything runs.
     function executeWithSignatures(uint256 id, SignerSignature[] calldata signatures)
         external
         nonReentrant
         returns (bytes[] memory results)
     {
+        if (signatures.length == 0) revert NotAuthorized();
         _approveWithSignatures(id, signatures);
         return _execute(id);
     }
@@ -529,12 +535,10 @@ contract LithoVaultAccount is
     /// @dev keccak256("eip1967.proxy.implementation") - 1, matching LithoVaultProxy.
     bytes32 private constant _IMPLEMENTATION_SLOT = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
 
-    /// @notice The implementation this vault currently runs, read from the ERC-1967 slot.
-    function implementation() public view returns (address impl) {
-        assembly {
-            impl := sload(_IMPLEMENTATION_SLOT)
-        }
-    }
+    // There is deliberately no `implementation()` view: the ERC-1967 slot IS the public
+    // interface (eth_getStorageAt, the SDK's proxyImplementation, explorers all read it), and the
+    // ~40 bytes the getter cost were needed for the LVT-01 approval-door check. EIP-170 budgeting:
+    // every byte here is spent twice before it is spent once.
 
     /// @notice Take a new contract version. The vault's address does not change.
     ///
@@ -552,7 +556,6 @@ contract LithoVaultAccount is
     /// code, so re-approval under the new version is required rather than optional.
     function upgradeTo(address newImplementation) external onlySelf {
         if (newImplementation.code.length == 0) revert InvalidImplementation();
-        if (newImplementation == implementation()) revert SameImplementation();
         _requireNotFrozen();
 
         address registry = implementationRegistry;
@@ -587,6 +590,10 @@ contract LithoVaultAccount is
     function _isProtective(bytes4 selector) internal pure override returns (bool) {
         return selector == this.cancel.selector || selector == this.cancelRecovery.selector
             || selector == this.revokeAgent.selector;
+    }
+
+    function _isUpgrade(bytes4 selector) internal pure override returns (bool) {
+        return selector == this.upgradeTo.selector || selector == this.setImplementationRegistry.selector;
     }
 
     function _onSignerRemoved(address signer, SignerType t) internal override {

@@ -28,6 +28,9 @@ const config: HardhatUserConfig = {
       // Paris keeps the bytecode free of PUSH0/MCOPY/transient storage so it runs on any
       // post-merge EVM, including Lithosphere's EVM environment.
       evmVersion: "paris",
+      // storageLayout feeds test/19.storage-layout.test.ts (the append-only discipline the
+      // upgrade design depends on). Output only: it does not change the compiled bytecode.
+      outputSelection: { "*": { "*": ["storageLayout"] } },
     },
   },
   networks: {

@@ -149,9 +149,14 @@ fi
 
 step "Documents"
 for doc in AUDIT_HANDOFF ISSUE_LOG AUTHA_SOURCE_REVIEW_RESPONSE AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2 SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
-  SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK MAINNET_APPROVAL ADDRESSES USER_GUIDE ENGINEERING; do
+  SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK MAINNET_APPROVAL ADDRESSES USER_GUIDE ENGINEERING \
+  UPGRADEABLE_PROXY_DESIGN; do
   cp "docs/$doc.md" "$out/docs/"
 done
+# Lives beside the contracts rather than in docs/, and has to travel with the package: the Slither
+# row below reports a pass that is only a pass because a detector is excluded. An auditor reading
+# "0 results" without this file would be told something misleading.
+cp packages/contracts/SLITHER_EXCLUSIONS.md "$out/docs/SLITHER_EXCLUSIONS.md"
 # Every Mainnet deployment record and the approval, when recorded. A chain carries more than one
 # record once a release has been deployed, and copying the fixed name alone sent the auditor the
 # superseded deployment while the current one went unmentioned.
@@ -221,8 +226,44 @@ else
   slither_result="$(grep -Eo '[0-9]+ result\(s\) found' "$out/results/slither.txt" | tail -1) after the triaged exclusions"
 fi
 
+# Whether any reviewer has signed off on THIS build. The approval record shipped in docs/ approves
+# an earlier commit, so without this the package carries an approval beside contracts it does not
+# cover. State it at the top rather than leaving it to be inferred from a sha comparison.
+approved_commit=$(node -e 'try { console.log(require("./deployments/approvals/mainnet-9005.json").build.commit) } catch {}')
+if [ -n "$approved_commit" ] && [ "$approved_commit" = "$commit" ]; then
+  review_banner="This commit is the one the Mainnet approval record approves."
+else
+  review_banner="> ## Nothing in this build has been reviewed yet
+>
+> **No audit, no sign-off and no approval covers the contracts in this package.** It is submitted
+> to be reviewed, not as the result of a review.
+>
+> - The approval record in \`docs/approvals-mainnet-9005.json\` approves commit
+>   \`${approved_commit:0:12}\`, **not** this one. It is included for provenance and does not
+>   extend to anything here.
+> - Nothing in this build is deployed. Mainnet (chain 9005) still runs the previously deployed
+>   contracts, and every deploy workflow is dispatch-only behind a typed confirmation, a \`v*\` tag
+>   and a merged approval record for that exact build.
+> - The passing checks below are OUR OWN tests and tooling. They are evidence for a reviewer to
+>   weigh, not a substitute for one.
+>
+> **What is new in this round, and is the reason for it:** vaults become ERC-1967 proxies instead of
+> EIP-1167 clones, so a vault keeps one address for life and takes a new contract version through a
+> proposal at its own threshold (\`upgradeTo\`, \`onlySelf\`). Start with
+> \`docs/UPGRADEABLE_PROXY_DESIGN.md\`. The new contracts are \`LithoVaultProxy\`,
+> \`VaultImplementationRegistry\` and \`SignatureOracle\`; the account changed to gain the upgrade
+> path, and the signature path moved out of it to fit under EIP-170. The open question for the
+> reviewer is in that note, section 4: whether the implementation registry should exist at all.
+>
+> Two things we want looked at specifically, both stated against ourselves:
+> \`docs/SLITHER_EXCLUSIONS.md\` (a static-analysis detector is now excluded, with what that costs),
+> and the fact that a vault no longer implements ERC-5267 directly."
+fi
+
 cat > "$out/README.md" <<EOF
 # Litho Vault audit package — $version
+
+$review_banner
 
 | | |
 |---|---|
@@ -241,7 +282,7 @@ cat > "$out/README.md" <<EOF
 | Coverage gate (95% lines / 90% branches; total includes the never-deployed simulator) | $coverage_total | \`results/coverage.txt\` |
 | LEP100-15 behaviour suite | $conformance_counts | \`results/conformance.md\`, \`results/conformance.json\` |
 $fuzz_row
-| Slither 0.11.6 (fails on medium or higher; triage in \`docs/SECURITY_TEST_MATRIX.md\`) | $slither_result | \`results/slither.txt\`, \`results/slither.json\` |
+| Slither 0.11.6 (fails on medium or higher) | $slither_result — **read \`docs/SLITHER_EXCLUSIONS.md\` before reading this as clean**: \`locked-ether\` is excluded, and what that costs is stated there | \`results/slither.txt\`, \`results/slither.json\` |
 | Contract size (EIP-170, 24,576 bytes) | LithoVaultAccount $account_size; all others well below | \`build/contract-sizes.txt\` |
 | SDK (signing path, decoding, \`litho1\` addresses) | $sdk_tests | \`results/sdk-tests.txt\` |
 | Deployment and verification tooling | $launch_tests | \`results/launch-tests.txt\` |

@@ -14,7 +14,11 @@ console.log(`Verifying ${file}`);
 const record = JSON.parse(await readFile(file, "utf8")) as DeploymentRecord;
 const provider = await connect(target);
 const checks = await verifyDeployment(provider, record);
-const bundles = await writeSourceBundles(record, path.join(deploymentsDir(), "sources", `${target.label}-${target.chainId}`));
+// The bundles live beside the record they were generated from, named after it: writing every
+// release to the version-less `${label}-${chainId}` made v1.2.0's verify run overwrite the v1.0.1
+// inputs that back mainnet-9005.json (Autha O-02). The record's basename already carries the
+// version, so each release keeps its own directory and nothing is lost on the next release.
+const bundles = await writeSourceBundles(record, path.join(deploymentsDir(), "sources", path.basename(file, ".json")));
 console.log(`Standard JSON inputs written for explorer verification:\n${bundles.map((b) => `  ${b}`).join("\n")}\n`);
 if (process.env.EXPLORER_API_URL) {
   checks.push(...(await submitExplorerVerification(process.env.EXPLORER_API_URL, process.env.EXPLORER_API_KEY, record, console.log)));

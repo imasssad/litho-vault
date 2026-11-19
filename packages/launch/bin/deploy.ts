@@ -2,7 +2,7 @@
 //   NETWORK=testnet RPC_URL=… CHAIN_ID=… DEPLOYER_PRIVATE_KEY=… npm run deploy -w @litho-vault/launch
 //   NETWORK=mainnet CONFIRM_MAINNET=YES DEPLOYER_PRIVATE_KEY=… npm run deploy -w @litho-vault/launch
 // Mainnet also needs deployments/approvals/mainnet-9005.json approving this build and deployer.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { formatEther, parseEther } from "ethers";
 import {
   SYSTEM_CONTRACTS,
@@ -10,6 +10,11 @@ import {
   buildFingerprint,
   connect,
   deploySystem,
+  newestRecordPath,
+  STATEFUL_GUARDS,
+  type DeployedContract,
+  type DeploymentRecord,
+  type SystemContract,
   formatChecks,
   recordPath,
   releaseVersion,
@@ -55,7 +60,27 @@ if (balance < minimum) {
   provider.destroy();
   process.exit(2);
 }
-const record = await deploySystem(target, provider, deployer, console.log);
+// Carry the stateful guards forward from the newest record for this chain, so that upgrading a
+// vault to this release does not silently reset its AI, recovery and freeze settings -- those live
+// in the guards, keyed by vault, and the guard addresses are immutable in the implementation.
+// REDEPLOY_GUARDS=1 opts out, for a release that genuinely replaces a guard; every vault's settings
+// then have to be re-applied on the new guard (docs/UPGRADEABLE_PROXY_DESIGN.md).
+const reuse: Partial<Record<SystemContract, DeployedContract>> = {};
+if (process.env.REDEPLOY_GUARDS !== "1") {
+  let previous: DeploymentRecord | null = null;
+  try {
+    previous = JSON.parse(readFileSync(newestRecordPath(target), "utf8")) as DeploymentRecord;
+  } catch {
+    previous = null; // first deployment on this chain: nothing to carry forward
+  }
+  for (const key of STATEFUL_GUARDS) {
+    const kept = previous?.contracts?.[key];
+    if (kept?.address) reuse[key] = kept;
+  }
+  const names = Object.keys(reuse);
+  console.log(names.length ? `Reusing ${names.join(", ")} from the previous release (REDEPLOY_GUARDS=1 to replace them)` : "No previous release to reuse guards from");
+}
+const record = await deploySystem(target, provider, deployer, console.log, { reuse });
 await writeRecord(target, record, file);
 console.log(`Record written to ${file}\n`);
 const checks = await verifyDeployment(provider, record);

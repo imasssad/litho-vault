@@ -82,7 +82,7 @@ One code base for every platform: shared React screens (web, extension, desktop)
 ## Repository layout
 
 ```text
-packages/contracts/    Solidity contracts, 184 tests, LEP100-15 behaviour suite (108 vectors)
+packages/contracts/    Solidity contracts, 216 tests, LEP100-15 behaviour suite (108 vectors)
 packages/sdk/          TypeScript SDK: vaults, factory, EIP-712, review, simulation, fees, presets, wallets
 packages/app-core/     configuration, storage, wallet session, React context shared by the apps
 packages/ui/           React screens (web, extension, desktop)

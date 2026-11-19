@@ -10,6 +10,7 @@ import {
 } from "@litho-vault/app-core";
 import { displayAccount, shortAccount, type VaultCreatedEvent } from "@litho-vault/sdk";
 import { AddressText, Amount, Badge, Button, Card, Empty, ErrorText, Identicon, Loading, NotDeployedNotice } from "../components/common";
+import { useReveal } from "../motion/reveal";
 import { Link, navigate, vaultPath } from "../router";
 
 export function VaultList() {
@@ -39,8 +40,14 @@ export function VaultList() {
     return created.filter((c) => c.signers.some((s) => s.address.toLowerCase() === me));
   }, [scan, session?.address]);
 
+  const reveal = useReveal<HTMLDivElement>({ stagger: 0.06 });
+
   return (
-    <div className="stack">
+    // The dashboard's sections fade up once, staggered. Only opacity and 8px of translate, and
+    // never on the figures themselves: the totals and balances inside are rendered normally, so a
+    // number is never still moving while someone reads it. Skipped outright under
+    // prefers-reduced-motion, which leaves the content in place rather than hidden.
+    <div className="stack" ref={reveal}>
       {!factory && <NotDeployedNotice />}
       {vaults.length > 0 && (
         <div className="stat-row" data-testid="dashboard">

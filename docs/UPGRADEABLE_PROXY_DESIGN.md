@@ -1,6 +1,9 @@
 # Upgradeable vaults: design note
 
-**Status:** proposed, not built. For review by the client and by Autha before any code is written.
+**Status:** built and shipped in this tree (`contracts/proxy/`, `upgradeTo`, the registry, the
+Upgrade screen), not yet deployed to mainnet. This note began as the proposal and is kept as the
+design record; where the build diverged, the text has been corrected rather than left standing
+(Autha O-03 flagged the stale "proposed, not built" line).
 **Decision taken:** Litho Vault adopts a Safe-style upgradeable proxy for vaults created from now on.
 **Confirmed by the client**, who accepts the one-time migration for the six existing vaults in exchange
 for never migrating again.
@@ -76,12 +79,17 @@ merely a side effect of EIP-1167: that the signers cannot either.
 
 Additionally:
 
-- **Timelocked.** There is no `DELAYABLE_FUNCTIONS` list to join: `TimelockGuard.delayFor` gives
-  every self-call the longest of `defaultDelay` and `selfCallDelay[selector]`, and the only
-  exemption is `_isProtective` (`cancel`, `cancelRecovery`, `revokeAgent`). So `upgradeTo` is
-  delayed by construction, a vault can give it a longer delay than other admin calls via
-  `setSelfCallDelay`, and it must NOT be added to `_isProtective`. Signers get the same window to
-  notice and cancel as for `addSigner`.
+- **Timelocked, with a floor.** `TimelockGuard.delayFor` gives every self-call the longest of
+  `defaultDelay` and `selfCallDelay[selector]`, and the only exemption is `_isProtective`
+  (`cancel`, `cancelRecovery`, `revokeAgent`) — `upgradeTo` must NOT be added to it. That alone
+  proved not enough (Autha LVT-07): no preset put the upgrade selectors on its delay lists, so
+  the upgrade got the short payment delay while a single token-limit change waited days. Two
+  things now hold. On chain, any proposal containing `upgradeTo` or `setImplementationRegistry`
+  waits at least `maxSelfCallDelay` — the high-water mark of every per-selector delay the vault
+  has ever configured, which only rises — so an upgrade can never wait less than the slowest
+  settings change, whatever rides in the batch and whatever the preset forgot. In the SDK, every
+  preset also sets both selectors' delays explicitly to its longest settings delay, so the floor
+  is the stated policy rather than a safety net doing silent work.
 - **Epoch bumped.** `upgradeTo` calls `_bumpEpoch()`. Every pending proposal becomes stale and
   must be re-approved, because they were reviewed against different code. This is the existing
   `StaleProposal` mechanism and it is not optional here.
@@ -206,6 +214,58 @@ app does, or it says an upgrade is available and links to the app (`APP_URL` is 
 config). Either is defensible; showing nothing is not, because the vault's own signers are sitting
 in Thanos.
 
+### 8. An upgrade can turn a vault's protections off (found while reviewing this, and mitigated)
+
+This is the sharpest edge in the design and it is not visible in the upgrade proposal, so it is
+written out here rather than left for the auditor to find.
+
+A vault's **AI configuration, recovery configuration and freeze configuration live in the guard
+contracts**, keyed by vault address — not in the account. The guard addresses are `immutable` in the
+implementation. So an upgrade to an implementation wired to *different* guards points the vault at
+contracts that have never heard of it, and every one of those settings reads back as its zero
+value:
+
+- the AI gate reads `OFF`
+- recovery reads unset
+- **the emergency freeze reads DISABLED**
+
+Nothing on chain announces it. The proposal the signers approved said only "take a new contract
+version". The old guards still hold the real settings, for a vault that no longer consults them.
+
+Proven, not theorised: `packages/contracts/test/17.upgrade-guard-state.test.ts` sets a freeze and an
+AI config, upgrades to an implementation with fresh guards, and asserts both come back off. The same
+file asserts the contrast — an upgrade that keeps the same guards keeps every setting — and that the
+signer set, threshold and balance are never affected either way, because those are the account's own
+storage.
+
+**Why it exists.** An earlier draft of this note had `setGuards` as a timelocked self-call and warned
+about exactly this. `setGuards` was then dropped and the guards went back to `immutable`, on the
+reasoning that swapping the implementation is how a guard fix ships. The warning did not travel with
+the change, and the hazard moved to `upgradeTo`.
+
+**Mitigation, in three layers.** None of them is a contract change, because none is needed: the
+guard getters are already public.
+
+1. **A release carries its stateful guards forward.** `packages/launch/bin/deploy.ts` now reuses
+   `freezeGuard`, `aiGuard` and `recoveryGuard` from the newest record for the chain, verifying the
+   code hash matches before adopting one. So an ordinary release — one that changes the account —
+   leaves every vault's settings exactly where they are, and upgrading is safe by construction.
+   `REDEPLOY_GUARDS=1` opts out for a release that genuinely replaces a guard. The stateless helpers
+   (`SpendOracle`, `SignatureOracle`) are deliberately not carried forward: they hold nothing, and
+   LVT-01 was a `SpendOracle` fix.
+2. **The app refuses to offer it quietly.** `upgradeStatus` reads the guards from the vault and from
+   the target implementation and returns a `guardChange`. When they differ, the Upgrade screen shows
+   a danger notice naming which guards change, saying the freeze would be disabled, and telling the
+   signers to re-apply the settings in the same proposal.
+3. **It is disclosed here and in the audit package** rather than described as a solved problem.
+
+**What is still true after all three.** A proposal crafted outside the app can still move a vault to
+an implementation with different guards, and the contract will allow it: `upgradeTo` checks the
+registry, the freeze and the code, not the guard addresses. Enforcing guard equality on chain was
+considered and not done — the account has 80 bytes of EIP-170 headroom and three external calls plus
+comparisons do not fit, and a hard equality check would also block the legitimate case of shipping a
+guard fix. **This is the first thing we would like the reviewer's opinion on.**
+
 ## What is given up
 
 The current README and `MIGRATION_PLAN.md` say, accurately, that nobody holds a key that can change
@@ -224,7 +284,7 @@ document that states the stronger claim has to change in the same release. The c
 | Question | Answer |
 |---|---|
 | Can anyone upgrade a vault without its signers? | No. `onlySelf` means a proposal at threshold; there is no admin, owner or backdoor. |
-| Can a malicious implementation be installed? | Only one the registry has published, and only by the vault's own threshold after its timelock. |
+| Can a malicious implementation be installed? | Only by the vault's own threshold, after a timelock that is at least the vault's longest-ever settings delay. The registry check holds while the vault is pinned to one, but the signers can leave the registry — including in the same batch as the upgrade (`[setImplementationRegistry(0), upgradeTo(...)]`, Autha's LVT-H8) — so "only published code" is NOT an absolute guarantee: it is an opt-in rail. What stands between a quorum and arbitrary code is the delay floor, the freeze check, and the review, which flags an upgrade whose effective registry is none, whose target is unpublished, or whose guards or signature oracle differ. |
 | What happens to proposals approved under the old code? | Voided. `upgradeTo` bumps `configEpoch`; they must be re-approved. |
 | Storage collision between versions? | ERC-1967 slot is derived to avoid it; the storage layout gets an append-only discipline and a layout test that fails on reordering. |
 | Can an upgrade bypass the freeze? | No — it is a self-call and goes through the same guards. A frozen vault refuses it, like any other proposal. |
@@ -242,6 +302,10 @@ Beyond the usual suite, this needs tests that fail loudly if the model is wrong:
 - storage survives an upgrade: signers, threshold, limits, agents and pending proposals read the
   same before and after
 - a storage-layout test that fails when a field is reordered or inserted
+  (`test/19.storage-layout.test.ts` against the committed `test/storage-layout.baseline.json`;
+  Autha LVT-R2 found this promised but not built)
+- an upgrade-carrying batch waits at least the vault's longest-ever settings delay, including
+  `[setImplementationRegistry(0), upgradeTo(...)]` (`test/18.autha-lvt-r2.test.ts`)
 - the full LEP100-15 conformance suite passes on a vault that has been upgraded, not only on a
   freshly created one
 

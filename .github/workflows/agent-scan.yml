@@ -1,8 +1,11 @@
 name: agent-scan
 
-# Audits the live vaults on chain 9005 for the LV-01 / AV-01 precondition: an agent signer allowed
-# to call a selector the budget system cannot decode, on a target with no account-wide asset limit
-# to catch it by measurement. Autha's LVT-01 acceptance criterion rests on this scan's output.
+# Audits the live vaults on chain 9005 for the LV-01 / AV-01 / LVT-01 precondition: an agent
+# signer allowed to call a selector the budget system cannot decode, on a target the deployed
+# build lets such a call reach — on builds before the twin rule that is EVERY allowed target,
+# because an account-wide limit measures outflow during the batch and so never catches an
+# allowance the call grants (Autha O-12). Autha's LVT-01 acceptance criterion rests on this scan's
+# output.
 #
 # It runs here rather than from a developer's machine because the scan has to reach
 # rpc-mainnet.litho.ai, and because a scheduled run keeps the answer current: the precondition is a

@@ -46,7 +46,11 @@ jobs:
           NETWORK: ${{ inputs.network }}
           RPC_URL: ${{ inputs.rpc_url }}
           CHAIN_ID: ${{ inputs.chain_id }}
-          OUT: vault-inventory.json
+          # Absolute: `npm run -w @litho-vault/launch` runs with cwd packages/launch, so a relative
+          # path writes the file there while the upload and summary steps below look at the repo
+          # root. The first real run scanned the chain fine and then reported "No inventory was
+          # produced", because the JSON was sitting one directory down.
+          OUT: ${{ github.workspace }}/vault-inventory.json
         run: npm run inventory -w @litho-vault/launch
       - uses: actions/upload-artifact@v4
         if: always()

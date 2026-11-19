@@ -1,4 +1,5 @@
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv } from "vite";
 import { contentSecurityPolicy, securityHeaders } from "./csp";
 
@@ -9,6 +10,9 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
+      // Tailwind v4. The shared stylesheet in @litho-vault/ui pulls in theme + utilities, so
+      // every app that imports it needs this plugin or the @import is left unresolved.
+      tailwindcss(),
       {
         // Production builds carry the CSP as a meta tag (for hosts that cannot set headers) and
         // ship header files for nginx and for static hosts that read `_headers`.

@@ -27,7 +27,7 @@ export function Proposals({ snapshot }: { snapshot: VaultSnapshot }) {
         </Empty>
       )}
       {rows.length > 0 && (
-        <table className="table" data-testid="proposal-table">
+        <table className="data-table" data-testid="proposal-table">
           <thead>
             <tr>
               <th>#</th>

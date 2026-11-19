@@ -41,6 +41,7 @@ interface Report {
     vault: string;
     agent: string;
     build: string;
+    lvt01Open: boolean;
     opaqueSelectors: string[];
     allowedTargets: string[];
     targetLevels: Record<string, number>;
@@ -155,9 +156,32 @@ describe("the mainnet agent scan reads whichever build is deployed", () => {
     expect(status).toBe(1); // a vault meets the precondition
   }, 180_000);
 
-  it("on the fixed build, flags a level-2 target and not a level-1 one the account would refuse", async () => {
-    const atRisk = await deploy("AgentScanLevelAccount");
-    const refused = await deploy("AgentScanLevelAccount");
+  it("a v1.2.0 (level, no twin rule) vault is at risk even at level 1: both LVT-01 paths are open", async () => {
+    // Autha O-12: the scan's first rule reported only level-2 targets on level-shaped builds,
+    // which called v1.2.0 vaults safe while a level-1 agent that can approve carries a
+    // human-proposed attack to quorum (LVT-H6).
+    const v120 = await deploy("AgentScanLevelAccount");
+    const factory = await deploy("AgentScanFactory");
+    const block = await provider.getBlockNumber();
+    await (await factory.announce(await v120.getAddress(), [AGENT], [SIGNER_TYPE_AGENT])).wait();
+    await (await v120.addSigner(AGENT, SIGNER_TYPE_AGENT)).wait();
+    await (await v120.setAgentPermission(AGENT, PERMISSION)).wait();
+    await (await v120.setAgentSelector(AGENT, OPAQUE, true)).wait();
+    await (await v120.setAgentTarget(AGENT, ROUTER, 1)).wait();
+
+    const { status, stdout, report } = scan(await factory.getAddress(), block);
+    expect(stdout).toContain("LVT-01 open");
+    expect(report.findings).toHaveLength(1);
+    const [finding] = report.findings;
+    expect(finding!.lvt01Open).toBe(true);
+    expect(finding!.targetsAnOpaqueCallCouldReach.map((t) => t.toLowerCase())).toEqual([ROUTER]);
+    expect(finding!.meetsFullPrecondition).toBe(true);
+    expect(status).toBe(1);
+  }, 180_000);
+
+  it("on the twin-rule build, flags a level-2 target and not a level-1 one the account refuses", async () => {
+    const atRisk = await deploy("AgentScanTwinRuleAccount");
+    const refused = await deploy("AgentScanTwinRuleAccount");
     const factory = await deploy("AgentScanFactory");
     const block = await provider.getBlockNumber();
     await (await factory.announce(await atRisk.getAddress(), [AGENT], [SIGNER_TYPE_AGENT])).wait();
@@ -173,18 +197,20 @@ describe("the mainnet agent scan reads whichever build is deployed", () => {
     }
 
     const { status, stdout, report } = scan(await factory.getAddress(), block);
-    expect(stdout).toContain("the LVT-01 fix");
+    expect(stdout).toContain("twin-rule");
     expect(report.findings).toHaveLength(2);
     const byVault = new Map(report.findings.map((f) => [f.vault.toLowerCase(), f]));
 
     const risky = byVault.get((await atRisk.getAddress()).toLowerCase())!;
+    expect(risky.lvt01Open).toBe(false);
     expect(risky.targetLevels[ROUTER] ?? risky.targetLevels[ROUTER.toLowerCase()]).toBe(2);
     expect(risky.targetsAnOpaqueCallCouldReach.map((t) => t.toLowerCase())).toEqual([ROUTER]);
     expect(risky.meetsFullPrecondition).toBe(true);
 
-    // Level 1 allows only calls the account can account for, so SpendOracle refuses this one
-    // before it runs. It is reported, because the selector is still sitting there, but not as a
-    // vault whose funds an opaque call can reach.
+    // Level 1 allows only calls the account can account for, and on THIS build the rule holds at
+    // the propose door and the approval door alike, so the opaque call cannot run. It is
+    // reported, because the selector is still sitting there, but not as a vault whose funds an
+    // opaque call can reach.
     const safe = byVault.get((await refused.getAddress()).toLowerCase())!;
     expect(safe.targetsWithoutAccountWideLimit.map((t) => t.toLowerCase())).toEqual([ROUTER]);
     expect(safe.targetsAnOpaqueCallCouldReach).toEqual([]);
@@ -192,7 +218,10 @@ describe("the mainnet agent scan reads whichever build is deployed", () => {
     expect(status).toBe(1); // one of the two does meet it
   }, 180_000);
 
-  it("an account-wide asset limit takes the target out of reach on either build", async () => {
+  it("an account-wide asset limit does NOT take the target out of reach on an open build", async () => {
+    // Autha O-12, the other half: a limit measures outflow during the batch, so an opaque
+    // allowance on the limited token measures zero and the spender drains later (LVT-H7). The
+    // first version of this test asserted the opposite and was the rule's blind spot.
     const legacy = await deploy("AgentScanLegacyAccount");
     const factory = await deploy("AgentScanFactory");
     const block = await provider.getBlockNumber();
@@ -206,8 +235,9 @@ describe("the mainnet agent scan reads whichever build is deployed", () => {
     const { status, report } = scan(await factory.getAddress(), block);
     expect(report.findings).toHaveLength(1);
     expect(report.findings[0]!.targetsWithoutAccountWideLimit).toEqual([]);
-    expect(report.findings[0]!.meetsFullPrecondition).toBe(false);
-    expect(status).toBe(0); // latent only
+    expect(report.findings[0]!.targetsAnOpaqueCallCouldReach.map((t) => t.toLowerCase())).toEqual([ROUTER]);
+    expect(report.findings[0]!.meetsFullPrecondition).toBe(true);
+    expect(status).toBe(1);
   }, 180_000);
 
   it("stops with exit 2 rather than reporting a clean scan it could not perform", async () => {

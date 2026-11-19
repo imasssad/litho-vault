@@ -143,12 +143,4 @@ abstract contract PolicyGuard is LithoVaultBase {
         }
     }
 
-    function _checkTxLimits(Spend[] memory spends) internal view {
-        for (uint256 i; i < spends.length; ++i) {
-            AssetLimit memory limit = assetLimit[spends[i].asset];
-            if (limit.maxPerTx != 0 && spends[i].amount > limit.maxPerTx) {
-                revert TxLimitExceeded(spends[i].asset, spends[i].amount, limit.maxPerTx);
-            }
-        }
-    }
 }
