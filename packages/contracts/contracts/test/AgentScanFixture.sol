@@ -76,8 +76,9 @@ contract AgentScanLegacyAccount is AgentScanAccountBase {
     }
 }
 
-/// @notice The LVT-01 shape: a level, where 2 is the reviewed opt-in for calls the account cannot
-/// account for and 1 allows only calls it can.
+/// @notice The v1.2.0 shape: a level allowlist, but the build still guards only the propose door
+/// and excuses opaque calls on limited targets — both Autha LVT-01 paths are open on it. The
+/// scanner tells it from the twin-rule build by the ABSENCE of `maxSelfCallDelay`.
 contract AgentScanLevelAccount is AgentScanAccountBase {
     event AgentTargetSet(address indexed agent, address indexed target, uint8 level);
 
@@ -91,6 +92,13 @@ contract AgentScanLevelAccount is AgentScanAccountBase {
     function agentTargetLevel(address agent, address target) external view returns (uint8) {
         return _target[agent][target];
     }
+}
+
+/// @notice The twin-rule shape: the same level allowlist, in a build that applies the
+/// accountability rule at propose AND approval (LVT-01 closed). `maxSelfCallDelay` arrived in the
+/// same release (the LVT-07 floor), so answering it is how the scanner tells this build apart.
+contract AgentScanTwinRuleAccount is AgentScanLevelAccount {
+    uint64 public maxSelfCallDelay;
 }
 
 /// @notice Emits the factory event the scanner enumerates vaults from.

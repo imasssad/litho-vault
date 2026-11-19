@@ -11,7 +11,7 @@
     "external": false,
     "report": "Autha_Litho_Vault_LVT-R1_2026-11-15.docx. Its disposition is NOT ACCEPTED for the build it reviewed (1 High, 1 Medium, 4 Low). Every one of those findings is fixed in this build and was resubmitted as LVT-R2 (litho-vault-audit-fdece549bbc4.zip, SHA-256 4abf92428e4a8fc6d509006b24a584f230612bdb319616907f6e9acb51b61c7a) on 16 November 2026. That review has not returned.",
     "reportSha256": "f88e845dd19110ef300ae22ea10aaee146d81e18f867124c60bd22a26b7b8a3e",
-    "openFindings": 0,
+    "openFindings": 1,
     "acceptedRisks": [
       "No independent audit has accepted this build. Autha is an independent auditor, but their only returned disposition (AUTHA-LVT-R1-20261115) is NOT ACCEPTED for the previous build, and the LVT-R2 submission answering it is still under review. audit.external is recorded as false for that reason, not because the auditor is internal.",
       "The Lithosphere Foundation (chain owner) and AMIR (technical approver) sign-offs that approved v1.0.1 on 2026-10-18 were NOT obtained for this build. Both approvals below are the repository owner's own, given on their own authority.",
@@ -45,6 +45,29 @@
       "name": "imasssad (repository owner, on their own authority; not AMIR)",
       "approvedOn": "2026-11-16",
       "reference": "Repository owner's explicit instruction, Claude Code session 2026-11-16"
+    }
+  ],
+  "corrections": [
+    {
+      "date": "2026-11-19",
+      "field": "audit.openFindings",
+      "was": 0,
+      "now": 1,
+      "reason": "Autha's LVT-R2 disposition (AUTHA-LVT-R2-20261119, verdict NOT ACCEPTED) reopened LVT-01 (High) against this deployed build: its accountability rule runs only when an agent proposes, so an agent's approval of a human-proposed call bypasses it (harness LVT-H6), and its limited-target escape waves opaque allowances through (LVT-H7). The 0 recorded at approval was the submitter's own count of the LVT-R1 register and was wrong even then; it is corrected rather than deleted so the record shows both what was claimed and what was true (Autha O-02)."
+    },
+    {
+      "date": "2026-11-19",
+      "field": "build.commit",
+      "was": "ae94dbf833365b93c9d824ef56a9fef51b4ba319",
+      "now": "ae94dbf833365b93c9d824ef56a9fef51b4ba319 (approved); deployed from 5472e238b8bcda97a163c9540c94fa361ff82b34",
+      "reason": "Autha O-02 noted this record's commit differs from the deployment record's (5472e238). 5472e238 is ae94dbf8 plus exactly one commit - the edit of this approval record itself - and `git diff` between the two is empty for packages/contracts: the approved sources and the deployed sources are the same bytes (sourcesSha256 3555fe34... in both this record and Autha's rebuild, which reproduced 7/7 code hashes). Future approvals must record the commit that will actually be tagged and deployed."
+    },
+    {
+      "date": "2026-11-19",
+      "field": "deployments/sources/mainnet-9005/",
+      "was": "overwritten with v1.2.0's standard inputs by the 2026-11-16 verify run (commit f3ef21b)",
+      "now": "restored to the v1.0.1 inputs that back mainnet-9005.json; v1.2.0's live in deployments/sources/mainnet-9005-v1.2.0/, and the verify tool now writes each release's bundles to a directory named after its record (Autha O-02)",
+      "reason": "A deployment record and the standard inputs that reproduce it must stay together for as long as the deployment is live; six v1.0.1 vaults still run that code."
     }
   ]
 }

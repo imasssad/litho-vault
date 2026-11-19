@@ -1,6 +1,15 @@
-// Audits deployed vaults for the LV-01 / AV-01 precondition: an agent signer allowed to call a
-// selector whose token effects the budget system cannot decode ("opaque"), on a target with no
-// account-wide asset limit to catch it by measurement.
+// Audits deployed vaults for the LV-01 / AV-01 / LVT-01 precondition: an agent signer allowed to
+// call a selector whose token effects the budget system cannot decode ("opaque"), on a target the
+// deployed build lets such a call reach.
+//
+// What "reach" means depends on the build, and Autha O-12 is why the rule is spelled out per
+// build rather than shared: the first version of this scan required "no account-wide asset limit"
+// (the measurement backstop) and reported only level-2 targets on level-shaped builds. Both
+// halves under-reported. A limit measures outflow DURING the batch, so it catches a transfer but
+// not an allowance — an opaque approveAndCall on a limited token drains later, outside any batch
+// (LVT-H7) — and on the builds without the approval-door check, a level-1 agent that can approve
+// carries a human-proposed attack to quorum (LVT-H6). So on every build before the twin rule,
+// every live target is reachable, limited or not.
 //
 // Why it is written this way: the agent allowlists are mappings keyed by the agent's current
 // generation, so they cannot be enumerated from state. Logs supply the candidates
@@ -58,7 +67,7 @@ const SIGNER_TYPE_AGENT = 3;
 const TARGET_SHAPES = [
   {
     name: "level",
-    build: "the LVT-01 fix (a level; 2 is the reviewed opt-in for calls the account cannot account for)",
+    build: "a level build (2 is the reviewed opt-in for calls the account cannot account for)",
     abi: [
       "event AgentTargetSet(address indexed agent, address indexed target, uint8 level)",
       "function agentTargetLevel(address agent, address target) view returns (uint8)",
@@ -76,6 +85,22 @@ const TARGET_SHAPES = [
   },
 ];
 const ZERO = "0x0000000000000000000000000000000000000000";
+
+// Two deployed builds answer agentTargetLevel, and only one of them is fixed: v1.2.0 guards the
+// propose door alone and excuses opaque calls on limited targets (both LVT-01 paths open), while
+// the twin-rule build applies the accountability rule at propose AND approval and dropped the
+// limited-target escape. The discriminator is maxSelfCallDelay(), which exists only in the
+// twin-rule release (it arrived with LVT-07's delay floor in the same commit range); probing a
+// view the older build cannot answer is the same trick targetShapeOf already relies on.
+const TWIN_RULE_ABI = ["function maxSelfCallDelay() view returns (uint64)"];
+async function carriesTwinRule(address, provider) {
+  try {
+    await new Contract(address, TWIN_RULE_ABI, provider).maxSelfCallDelay();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Which shape the deployed account answers. The account has no fallback function, so a call to a
@@ -203,28 +228,35 @@ async function main() {
 
       const permission = await vault.agentPermission(agent);
       const targets = liveTargets.get(agent) ?? [];
-      // Level 2 is the explicit opt-in the LVT-01 fix requires before an agent may call a target
-      // the account cannot account for. On v1.0.1 every allowed target reads as 1: the build has
-      // no opt-in, which is the finding.
+      // Level 2 is the explicit opt-in the twin-rule build requires before an agent may call a
+      // target the account cannot account for. On v1.0.1 every allowed target reads as 1: the
+      // build has no opt-in, which is the finding.
       const levels = {};
       for (const target of targets) levels[target] = await shape.read(targetView, agent, target);
-      // The third precondition: a target with no account-wide limit has no measured-outflow
-      // backstop, so an opaque call on it is charged nothing at all.
+      // Recorded as detail, NOT as a reachability filter (Autha O-12): a limit measures outflow
+      // during the batch, so it catches a direct transfer but never an allowance the opaque call
+      // grants — the spender drains later, outside any batch (LVT-H7).
       const unmeasured = [];
       for (const target of targets) {
         const limit = await vault.assetLimit(target);
         if (limit.maxPerTx === 0n && limit.maxPerDay === 0n) unmeasured.push(target);
       }
-      // What an opaque call could actually reach, which depends on the build. On v1.0.1 any
-      // allowed target with no limit is reachable. On the LVT-01 fix the same call is refused
-      // before it runs (SpendOracle._requireAccountable) unless the owners set level 2 on that
-      // target, so reporting level-1 targets there would be a false alarm about a call the
-      // account rejects.
-      const reachable = shape.name === "level" ? unmeasured.filter((t) => levels[t] >= 2) : unmeasured;
+      // What an opaque call could actually reach, which depends on the build:
+      //   - v1.0.1, and the level build WITHOUT the twin rule (v1.2.0): every live target. The
+      //     propose-door-only check is sidestepped by a human proposing and the agent approving
+      //     (LVT-H6), and the limited-target escape waves opaque allowances through (LVT-H7) —
+      //     both Autha LVT-01 paths, open on these builds.
+      //   - the twin-rule build: only targets the owners set to level 2. Level 1 is refused at
+      //     the propose door and the approval door alike, so reporting it would be a false alarm;
+      //     a level-2 target is exposure the owners accepted in review, reported so the owners
+      //     see what they accepted.
+      const twinRule = shape.name === "level" && (await carriesTwinRule(address, provider));
+      const reachable = twinRule ? targets.filter((t) => levels[t] >= 2) : [...targets];
       findings.push({
         vault: address,
         agent,
-        build: shape.build,
+        build: twinRule ? "twin-rule (accountability at propose and approval; LVT-01 closed)" : shape.build,
+        lvt01Open: !twinRule,
         opaqueSelectors: opaque,
         allowedTargets: targets,
         targetLevels: levels,
@@ -234,8 +266,9 @@ async function main() {
         canPropose: permission.canPropose,
         canApprove: permission.canApprove,
         minHumanCosigners: Number(permission.minHumanCosigners),
-        // Exploitable as described only when the agent can still act and at least one allowed
-        // target is unmeasured; otherwise it is a latent misconfiguration worth tidying.
+        // Exploitable as described only when the agent can still act (propose OR approve: on the
+        // open builds approving a human's proposal is attack path 1) and something is reachable;
+        // otherwise it is a latent misconfiguration worth tidying.
         meetsFullPrecondition: permission.enabled && (permission.canPropose || permission.canApprove) && reachable.length > 0,
       });
     }
@@ -255,9 +288,9 @@ async function main() {
   for (const f of findings) {
     console.log(`${f.meetsFullPrecondition ? "AT RISK" : "latent "}  vault ${f.vault}  agent ${f.agent}`);
     console.log(`          opaque selectors: ${f.opaqueSelectors.join(", ")}`);
-    console.log(`          build: ${f.build}`);
-    console.log(`          targets without an account-wide limit: ${f.targetsWithoutAccountWideLimit.join(", ") || "none"}`);
-    console.log(`          of those, reachable by an opaque call: ${f.targetsAnOpaqueCallCouldReach.join(", ") || "none"}`);
+    console.log(`          build: ${f.build}${f.lvt01Open ? "  (LVT-01 open on this build)" : ""}`);
+    console.log(`          targets reachable by an opaque call: ${f.targetsAnOpaqueCallCouldReach.join(", ") || "none"}`);
+    console.log(`          of the allowed targets, without an account-wide limit (no in-batch backstop either): ${f.targetsWithoutAccountWideLimit.join(", ") || "none"}`);
     console.log(`          enabled=${f.enabled} canPropose=${f.canPropose} canApprove=${f.canApprove} minHumanCosigners=${f.minHumanCosigners}`);
   }
   const atRisk = findings.filter((f) => f.meetsFullPrecondition).length;

@@ -1,6 +1,9 @@
 # Upgradeable vaults: design note
 
-**Status:** proposed, not built. For review by the client and by Autha before any code is written.
+**Status:** built and shipped in this tree (`contracts/proxy/`, `upgradeTo`, the registry, the
+Upgrade screen), not yet deployed to mainnet. This note began as the proposal and is kept as the
+design record; where the build diverged, the text has been corrected rather than left standing
+(Autha O-03 flagged the stale "proposed, not built" line).
 **Decision taken:** Litho Vault adopts a Safe-style upgradeable proxy for vaults created from now on.
 **Confirmed by the client**, who accepts the one-time migration for the six existing vaults in exchange
 for never migrating again.

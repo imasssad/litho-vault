@@ -123,43 +123,6 @@
         "@litho-vault/mobile > expo-router > query-string > decode-uri-component"
       ],
       "verified": "2026-11-15"
-    },
-    {
-      "advisory": "GHSA-fc5q-39xc-vjpf",
-      "package": "picomatch",
-      "reason": "ReDoS through single-branch repeated extglobs. NO FIXED RELEASE EXISTS: the advisory covers <=4.0.7 and 4.0.7 is the latest published version (npm dist-tag latest, checked 2026-11-18), so there is nothing to upgrade to and no override to apply. REACHABILITY, derived from the lockfile rather than assumed -- an earlier draft of this entry said \"mobile build tooling only\", which was wrong in the same way Autha R2-07 found the zod entry wrong, and this script caught it: picomatch is reachable from the SHIPPED packages too, entering under @litho-vault/walletconnect through @walletconnect/keyvaluestorage's optional @react-native-async-storage/async-storage > react-native > tinyglobby branch and through unstorage > anymatch, which carries it to @litho-vault/web, @litho-vault/extension and @litho-vault/ui as the paths below spell out. What is nonetheless true, and is the claim that matters for custody: the string `picomatch` appears in NONE of the built web, extension or desktop bundles (checked 2026-11-18 against apps/*/dist). The react-native branch is not taken in a browser build, so the package is in the dependency graph but not in any artifact that signs a transaction. Where it does execute -- the Expo CLI, @expo/metro-config and metro for the mobile bundle -- it is a glob matcher fed patterns from this repository's own config files, not from an attacker. This advisory was published after the previous audit package was built, which is why it appears now against a dependency that has not changed.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/extension > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > @react-native/community-cli-plugin > metro > jest-worker > jest-util > picomatch",
-        "@litho-vault/extension > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > @react-native/community-cli-plugin > metro > metro-file-map > micromatch > picomatch",
-        "@litho-vault/extension > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > tinyglobby > fdir > picomatch",
-        "@litho-vault/extension > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > tinyglobby > picomatch",
-        "@litho-vault/extension > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > unstorage > anymatch > picomatch",
-        "@litho-vault/mobile > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > unstorage > anymatch > picomatch",
-        "@litho-vault/mobile > expo > @expo/cli > @expo/metro-file-map > jest-worker > jest-util > picomatch",
-        "@litho-vault/mobile > expo > @expo/cli > @expo/metro-file-map > micromatch > picomatch",
-        "@litho-vault/mobile > expo > @expo/cli > picomatch",
-        "@litho-vault/mobile > expo > @expo/metro-config > picomatch",
-        "@litho-vault/mobile > react-native > tinyglobby > fdir > picomatch",
-        "@litho-vault/mobile > react-native > tinyglobby > picomatch",
-        "@litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > @react-native/community-cli-plugin > metro > jest-worker > jest-util > picomatch",
-        "@litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > @react-native/community-cli-plugin > metro > metro-file-map > micromatch > picomatch",
-        "@litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > tinyglobby > fdir > picomatch",
-        "@litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > tinyglobby > picomatch",
-        "@litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > unstorage > anymatch > picomatch",
-        "@litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > @react-native/community-cli-plugin > metro > jest-worker > jest-util > picomatch",
-        "@litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > @react-native/community-cli-plugin > metro > metro-file-map > micromatch > picomatch",
-        "@litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > tinyglobby > fdir > picomatch",
-        "@litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > tinyglobby > picomatch",
-        "@litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > unstorage > anymatch > picomatch",
-        "@litho-vault/web > @litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > @react-native/community-cli-plugin > metro > jest-worker > jest-util > picomatch",
-        "@litho-vault/web > @litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > @react-native/community-cli-plugin > metro > metro-file-map > micromatch > picomatch",
-        "@litho-vault/web > @litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > tinyglobby > fdir > picomatch",
-        "@litho-vault/web > @litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > tinyglobby > picomatch",
-        "@litho-vault/web > @litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > unstorage > anymatch > picomatch"
-      ],
-      "verified": "2026-11-18"
     }
   ]
 }

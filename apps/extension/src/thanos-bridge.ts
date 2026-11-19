@@ -28,9 +28,12 @@ import { jsonRpc } from "@litho-vault/walletconnect";
  * behind that. The wallet's own confirmation screen shows what it is about to sign, and Litho
  * Vault's typed data binds the calls, so a substituted batch is visible there — but the
  * extension's own review screen no longer describes what is being signed. Point
- * VITE_THANOS_APP_ORIGIN at an origin you operate; the default is a site Litho Vault does not
- * run. A channel the page cannot reach at all (WalletConnect, or extension-to-extension messaging
- * if Thanos Wallet grows it) is the real fix and is not built yet.
+ * VITE_THANOS_APP_ORIGIN at an origin you operate. The default (boot.tsx) is
+ * https://multisig.thanos.fi — Thanos Wallet's deployment of the vault app, so trusting the
+ * default means trusting Thanos's web hosting, not this repository's deploy pipeline (Autha O-03
+ * flagged the previous wording of this sentence as drifted). A channel the page cannot reach at
+ * all (WalletConnect, or extension-to-extension messaging if Thanos Wallet grows it) is the real
+ * fix and is not built yet.
  */
 export const BRIDGE_METHODS = new Set([
   "eth_requestAccounts",

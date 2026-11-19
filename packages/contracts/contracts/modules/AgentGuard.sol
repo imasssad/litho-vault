@@ -81,14 +81,22 @@ abstract contract AgentGuard is LithoVaultBase {
 
     /// @notice Allow `agent` to call `target`, and say how much that permission carries.
     /// @param level 0 refuses it. 1 allows calls this account can account for: a plain value
-    /// transfer, a shape the spend decoder reads, or a call to an asset the outflow guard weighs
-    /// after the batch. 2 additionally allows calls it cannot account for, and means: **the
-    /// agent's per-asset caps and daily budget do not bound what this target can move.** Use 2
-    /// for a target that moves nothing (an ordinary contract method, which LEP100-15's
+    /// transfer, or a decoded `transfer`/`transferFrom` measured against the agent's caps —
+    /// nothing else, whether or not the asset carries an account-wide limit (the limited-target
+    /// escape was Autha LVT-H7's hole; an allowance moves nothing during the batch, so
+    /// measurement excused it). 2 additionally allows calls it cannot account for, and means:
+    /// **the agent's per-asset caps and daily budget do not bound what this target can move.**
+    /// Use 2 for a target that moves nothing (an ordinary contract method, which LEP100-15's
     /// `agent-target` vector needs), or where the owners accept that bound being absent — a DEX
     /// router holding a standing allowance is the case Autha LVT-01 Attack B drains.
     function setAgentTarget(address agent, address target, uint8 level) external onlySelf onlyAgentSigner(agent) {
         if (target == address(this)) revert AgentCannotCallSelf();
+        // Input validation, not a security control: every read treats the level only as `>= 2`,
+        // so a stored 3 would behave exactly like 2 (Autha O-14; their mutant N05, which drops
+        // this line, is equivalent in effect and survives the suite for that reason). The bound
+        // exists so the stored value, the event and the scanner all speak the same two-level
+        // language — delete it and nothing is bypassed, but every off-chain reader of the event
+        // would need to know that 7 means 2.
         if (level > 2) revert InvalidAgentTargetLevel();
         _agentTarget[agent][agentGeneration[agent]][target] = level;
         emit AgentTargetSet(agent, target, level);
