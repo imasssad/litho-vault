@@ -41,6 +41,9 @@ contract SpendOracle {
     /// caller checking `revertedWithCustomError(account, "InvalidCalls")` sees no difference.
     error InvalidCalls();
     error AgentCallNotAccountable(); // LEP15_POLICY_VIOLATION
+    /// @dev Same signature as PolicyGuard's declaration, so the selector a caller matches on is
+    /// unchanged by the move.
+    error TxLimitExceeded(address asset, uint256 amount, uint256 limit); // LEP15_LIMIT_EXCEEDED
 
     /// @notice Checks `propose()`'s call-count bound and target blocklist (guards and
     /// FreezeGuard.setConfig are only reachable through self-calls, never directly), and collects
@@ -75,30 +78,45 @@ contract SpendOracle {
         spends = new Spend[](count);
         for (uint256 i; i < count; ++i) {
             spends[i] = buffer[i];
+            // The per-transaction asset limit, enforced here rather than in the account for the
+            // same reason this contract exists at all: the account is at the EIP-170 limit, and
+            // this walk already has the spends in hand. Same error, same meaning as before. The
+            // daily half of the pair is deliberately unread: the account's budget guard charges
+            // it at execution, where the day is known.
+            // slither-disable-next-line unused-return
+            (uint128 maxPerTx,) = IAssetLimits(account).assetLimit(spends[i].asset);
+            if (maxPerTx != 0 && spends[i].amount > maxPerTx) {
+                revert TxLimitExceeded(spends[i].asset, spends[i].amount, maxPerTx);
+            }
         }
     }
 
     /// @dev An agent may only make a call the vault can account for.
     ///
-    /// An agent's per-asset cap and daily budget are enforced against the spend decoded below,
-    /// and that decoder reads four ERC-20 shapes. A call of any other shape declares nothing, so
-    /// the cap it should have been measured against is never consulted (Autha R2-02). The
-    /// measured-outflow guard would catch the movement afterwards, but it only weighs the assets
-    /// on the account-wide limited list, which the humans can drop at any time — leaving a stored
-    /// agent cap enforcing nothing (R2-01). An allowance is never accountable at all (R2-03): it
-    /// is spent later, by someone else, in a transaction the vault never sees, so no cap and no
-    /// daily budget here can bound what leaves.
+    /// The rule, in full: empty calldata passes (a plain value transfer — native LITHO is always
+    /// measured); a decoded `transfer` or `transferFrom` passes (measured against the agent's own
+    /// caps); a decoded `approve` or `increaseAllowance` is refused at EVERY level; anything else
+    /// needs level 2 on the target, which the owners grant in a self-call whose review says the
+    /// agent's limits will not bound what that target moves.
     ///
-    /// So an agent's call must be one of: a plain value transfer (native LITHO is always
-    /// measured), a shape this decoder reads, a call to an asset the outflow guard weighs after
-    /// the batch, or a call to a target the owners marked opaque-allowed for this agent in a
-    /// self-call of its own.
+    /// Two earlier, weaker versions of this rule are gone, and each was removed because Autha
+    /// broke it:
     ///
-    /// An earlier version of this rule asked instead whether the account could hold a balance in
-    /// the target, so that ordinary non-token calls would pass. Autha LVT-01 Attack B shows why
-    /// that is not enough: a router has no balance of its own and moves the vault's tokens with
-    /// an allowance granted earlier, so the balance test waved it through and nothing bounded it.
-    /// A target that cannot be accounted for is now a decision the owners make and can see.
+    /// - "the account holds a balance in the target" let a router through on an allowance it had
+    ///   been granted earlier (LVT-01 Attack B, R1);
+    /// - "the target carries an account-wide limit, so the outflow guard will measure it" let an
+    ///   OPAQUE ALLOWANCE through (LVT-H7, R2): ERC-1363 `approveAndCall` — or `increaseApproval`,
+    ///   `authorizeOperator`, `setApprovalForAll`, any allowance-granting selector the decoder
+    ///   does not name — moves nothing during the batch, so measurement reads zero, and the
+    ///   spender drains later in a transaction the vault never sees. Authority granted for later
+    ///   is unaccountable whatever the selector, so no measurement argument can excuse an
+    ///   undecoded call. Only the explicit level-2 opt-in can.
+    ///
+    /// THE SAME DECISION IS RE-TAKEN ON APPROVAL: `AgentGuard._checkAgentEnvelope` applies this
+    /// rule to every call of a proposal an agent approves, whoever proposed it. Autha LVT-H6
+    /// showed why both doors need the same lock: with only this propose-time check, a human could
+    /// propose the exact R1 attacks and the agent's approval would carry them. Keep the two in
+    /// step: they must accept and refuse identical sets.
     ///
     /// Decided when the proposal is made, against the policy in force then. Every change to that
     /// policy — an asset limit, an agent's envelope — bumps the account's configuration epoch,
@@ -109,13 +127,6 @@ contract SpendOracle {
             bytes4 selector = bytes4(c.data[:4]);
             if (selector == ERC20_TRANSFER || selector == ERC20_TRANSFER_FROM) return;
             if (selector != ERC20_APPROVE && selector != ERC20_INCREASE_ALLOWANCE) {
-                // The asset the outflow guard weighs after the batch, where an undeclared
-                // movement is refused in strict mode.
-                (uint128 maxPerTx, uint128 maxPerDay) = IAssetLimits(account).assetLimit(c.target);
-                if ((maxPerTx | maxPerDay) != 0) return;
-                // Otherwise the owners must have given this agent level 2 on this target, which
-                // says in the self-call that sets it that the agent's limits do not bound what
-                // the target can move (AgentGuard.setAgentTarget).
                 if (IAssetLimits(account).agentTargetLevel(agent, c.target) >= 2) return;
             }
         }

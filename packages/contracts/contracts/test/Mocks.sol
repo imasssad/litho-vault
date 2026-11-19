@@ -143,6 +143,43 @@ contract MockToken1363 is ERC20 {
         _transfer(msg.sender, to, amount);
         return true;
     }
+
+    /// ERC-1363 `approveAndCall`, as Autha's LVT-H7 uses it: grants a standing allowance through a
+    /// selector the spend decoder does not name, moving nothing during the batch.
+    function approveAndCall(address spender, uint256 amount, bytes calldata data) external returns (bool) {
+        _approve(msg.sender, spender, amount);
+        require(spender.code.length != 0, "ERC1363InvalidSpender");
+        require(
+            IApprovalSpender(spender).onApprovalReceived(msg.sender, amount, data)
+                == IApprovalSpender.onApprovalReceived.selector,
+            "ERC1363InvalidSpender"
+        );
+        return true;
+    }
+}
+
+interface IApprovalSpender {
+    function onApprovalReceived(address owner, uint256 value, bytes calldata data) external returns (bytes4);
+}
+
+/// @dev Accepts an ERC-1363 approval and pulls later, outside any vault batch (Autha LVT-H7).
+contract ApprovalSpender is IApprovalSpender {
+    function onApprovalReceived(address, uint256, bytes calldata) external pure returns (bytes4) {
+        return IApprovalSpender.onApprovalReceived.selector;
+    }
+
+    function drain(address token, address from, address to, uint256 amount) external {
+        IERC20(token).transferFrom(from, to, amount);
+    }
+}
+
+/// @dev An implementation a vault must never reach: anyone sweeps its tokens (Autha LVT-H8).
+contract EvilImplementation {
+    function sweep(address token, address to) external {
+        IERC20(token).transfer(to, IERC20(token).balanceOf(address(this)));
+    }
+
+    receive() external payable {}
 }
 
 /// @dev Token whose balanceOf always reverts.

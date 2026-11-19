@@ -39,6 +39,13 @@ abstract contract AgentGuard is LithoVaultBase {
     /// @dev Reverted by SpendOracle when an agent proposes a call this account cannot account
     /// for; declared here so the account's ABI can decode it, as with `InvalidCalls`.
     error AgentCallNotAccountable(); // LEP15_POLICY_VIOLATION
+
+    /// @dev Must equal SpendOracle's constants: the two copies of the accountability rule (there
+    /// at propose, here at approval) have to accept and refuse identical sets.
+    bytes4 private constant ERC20_TRANSFER = 0xa9059cbb;
+    bytes4 private constant ERC20_TRANSFER_FROM = 0x23b872dd;
+    bytes4 private constant ERC20_APPROVE = 0x095ea7b3;
+    bytes4 private constant ERC20_INCREASE_ALLOWANCE = 0x39509351;
     error InvalidAgentTargetLevel(); // LEP15_POLICY_VIOLATION
     event AgentRevoked(address indexed agent);
     event AgentActivity(address indexed agent, uint256 indexed proposalId);
@@ -100,10 +107,12 @@ abstract contract AgentGuard is LithoVaultBase {
         onlySelf
         onlyAgentSigner(agent)
     {
-        // A cap on an asset the outflow guard does not weigh is not refused here any more. The
-        // retest (R2-01) is right that a setter precondition is not an invariant: a later
-        // `setAssetLimit(asset, 0, 0)` removed the measurement and left the cap standing. The
-        // rule now lives in `_checkAgentEnvelope`, where it is re-decided on every agent call.
+        // A cap on an asset the outflow guard does not weigh is not refused here: a setter
+        // precondition is not an invariant (R2-01). Enforcement lives where the agent acts — the
+        // accountability rule in SpendOracle._requireAccountable when an agent proposes, and its
+        // twin in _checkAgentEnvelope below when an agent approves. An earlier form of this
+        // comment claimed the propose-time rule was re-decided here before that was true, and
+        // Autha quoted it back (LVT-H6); the claim is now the code.
         _agentAssetLimit[agent][agentGeneration[agent]][asset] = AssetLimit(maxPerTx, maxPerDay);
         emit AgentAssetLimitSet(agent, asset, maxPerTx, maxPerDay);
         _bumpEpoch();
@@ -156,9 +165,22 @@ abstract contract AgentGuard is LithoVaultBase {
         for (uint256 i; i < calls.length; ++i) {
             address target = calls[i].target;
             if (target == address(this)) revert AgentCannotCallSelf();
-            if (_agentTarget[agent][generation][target] == 0) revert AgentTargetNotAllowed(agent, target);
+            uint8 level = _agentTarget[agent][generation][target];
+            if (level == 0) revert AgentTargetNotAllowed(agent, target);
             bytes4 selector = _storedSelector(calls[i].data);
             if (!_agentSelector[agent][generation][selector]) revert AgentSelectorNotAllowed(agent, selector);
+            // The accountability rule, identical to SpendOracle._requireAccountable, because an
+            // agent's approval carries the same authority as an agent's proposal. With it only at
+            // propose, a human proposed the exact R1 attacks and the agent's approval met the
+            // threshold (Autha LVT-H6): nothing weighed either asset, and the vault drained.
+            // Decoded transfers pass (the caps above measure them); decoded allowance grants are
+            // refused at every level; any other non-empty call is authority the vault cannot
+            // measure, so it takes the owners' explicit level-2 opt-in on that target.
+            if (calls[i].data.length != 0 && selector != ERC20_TRANSFER && selector != ERC20_TRANSFER_FROM) {
+                if (level < 2 || selector == ERC20_APPROVE || selector == ERC20_INCREASE_ALLOWANCE) {
+                    revert AgentCallNotAccountable();
+                }
+            }
         }
         Spend[] storage spends = _proposalSpends[id];
         for (uint256 i; i < spends.length; ++i) {

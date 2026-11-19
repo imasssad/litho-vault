@@ -21,6 +21,14 @@ import {
 /** keccak256("eip1967.proxy.implementation") - 1 */
 const ERC1967_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
 
+/** The implementation a vault runs, read the way every ERC-1967 tool reads it. The account used
+ * to expose an implementation() view; it was dropped for bytecode size (EIP-170), and the slot IS
+ * the public interface, so the tests read what explorers and wallets read. */
+async function implOf(account: { getAddress(): Promise<string> }): Promise<string> {
+  const slot = await ethers.provider.getStorage(await account.getAddress(), ERC1967_SLOT);
+  return ethers.getAddress(`0x${slot.slice(-40)}`);
+}
+
 describe("16 · Upgrades keep the vault's address", function () {
   /** A second, independently deployed implementation to move to: a new release, in effect. */
   async function fixture() {
@@ -50,7 +58,7 @@ describe("16 · Upgrades keep the vault's address", function () {
     const balanceBefore = await ethers.provider.getBalance(addressBefore);
     const [signersBefore, typesBefore] = await account.getSigners();
     const thresholdBefore = await account.threshold();
-    const implBefore = await account.implementation();
+    const implBefore = await implOf(account);
     expect(implBefore).to.not.equal(nextAddr);
 
     await govern(account, [alice, bob], "upgradeTo", [nextAddr]);
@@ -65,9 +73,7 @@ describe("16 · Upgrades keep the vault's address", function () {
     expect(signersAfter).to.deep.equal([alice.address, bob.address, carol.address]);
 
     // And the code underneath really did change, in the standard slot.
-    expect(await account.implementation()).to.equal(nextAddr);
-    const slot = await ethers.provider.getStorage(addressBefore, ERC1967_SLOT);
-    expect(ethers.getAddress(`0x${slot.slice(-40)}`)).to.equal(nextAddr);
+    expect(await implOf(account)).to.equal(nextAddr);
     expect(await registry.isPublishedImplementation(nextAddr)).to.equal(true);
   });
 
@@ -98,7 +104,7 @@ describe("16 · Upgrades keep the vault's address", function () {
     // Proposed and self-approved by alice alone, against a 2-of-3 vault.
     const id = await proposeAndApprove(account, alice, [await selfCall(account, "upgradeTo", [nextAddr])], []);
     await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "NotReady");
-    expect(await account.implementation()).to.not.equal(nextAddr);
+    expect(await implOf(account)).to.not.equal(nextAddr);
   });
 
   it("refuses to execute before its own timelock has run", async function () {
@@ -113,7 +119,7 @@ describe("16 · Upgrades keep the vault's address", function () {
 
     await ethers.provider.send("evm_increaseTime", [7 * DAY]);
     await (await account.connect(alice).execute(id)).wait();
-    expect(await account.implementation()).to.equal(nextAddr);
+    expect(await implOf(account)).to.equal(nextAddr);
   });
 
   it("refuses an implementation the registry has not published", async function () {
@@ -121,17 +127,23 @@ describe("16 · Upgrades keep the vault's address", function () {
     const id = await proposeAndApprove(account, alice, [await selfCall(account, "upgradeTo", [nextAddr])], [bob]);
     // The revert happens inside the self-call, which the account reports as a failed call.
     await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "CallFailed");
-    expect(await account.implementation()).to.not.equal(nextAddr);
+    expect(await implOf(account)).to.not.equal(nextAddr);
   });
 
-  it("refuses an address with no code, and refuses a pointless upgrade to itself", async function () {
+  it("refuses an address with no code; a re-upgrade to the current code is a harmless no-op", async function () {
     const { account, alice, bob, eve } = await loadFixture(publishedFixture);
     const toEoa = await proposeAndApprove(account, alice, [await selfCall(account, "upgradeTo", [eve.address])], [bob]);
     await expect(account.connect(alice).execute(toEoa)).to.be.revertedWithCustomError(account, "CallFailed");
 
-    const current = await account.implementation();
+    // The SameImplementation refusal was dropped for bytecode size: upgrading to the code the
+    // vault already runs changes nothing but the epoch, which still voids pending approvals, so
+    // nothing is lost by allowing it.
+    const current = await implOf(account);
+    const epochBefore = await account.configEpoch();
     const toSelf = await proposeAndApprove(account, alice, [await selfCall(account, "upgradeTo", [current])], [bob]);
-    await expect(account.connect(alice).execute(toSelf)).to.be.revertedWithCustomError(account, "CallFailed");
+    await (await account.connect(alice).execute(toSelf)).wait();
+    expect(await implOf(account)).to.equal(current);
+    expect(await account.configEpoch()).to.equal(epochBefore + 1n);
   });
 
   it("voids every proposal approved against the old code", async function () {
@@ -164,7 +176,7 @@ describe("16 · Upgrades keep the vault's address", function () {
     // it could replace the code that enforces the freeze.
     const id = await proposeAndApprove(account, alice, [await selfCall(account, "upgradeTo", [nextAddr])], [bob, carol]);
     await expect(account.connect(alice).execute(id)).to.be.revertedWithCustomError(account, "CallFailed");
-    expect(await account.implementation()).to.not.equal(nextAddr);
+    expect(await implOf(account)).to.not.equal(nextAddr);
   });
 
   it("lets a vault leave the registry entirely, which is Safe's model", async function () {
@@ -176,7 +188,7 @@ describe("16 · Upgrades keep the vault's address", function () {
     expect(await account.implementationRegistry()).to.equal(ethers.ZeroAddress);
 
     await govern(account, [alice, bob], "upgradeTo", [nextAddr]);
-    expect(await account.implementation()).to.equal(nextAddr);
+    expect(await implOf(account)).to.equal(nextAddr);
   });
 });
 
@@ -239,7 +251,7 @@ describe("16 · The proxy itself", function () {
     // Nothing to call: no ProxyAdmin, no owner(), no upgradeTo on the proxy. The only code that
     // can write the slot is the implementation's own onlySelf path.
     expect(names).to.deep.equal([]);
-    expect(await account.implementation()).to.not.equal(ethers.ZeroAddress);
+    expect(await implOf(account)).to.not.equal(ethers.ZeroAddress);
   });
 
   it("refuses to be deployed pointing at an address with no code", async function () {
