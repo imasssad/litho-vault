@@ -109,6 +109,35 @@ Level 2 on a target the vault has an allowance to. That is a deliberate opening 
 accident: it takes a self-call that says so, the review screen flags it, and `agentTargetLevel`
 shows it. The configuration that closes it is the account-wide limit above.
 
+### "Decoded" is not "measured": the two `transferFrom` shapes (Autha LVT-08)
+
+A decoded `transferFrom` passes at level 1 **only when its `from` is the vault itself**. The spend
+decoder charges nothing when `from` is a third party — the tokens move from that party's balance,
+so neither the agent's caps nor the outflow guard sees them — which means "a counterparty approved
+tokens to this vault" would have been authority an agent could spend uncapped. Since the LVT-08
+fix, that shape needs the explicit level-2 opt-in at both doors, the same as an opaque call.
+
+**Agent caps do not apply to ERC-721, by design limitation.** `transferFrom(address,address,uint256)`
+is the same selector on an NFT contract, and the third word is a token ID, which the decoder would
+charge as if it were an amount: ID 0 is charged nothing, and any ID under the cap passes whatever
+the NFT is worth. The contract cannot afford an ERC-165 probe under EIP-170, so the refusal lives
+in the SDK: the review refuses (`blocked`, danger `erc721-agent-target`) any proposal that sets a
+**level-1** agent target on a contract the registry knows as ERC-721 or ERC-1155. Do not put NFT
+contracts on an agent's list; if the owners truly want an agent moving NFTs, that is level 2 —
+the stated "caps do not bound this target" opening — never level 1.
+
+## The execution trigger is permissionless (Autha LVT-09)
+
+Once a proposal has its quorum and its timelock has run, *when* it executes is not a control, and
+no configuration pretends otherwise. Approval signatures are served publicly by the indexer and
+are not bound to a caller, so anyone holding one — a relayer, an outsider, or an agent whose
+owners set `canExecute` false — can trigger execution through `executeWithSignatures`. What the
+trigger cannot do: add approvals, change the calls, or skip the timelock, the quorum, the AI gate
+or the freeze. `canExecute` governs only whether the agent may call `execute()` under its own
+identity, as a tidiness setting; the controls that matter for an agent are `canPropose` and
+`canApprove`, because they gate what reaches the quorum carrying the agent's authority. A signer
+who no longer wants a matured proposal to run must cancel it, not race the trigger.
+
 ## Trading agents, and why they come as one proposal
 
 A trading agent — a Quantt agent, or any bot that swaps through a contract — runs straight into the

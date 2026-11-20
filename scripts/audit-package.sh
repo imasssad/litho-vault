@@ -46,9 +46,18 @@ record() {
 step "Sources at $commit"
 git archive --format=tar.gz --prefix="litho-vault-$version/" -o "$out/source/litho-vault-$version.tar.gz" HEAD
 # Autha O-01: a bare source tree binds to nothing. A bundle carries the commit itself, so a
-# reviewer can check the tree against a history rather than trust a directory name.
+# reviewer can check the tree against a history rather than trust a directory name. The history
+# must be COMPLETE: the LVT-R3 bundle was cut from a shallow clone, so commits before the clone
+# point were absent, `git fsck --strict` failed on the missing parent, and the earlier rounds'
+# trees could not be verified against it. A shallow checkout therefore refuses to build the
+# package at all rather than ship a bundle that cannot be checked.
+if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+  echo "This checkout is shallow; the bundle would have unverifiable history (Autha O-01)." >&2
+  echo "Run: git fetch --unshallow origin   and build the package again." >&2
+  exit 1
+fi
 git bundle create "$out/source/litho-vault-$version.bundle" HEAD 2>/dev/null \
-  || echo "no bundle: this checkout has no reachable history (shallow clone?)" > "$out/source/BUNDLE_MISSING.txt"
+  || { echo "git bundle failed; refusing to build a package without one (Autha O-01)." >&2; exit 1; }
 {
   echo "commit      $commit"
   [ -n "$tag" ] && echo "tag         $tag"

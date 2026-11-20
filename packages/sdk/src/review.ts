@@ -29,9 +29,11 @@ export interface ReviewInput {
    * On-chain checks for any `upgradeTo` in the batch, from `checkPendingUpgrades` (Autha LVT-07):
    * registry publication, and guard plus signature-oracle equality. `reviewDraft` and
    * `reviewProposal` fill this in; a caller building the review by hand should too, because
-   * without it an upgrade shows only the generic calldata warning.
+   * without it an upgrade shows only the generic calldata warning. "unavailable" means the check
+   * itself failed to run: the review then says "could not verify" on any upgrade in the batch —
+   * never nothing, and never anything reassuring (Autha LVT-10).
    */
-  upgradeChecks?: PendingUpgradeCheck[];
+  upgradeChecks?: PendingUpgradeCheck[] | "unavailable";
 }
 
 export interface TransactionReview {
@@ -224,8 +226,24 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
   if (input.state === ProposalState.STALE) warnings.push({ level: "danger", code: "stale", message: "The vault's configuration changed; this proposal can never be executed" });
   if (input.state === ProposalState.EXPIRED) warnings.push({ level: "danger", code: "expired", message: "This proposal has expired" });
   // A pending upgrade, checked against the chain rather than taken at its word (Autha LVT-07).
-  for (const u of input.upgradeChecks ?? []) {
+  // A check that could not run, or a call that is not canonical, is said out loud as danger or
+  // "could not verify" — never silence, and never a reassuring line (Autha LVT-10).
+  const upgradeish = decodedCalls.filter((d) => d.adminFunction === "upgradeTo" || d.adminFunction === "setImplementationRegistry");
+  if (input.upgradeChecks === "unavailable" && upgradeish.length > 0) {
+    for (const d of upgradeish) {
+      warnings.push({ level: "danger", code: "upgrade-check-unavailable", callIndex: d.index, message: `The on-chain check of this ${d.adminFunction} could not run: registry publication and guard equality are UNVERIFIED. Do not approve on this review alone` });
+    }
+  }
+  for (const u of input.upgradeChecks === "unavailable" ? [] : input.upgradeChecks ?? []) {
+    if (!u.canonical || u.implementation === null) {
+      warnings.push({ level: "danger", code: "upgrade-non-canonical", callIndex: u.callIndex, message: `This upgradeTo's calldata carries bytes beyond its arguments. The chain will decode an implementation this review cannot vouch for, so nothing about this upgrade is verified. Rebuild the proposal with canonical calldata; there is no honest reason for the extra bytes` });
+      continue;
+    }
     const impl = shortAddress(u.implementation);
+    if (!u.registryKnown) {
+      warnings.push({ level: "danger", code: "upgrade-registry-unverifiable", callIndex: u.callIndex, message: `A registry change earlier in this proposal has non-canonical calldata, so WHICH registry will check ${impl} is unknown. Nothing about this upgrade is verified; rebuild the proposal with canonical calldata` });
+      continue;
+    }
     if (u.registry === null) {
       warnings.push({ level: "danger", code: "upgrade-no-registry", callIndex: u.callIndex, message: `No registry vouches for ${impl}: when this upgrade runs, the published-release check will be off (the vault has opted out, or a call in this same proposal opts it out first), so only your own verification of the address stands between the vault and arbitrary code` });
     } else if (u.published === false) {
@@ -257,7 +275,12 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
 
   // A frozen vault still accepts proposals (they can run once the freeze ends), so the freeze
   // blocks execution of an existing proposal but not drafting a new one.
-  const blocked = (frozenBlock && input.proposal !== undefined) || policy.violations.length > 0 || simulation.status === "failed" || input.state === ProposalState.STALE || input.state === ProposalState.EXPIRED;
+  // An NFT contract as a level-1 agent target is refused, not merely warned about: level 1
+  // promises the agent's caps measure the target, and for NFTs that promise is false (Autha
+  // LVT-08 — the token ID is charged as an amount). The SDK is the configuration's gatekeeper
+  // because the contract cannot afford an ERC-165 probe under EIP-170.
+  const erc721AgentTarget = warnings.some((w) => w.code === "erc721-agent-target");
+  const blocked = (frozenBlock && input.proposal !== undefined) || policy.violations.length > 0 || simulation.status === "failed" || input.state === ProposalState.STALE || input.state === ProposalState.EXPIRED || erc721AgentTarget;
   return {
     actionType: actionTypeOf(decodedCalls),
     assets,

@@ -4,7 +4,13 @@ import { loadFixture } from "@nomicfoundation/hardhat-network-helpers";
 import { SignerType, ZERO_HASH, call, createAccount, deploySystem, govern, governBatch, proposeAndApprove, selfCall } from "./helpers";
 
 /**
- * Autha retest LV-SR-2026-11-15-R2, findings R2-01, R2-02 and R2-03.
+ * Internal self-review LV-SR-2026-11-15-R2, findings R2-01, R2-02 and R2-03.
+ *
+ * NAMING CORRECTION (Autha O-11): the "R2-0x" series is OUR OWN retest of the LVT-R1 fixes,
+ * conducted in-house before resubmitting — it is not an Autha review and appears in no Autha
+ * record. Autha's own rounds are the LVT-R* reports (AUTHA-LVT-R1/R2/R3-...). The file name and
+ * finding IDs are kept so the git history and earlier replies still cross-reference, but nothing
+ * here should be read as carrying Autha's authority.
  *
  * All three are the same structural hole seen from three sides: an agent's per-asset cap and its
  * daily budget are computed from the spend the vault *decodes* from calldata, and the decoder

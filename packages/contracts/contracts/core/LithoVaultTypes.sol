@@ -91,6 +91,11 @@ struct AgentPermission {
     bool enabled;
     bool canPropose;
     bool canApprove;
+    /// canExecute governs only whether the agent may call `execute()` under its own identity.
+    /// It is NOT a control on execution happening: the trigger for a fully approved, matured
+    /// proposal is permissionless by policy (anyone can replay a published approval signature
+    /// through `executeWithSignatures` — Autha LVT-09). canPropose and canApprove are the real
+    /// controls, because they gate what reaches the quorum with the agent's authority.
     bool canExecute;
     bool requireAIAssessment;
     uint8 minHumanCosigners;

@@ -14,12 +14,14 @@ import {
   Registry,
   SECURITY_PRESETS,
   adminCalls,
+  buildReview,
   checkPendingUpgrades,
   decodeCall,
   presetSetupCalls,
   reviewDraft,
 } from "../src";
-import { addresses, artifact, createVault, deployer, keys, provider } from "./helpers";
+import { SignerType } from "../src";
+import { account, addresses, artifact, createVault, deployer, keys, provider } from "./helpers";
 
 const SELF_CALL_DELAY = new Interface(["function setSelfCallDelay(bytes4 selector, uint64 delay)"]);
 
@@ -164,5 +166,79 @@ describe("the review shows it (Autha's re-test criterion)", () => {
     expect(byCode.has("upgrade-guard-change")).toBe(false);
     // Still an upgrade: the calldata danger stands whatever the chain says.
     expect(byCode.get("vault-upgrade")?.level).toBe("danger");
+  });
+
+  it("the honest LVT-H8 batch is not reported as refused by the registry (Autha LVT-10)", async () => {
+    // Per-call simulation checks each self-call against the CURRENT settings, so the upgradeTo
+    // in [setImplementationRegistry(0), upgradeTo(x)] used to report "failed:
+    // UnknownImplementation" — read as "the registry will stop this" — while on chain the first
+    // call clears the registry and the upgrade runs. A later self-call whose check fails after
+    // an earlier self-call is now reported as not run, with a note, never as a prediction.
+    const { vault } = await createVault(keys(1, 2), 1);
+    const admin = adminCalls(vault.address);
+    const next = await deployImplementation();
+    const review = await reviewDraft(
+      vault,
+      [admin.setImplementationRegistry("0x0000000000000000000000000000000000000000"), admin.upgradeTo(next)],
+      { registry: new Registry(provider) },
+    );
+    expect(review.simulation.status).not.toBe("failed");
+    expect(review.simulation.result?.notes.join(" ")).toContain("not predictive");
+    // The danger still comes from the checks that CAN answer, which is where it belongs:
+    expect(review.warnings.map((w) => w.code)).toContain("upgrade-no-registry");
+  });
+
+  it("an upgradeTo with no earlier self-call keeps its predictive refusal", async () => {
+    // The downgrade above is only for results an earlier self-call may invalidate. Alone,
+    // "the registry refuses this unpublished implementation" is exactly what will happen.
+    const { vault } = await createVault(keys(1, 2), 1);
+    const next = await deployImplementation(); // not published
+    const review = await reviewDraft(vault, [adminCalls(vault.address).upgradeTo(next)], {
+      registry: new Registry(provider),
+    });
+    expect(review.simulation.status).toBe("failed");
+  });
+
+  it("an NFT contract as a level-1 agent target is refused by the review (Autha LVT-08)", async () => {
+    // Level 1 promises the agent's caps measure the target. For an NFT that promise is false —
+    // the spend decoder would charge the token ID as an amount — so the SDK refuses the
+    // configuration (the contract cannot afford an ERC-165 probe under EIP-170, which makes the
+    // review the gatekeeper; documented in docs/AGENT_INTEGRATION.md).
+    const agentSigner = account(7).address;
+    const { vault } = await createVault(
+      [...keys(1, 2), { address: agentSigner, type: SignerType.AGENT }],
+      1,
+    );
+    const review = await reviewDraft(vault, [adminCalls(vault.address).setAgentTarget(agentSigner, addresses.nft, 1)], {
+      registry: new Registry(provider),
+    });
+    const w = review.warnings.find((x) => x.code === "erc721-agent-target");
+    expect(w?.level).toBe("danger");
+    expect(review.blocked).toBe(true);
+    // Level 2 is not this refusal: it is the existing, explicit "caps do not bound this target"
+    // opt-in, with its own danger warning.
+    const level2 = await reviewDraft(vault, [adminCalls(vault.address).setAgentTarget(agentSigner, addresses.nft, 2)], {
+      registry: new Registry(provider),
+    });
+    expect(level2.warnings.find((x) => x.code === "agent-opaque-target")?.level).toBe("danger");
+    expect(level2.warnings.some((x) => x.code === "erc721-agent-target")).toBe(false);
+    expect(level2.blocked).toBe(false);
+  });
+
+  it("a check that could not run is reported as unverified, never as nothing (Autha LVT-10)", async () => {
+    // inspect.ts used to turn a thrown check into an empty list, so the review showed no
+    // upgrade verification at all — indistinguishable from "nothing to verify".
+    const { vault } = await createVault(keys(1, 2), 1);
+    const review = await buildReview({
+      snapshot: await vault.snapshot(),
+      calls: [adminCalls(vault.address).upgradeTo(addresses.implementation)],
+      registry: new Registry(provider),
+      targets: new Map(),
+      upgradeChecks: "unavailable",
+    });
+    const w = review.warnings.find((x) => x.code === "upgrade-check-unavailable");
+    expect(w?.level).toBe("danger");
+    expect(w?.message).toContain("UNVERIFIED");
+    expect(review.warnings.map((x) => x.code)).not.toContain("upgrade-published");
   });
 });

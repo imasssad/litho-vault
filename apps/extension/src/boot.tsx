@@ -12,7 +12,10 @@ export function boot(view: "popup" | "app") {
   try {
     const env = import.meta.env as Record<string, string | undefined>;
     const config = configFromEnv(env, "VITE_");
-    const origin = env.VITE_THANOS_APP_ORIGIN?.trim() || "https://multisig.thanos.fi";
+    // The ONE fallback, identical to scripts/manifest.mjs's (Autha O-03: the two disagreed, so
+    // a build without the variable bridged one origin and had host permission for another). An
+    // origin Litho Vault operates, per the LVT-05 rule.
+    const origin = env.VITE_THANOS_APP_ORIGIN?.trim() || "https://lithovault.ai";
     root.render(
       <StrictMode>
         {view === "popup" && (

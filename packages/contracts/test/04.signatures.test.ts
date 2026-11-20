@@ -62,20 +62,32 @@ describe("04 · Off-chain signatures, replay protection and contract signers", f
     expect(await account.isApproved(id, carol.address)).to.equal(true);
   });
 
-  it("refuses an empty bundle: every execution trigger must be authenticated", async function () {
+  it("the execution trigger is permissionless by policy, and this test IS that policy's record", async function () {
+    // Autha LVT-09. An earlier revision refused an empty bundle here and claimed a non-empty one
+    // "authenticates the relayer". It does not: approval signatures are served publicly by the
+    // indexer and are not bound to the caller, so anyone holding one can replay it. The honest
+    // policy, now documented on `execute`: once a proposal has its quorum and its timelock has
+    // run, WHO pulls the trigger is not a control, and the code no longer pretends it is.
     const { account, alice, bob, frank, eve } = await loadFixture(baseFixture);
     const id = await proposeAndApprove(account, alice, [call(frank.address, "0x", 1n)], [bob]);
-    // Fully approved and ready — but eve is nobody. `execute` refuses her, and an empty bundle
-    // used to sail through signature checking (zero iterations) and pull the trigger anyway,
-    // which also let an agent whose owners set canExecute=false execute through this door. The
-    // relayer path stays open above because a non-empty bundle IS the authentication: at least
-    // one valid signer signature over this proposal's digest.
+    // `execute` still refuses non-signers — a convenience against mistaken calls, not a control:
     await expect(account.connect(eve).execute(id)).to.be.revertedWithCustomError(account, "NotAuthorized");
-    await expect(account.connect(eve).executeWithSignatures(id, [])).to.be.revertedWithCustomError(account, "NotAuthorized");
-    // A bundle whose signer already approved on-chain is still a valid authentication: the
-    // signature is verified even though the approval is skipped as already counted.
-    const bundle = await signatureBundle([bob], account, id);
-    await expect(account.connect(eve).executeWithSignatures(id, bundle)).to.changeEtherBalance(frank, 1n);
+    // …because the same outsider triggers the same execution with an empty bundle (nothing about
+    // eve is checked; everything about the PROPOSAL is: quorum, timelock, gates):
+    await expect(account.connect(eve).executeWithSignatures(id, [])).to.changeEtherBalance(frank, 1n);
+  });
+
+  it("what the permissionless trigger cannot do: run anything short of quorum or timelock", async function () {
+    const { account, alice, bob, carol, frank, eve } = await loadFixture(baseFixture);
+    // Short of quorum: replaying a signer's own signature adds nothing that was not approved.
+    const short = await proposeAndApprove(account, alice, [call(frank.address, "0x", 1n)]);
+    const aliceSig = await signatureBundle([alice], account, short);
+    await expect(account.connect(eve).executeWithSignatures(short, aliceSig)).to.be.revertedWithCustomError(account, "NotReady");
+    // Under timelock: the trigger cannot hurry a delayed proposal.
+    await govern(account, [alice, bob], "setDefaultDelay", [3600]);
+    const delayed = await proposeAndApprove(account, alice, [call(frank.address, "0x", 1n)], [bob]);
+    const bundle = await signatureBundle([bob, carol], account, delayed);
+    await expect(account.connect(eve).executeWithSignatures(delayed, bundle)).to.be.revertedWithCustomError(account, "TimelockActive");
   });
 
   it("records signatures without executing, and skips signers who already approved", async function () {

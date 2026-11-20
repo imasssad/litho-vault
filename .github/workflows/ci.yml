@@ -253,6 +253,11 @@ jobs:
       - name: Registry signatures
         run: |
           npm ci --ignore-scripts
+          # The verifier must be current or it cannot verify: node 22's bundled npm 10 failed
+          # here with EMISSINGSIGNATUREKEY on enhanced-resolve@5.27.0 (2026-11-20) because the
+          # registry signs attestations with a key newer than npm 10's keyring, while the
+          # lockfile had not changed at all. npm 11 fetches the registry's live key set.
+          npm install -g npm@11
           npm audit signatures
       # GitHub's dependency review needs Dependency graph enabled and, on a private repository,
       # Advanced Security. Without those the API refuses before looking at anything ("Dependency

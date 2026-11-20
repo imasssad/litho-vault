@@ -120,6 +120,18 @@ export async function simulateCalls(
     const firstFailure = results.findIndex((r, j) => j < i && r.outcome === "failed");
     if (method === "batch" && firstFailure !== -1) continue;
     results[i] = await singleCall(provider, vault, c, i);
+    // A failed self-call PRECEDED by another self-call is not a prediction (Autha LVT-10): the
+    // vault will have applied the earlier change before this one runs, and this per-call check
+    // did not. The honest LVT-H8 batch is the live case — [setImplementationRegistry(0),
+    // upgradeTo(x)] showed "failed: UnknownImplementation", which read as "the registry will
+    // stop this" while on chain the first call clears the registry and the upgrade RUNS. A
+    // false "this will fail" is worse than no answer, so the answer is withheld, never a pass.
+    if (results[i]!.outcome === "failed" && calls.slice(0, i).some((e) => isSelfCall(vault, e))) {
+      notes.push(
+        `Call #${i + 1} failed when checked against the CURRENT settings, but configuration changes earlier in this batch will have been applied by the time it runs on chain; this result is not predictive and is reported as not run`,
+      );
+      results[i] = { index: i, outcome: "not-run", gasUsed: null, returnData: null, error: null };
+    }
   }
   if (calls.some((c) => isSelfCall(vault, c))) {
     notes.push("Configuration changes were checked against the current settings; changes earlier in the same batch are not applied first");

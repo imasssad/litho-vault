@@ -1,7 +1,7 @@
 // Where each accepted advisory's package actually sits in the shipped dependency tree.
 //
 // An exception's reason used to assert reachability in prose ("reached only through Expo CLI
-// tooling"), which Autha's retest (R2-07) was right to treat as unproven — and one of them was
+// tooling"), which the internal self-review (R2-07; ours, not an Autha record) was right to treat as unproven — and one of them was
 // wrong: zod is reachable through @litho-vault/walletconnect, a shipped package, not only through
 // the mobile app's build tooling. This derives the paths from the dependency tree instead and
 // fails when they change, so a new path into shipped code cannot hide behind an old sentence.
@@ -49,7 +49,7 @@ const dirOf = (key) => (tree[key].link && tree[key].resolved ? tree[key].resolve
 /**
  * Every edge `npm ls --omit=dev --all` would follow out of an entry: its dependencies, its
  * optional dependencies, and the peer dependencies something else in the tree satisfies — that
- * last kind is how abitype reaches zod, the path Autha R2-07 found the old prose missing.
+ * last kind is how abitype reaches zod, the path the internal self-review (R2-07) found the old prose missing.
  */
 const edgesOf = (entry) => [
   ...new Set([

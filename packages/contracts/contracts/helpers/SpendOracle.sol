@@ -125,7 +125,18 @@ contract SpendOracle {
         if (c.data.length == 0) return; // a plain value transfer; native LITHO is always measured
         if (c.data.length >= 4) {
             bytes4 selector = bytes4(c.data[:4]);
-            if (selector == ERC20_TRANSFER || selector == ERC20_TRANSFER_FROM) return;
+            if (selector == ERC20_TRANSFER) return;
+            // A transferFrom is measured — and so passes at level 1 — ONLY when it draws on the
+            // vault itself. "Decoded" is not "measured" (Autha LVT-08): _tokenSpend charges
+            // nothing when `from` is a third party who approved the vault, so that shape is
+            // unmeasured authority and needs the level-2 opt-in like any other. (On an ERC-721
+            // target the same selector reads the token ID as the charged amount; the caps bound
+            // which IDs move, not value, so the SDK refuses level-1 transferFrom on ERC-721
+            // targets and the limitation is documented — see AGENT_INTEGRATION.md.)
+            if (
+                selector == ERC20_TRANSFER_FROM && c.data.length >= 36
+                    && address(uint160(uint256(bytes32(c.data[4:36])))) == account
+            ) return;
             if (selector != ERC20_APPROVE && selector != ERC20_INCREASE_ALLOWANCE) {
                 if (IAssetLimits(account).agentTargetLevel(agent, c.target) >= 2) return;
             }
