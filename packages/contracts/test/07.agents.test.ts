@@ -275,7 +275,8 @@ describe("07 · Agent guard", function () {
       return { ...base, token1363: token };
     }
 
-    // The first fix for this refused the cap at the setter. Autha's retest (R2-01) showed that a
+    // The first fix for this refused the cap at the setter. The internal self-review (R2-01,
+    // LV-SR-2026-11-15-R2 — ours, not an Autha record; see 15.autha-r2.test.ts) showed that a
     // precondition on one setter is not an invariant: `setAssetLimit(token, 0, 0)` later removed
     // the measurement and left the cap standing, enforcing nothing. The cap is accepted here now,
     // and the rule is decided on every agent call instead — see 15.autha-r2.test.ts.

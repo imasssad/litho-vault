@@ -223,7 +223,20 @@ contract LithoVaultAccount is
         emit ProposalCancelled(id, msg.sender);
     }
 
-    /// @notice Execute a ready proposal. Callable by human signers and by agents allowed to execute.
+    /// @notice Execute a ready proposal.
+    ///
+    /// @dev THE EXECUTION TRIGGER IS PERMISSIONLESS BY POLICY (Autha LVT-09). What execution
+    /// needs is the quorum's recorded approvals, the timelock and the gates — all checked in
+    /// `_execute` — not any property of the caller. This function still refuses non-signers,
+    /// but that is a convenience against mistaken calls, NOT a control: approval signatures are
+    /// served publicly by the indexer and are not bound to any caller, so anyone holding one —
+    /// an outsider, or an agent whose owners set `canExecute` false — can trigger the same
+    /// execution through `executeWithSignatures` by replaying it. An earlier revision claimed a
+    /// non-empty bundle "authenticates the relayer"; it does not, and the claim is withdrawn.
+    /// What the permissionless trigger CANNOT do: add approvals, change the calls, or skip the
+    /// timelock, the quorum, the AI gate or the freeze. What it CAN do: choose WHEN a fully
+    /// approved, matured proposal runs. A signer who no longer wants a matured proposal to run
+    /// must cancel or revoke BEFORE it matures, not race the trigger.
     function execute(uint256 id) external nonReentrant returns (bytes[] memory results) {
         SignerType t = signerType[msg.sender];
         if (!_isHuman(t)) {
@@ -235,17 +248,13 @@ contract LithoVaultAccount is
     }
 
     /// @notice Record off-chain approvals and execute in one transaction (relayer friendly).
-    /// @dev The bundle may not be empty: `execute` restricts who may pull the trigger, and an
-    /// empty bundle here sailed through signature checking (zero iterations) and made that
-    /// restriction bypassable by anyone — including an agent whose owners set canExecute false.
-    /// A non-empty bundle is what authenticates the relayer: at least one valid signer signature
-    /// over THIS proposal's digest, verified in _checkSignatures before anything runs.
+    /// @dev Callable by anyone, including with an empty bundle: see `execute` — the trigger is
+    /// permissionless by policy, and a bundle check would only pretend otherwise.
     function executeWithSignatures(uint256 id, SignerSignature[] calldata signatures)
         external
         nonReentrant
         returns (bytes[] memory results)
     {
-        if (signatures.length == 0) revert NotAuthorized();
         _approveWithSignatures(id, signatures);
         return _execute(id);
     }

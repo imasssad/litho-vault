@@ -183,7 +183,34 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
       decoded: true,
     });
     base.summary = describeAdmin(admin, parsed.values, ctx);
+    // Every admin function takes only static arguments, so its canonical encoding is unique.
+    // The contract decodes the leading words and ignores anything after them, which means a
+    // padded call BEHAVES like its decoded form on chain while readers that look elsewhere in
+    // the bytes are spoofed (Autha LVT-10). There is no honest reason for the extra bytes.
+    try {
+      if (accountInterface.encodeFunctionData(parsed.fn, parsed.values as unknown as unknown[]).toLowerCase() !== call.data.toLowerCase()) {
+        warn("danger", "non-canonical-calldata", "This configuration call carries bytes beyond its arguments. The vault will ignore them, but tooling reading the calldata can be misled about what the call does. Rebuild the proposal; do not approve it as it stands.");
+      }
+    } catch {
+      warn("danger", "non-canonical-calldata", "This configuration call's arguments could not be re-encoded for verification; treat the calldata as unverified.");
+    }
     for (const w of adminWarnings(admin, parsed.values)) warn(w.level, w.code, w.message);
+    // Agent caps cannot measure NFTs: the spend decoder reads transferFrom's third word as an
+    // AMOUNT, which for ERC-721 is the token ID — ID 0 is charged nothing, and any ID under the
+    // cap passes whatever it is worth (Autha LVT-08). So level 1's "measured" premise is false
+    // for an NFT target, and the review refuses the configuration outright; see
+    // docs/AGENT_INTEGRATION.md. (At level 2 the existing opaque-target danger already states
+    // that nothing bounds the target.)
+    if (admin === "setAgentTarget" && Number(parsed.values[2]) === 1) {
+      const info = await ctx.registry.tokenInfo(parsed.values[1] as string).catch(() => null);
+      if (info && (info.kind === "erc721" || info.kind === "erc1155")) {
+        warn(
+          "danger",
+          "erc721-agent-target",
+          "This target is an NFT contract, and agent caps cannot measure NFTs (a transferFrom's token ID would be charged as if it were an amount). A level-1 agent target must be measurable, so this proposal is refused: leave NFT contracts off the agent's list.",
+        );
+      }
+    }
     if (call.value !== 0n) warn("warning", "value-to-self", "This configuration call also sends LITHO to the vault itself");
     return base;
   }

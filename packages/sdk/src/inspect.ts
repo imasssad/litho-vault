@@ -69,7 +69,7 @@ export async function reviewDraft(vault: LithoVault, calls: readonly Call[], opt
     }),
   );
   const propose = options.from ? await estimateProposeFee(vault.provider, vault.address, options.from, calls).catch(() => null) : null;
-  const upgradeChecks = await checkPendingUpgrades(vault.address, calls, vault.provider).catch(() => []);
+  const upgradeChecks = await checkPendingUpgrades(vault.address, calls, vault.provider).catch(() => "unavailable" as const);
   return buildReview({
     snapshot,
     calls,
@@ -123,7 +123,7 @@ export async function reviewProposal(
         snapshot.limitedAssets.length,
       ).catch(() => null)
     : null;
-  const upgradeChecks = await checkPendingUpgrades(vault.address, calls, vault.provider).catch(() => []);
+  const upgradeChecks = await checkPendingUpgrades(vault.address, calls, vault.provider).catch(() => "unavailable" as const);
   const review = await buildReview({
     snapshot,
     calls,

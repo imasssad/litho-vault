@@ -12,7 +12,7 @@ import {AgentPermission, AssetLimit, Call, SignerType, Spend} from "../core/Lith
 /// - Envelope changes are self-calls, so an agent can never raise its own permissions.
 /// - Agents can never propose or approve a proposal that calls this account (no admin actions).
 /// - Asset limits fail closed: an unset limit allows nothing. That claim was once only true of
-///   the calls the spend decoder reads (Autha R2-02); an agent may now only make a call this
+///   the calls the spend decoder reads (internal self-review R2-02); an agent may now only make a call this
 ///   account can account for, which SpendOracle decides and documents.
 /// - Every envelope change bumps the configuration epoch, so revoking an agent also voids every
 ///   pending proposal it approved.
@@ -116,7 +116,7 @@ abstract contract AgentGuard is LithoVaultBase {
         onlyAgentSigner(agent)
     {
         // A cap on an asset the outflow guard does not weigh is not refused here: a setter
-        // precondition is not an invariant (R2-01). Enforcement lives where the agent acts — the
+        // precondition is not an invariant (internal self-review R2-01). Enforcement lives where the agent acts — the
         // accountability rule in SpendOracle._requireAccountable when an agent proposes, and its
         // twin in _checkAgentEnvelope below when an agent approves. An earlier form of this
         // comment claimed the propose-time rule was re-decided here before that was true, and
@@ -175,16 +175,22 @@ abstract contract AgentGuard is LithoVaultBase {
             if (target == address(this)) revert AgentCannotCallSelf();
             uint8 level = _agentTarget[agent][generation][target];
             if (level == 0) revert AgentTargetNotAllowed(agent, target);
-            bytes4 selector = _storedSelector(calls[i].data);
+            (bytes4 selector, bool fromIsVault) = _storedCallShape(calls[i].data);
             if (!_agentSelector[agent][generation][selector]) revert AgentSelectorNotAllowed(agent, selector);
             // The accountability rule, identical to SpendOracle._requireAccountable, because an
             // agent's approval carries the same authority as an agent's proposal. With it only at
             // propose, a human proposed the exact R1 attacks and the agent's approval met the
             // threshold (Autha LVT-H6): nothing weighed either asset, and the vault drained.
-            // Decoded transfers pass (the caps above measure them); decoded allowance grants are
-            // refused at every level; any other non-empty call is authority the vault cannot
-            // measure, so it takes the owners' explicit level-2 opt-in on that target.
-            if (calls[i].data.length != 0 && selector != ERC20_TRANSFER && selector != ERC20_TRANSFER_FROM) {
+            // A decoded transfer passes (the caps above measure it); a decoded transferFrom
+            // passes only when it draws on the VAULT itself — one whose `from` is a third party
+            // who approved the vault is charged nothing by the spend decoder, so it is
+            // unmeasured authority like any opaque call (Autha LVT-08); decoded allowance grants
+            // are refused at every level; everything else non-empty takes the owners' explicit
+            // level-2 opt-in on that target.
+            if (
+                calls[i].data.length != 0 && selector != ERC20_TRANSFER
+                    && !(selector == ERC20_TRANSFER_FROM && fromIsVault)
+            ) {
                 if (level < 2 || selector == ERC20_APPROVE || selector == ERC20_INCREASE_ALLOWANCE) {
                     revert AgentCallNotAccountable();
                 }
@@ -229,9 +235,24 @@ abstract contract AgentGuard is LithoVaultBase {
         agentGeneration[agent] += 1;
     }
 
-    function _storedSelector(bytes storage data) private view returns (bytes4) {
-        if (data.length < 4) return bytes4(0);
+    /// @dev The selector of stored calldata, and whether its first argument word names this
+    /// vault (meaningful for `transferFrom`, where it is the `from`). One storage copy answers
+    /// both. The word read mirrors SpendOracle's calldata read (`c.data[4:36]`); the two must
+    /// answer alike or the two doors disagree (Autha LVT-08).
+    function _storedCallShape(bytes storage data) private view returns (bytes4 selector, bool fromIsVault) {
+        if (data.length < 4) return (selector, fromIsVault); // both zero
         bytes memory copy = data;
-        return bytes4(copy);
+        selector = bytes4(copy);
+        if (copy.length >= 36) {
+            bytes32 word;
+            // Reads bytes 4..36 of the copy, inside its allocation (length checked above). The
+            // "memory-safe" annotation matters: without it, viaIR turns off the Yul optimizer's
+            // memory passes for the whole contract, which costs ~2.4 KB of runtime the account
+            // does not have (EIP-170).
+            assembly ("memory-safe") {
+                word := mload(add(copy, 36))
+            }
+            fromIsVault = address(uint160(uint256(word))) == address(this);
+        }
     }
 }

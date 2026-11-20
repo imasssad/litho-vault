@@ -5,8 +5,15 @@
 // signers and proposals THROUGH THE WRONG SLOTS — silently. The discipline is append-only: a new
 // release may add state after everything that exists, and may touch nothing that exists.
 //
-// The baseline is committed (test/storage-layout.baseline.json) and is the layout of the release
-// line vaults already run. This test compares the compiled layout against it:
+// The baseline is committed (test/storage-layout.baseline.json). Until the first proxy release is
+// DEPLOYED it is simply the current layout — no proxy vault exists on chain, so there is no live
+// storage to defend yet and a regeneration is an ordinary reviewed change (Autha O-16 corrected
+// this header, whose first version claimed the baseline was "the layout of the release line
+// vaults already run"). FROM THE FIRST DEPLOYED PROXY RELEASE ON, THE BASELINE IS FROZEN: it must
+// be regenerated exactly once, at that release's commit, and any later diff to it is a change to
+// LIVE vault storage that gets reviewed like one — meaning appends only, with the deployment
+// record and standard inputs of the release that froze it submitted alongside.
+// This test compares the compiled layout against it:
 //   - every baseline variable must still exist, with the same slot, offset, type and name;
 //   - anything new must live strictly after the last baseline slot.
 // When a release legitimately appends state, regenerate the baseline with

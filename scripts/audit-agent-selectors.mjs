@@ -102,6 +102,21 @@ async function carriesTwinRule(address, provider) {
   }
 }
 
+const TRANSFER_FROM = "0x23b872dd";
+const ERC165_ABI = ["function supportsInterface(bytes4 interfaceId) view returns (bool)"];
+const ERC721_ID = "0x80ac58cd";
+const ERC1155_ID = "0xd9b67a26";
+
+/** ERC-165 probe for the NFT interfaces; a contract that reverts or answers false is not one. */
+async function isNftContract(address, provider) {
+  const c = new Contract(address, ERC165_ABI, provider);
+  for (const id of [ERC721_ID, ERC1155_ID]) {
+    const yes = await c.supportsInterface(id).catch(() => false);
+    if (yes) return true;
+  }
+  return false;
+}
+
 /**
  * Which shape the deployed account answers. The account has no fallback function, so a call to a
  * selector it does not have reverts; a shape that answers is the shape that is there. Neither
@@ -224,7 +239,13 @@ async function main() {
     for (const [agent, selectors] of liveSelectors) {
       if (!agentSigners.has(agent.toLowerCase())) continue; // no longer an agent signer on this vault
       const opaque = selectors.filter((s) => !ACCOUNTABLE.has(s));
-      if (opaque.length === 0) continue;
+      // transferFrom is in the ACCOUNTABLE map, and that is exactly why the first version of
+      // this rule missed Autha LVT-08: "decoded" is not "measured". An agent holding it can move
+      // a third party's allowance to the vault uncharged on any build without the LVT-08 rule,
+      // and the same selector on an ERC-721 target charges the token ID as an amount. So an
+      // agent whose only risky selector is transferFrom is still a finding, never a skip.
+      const hasTransferFrom = selectors.some((s) => s.toLowerCase() === TRANSFER_FROM);
+      if (opaque.length === 0 && !hasTransferFrom) continue;
 
       const permission = await vault.agentPermission(agent);
       const targets = liveTargets.get(agent) ?? [];
@@ -252,12 +273,29 @@ async function main() {
       //     see what they accepted.
       const twinRule = shape.name === "level" && (await carriesTwinRule(address, provider));
       const reachable = twinRule ? targets.filter((t) => levels[t] >= 2) : [...targets];
+      // The LVT-08 shapes. On builds without the twin rule, both are open and every live target
+      // is already in `reachable`. On the twin-rule build — which on chain always carries the
+      // LVT-08 from-must-be-the-vault rule, since no earlier twin-rule build was ever deployed —
+      // the third-party-allowance shape is refused on chain, but an NFT contract at level 1 is
+      // still movable within a cap of token IDs: the contract cannot afford the ERC-165 probe,
+      // the SDK review refuses the configuration, and this scan is the check on configurations
+      // that bypassed the SDK. The probe treats a revert as "not an NFT".
+      const nftLevel1 = [];
+      if (twinRule && hasTransferFrom) {
+        for (const target of targets) {
+          if (levels[target] !== 1) continue;
+          if (await isNftContract(target, provider)) nftLevel1.push(target);
+        }
+        for (const t of nftLevel1) if (!reachable.includes(t)) reachable.push(t);
+      }
       findings.push({
         vault: address,
         agent,
         build: twinRule ? "twin-rule (accountability at propose and approval; LVT-01 closed)" : shape.build,
         lvt01Open: !twinRule,
         opaqueSelectors: opaque,
+        holdsTransferFrom: hasTransferFrom,
+        erc721TargetsAtLevel1: nftLevel1,
         allowedTargets: targets,
         targetLevels: levels,
         targetsWithoutAccountWideLimit: unmeasured,
@@ -282,12 +320,15 @@ async function main() {
   }
 
   if (findings.length === 0) {
-    console.log("No vault has an agent holding an opaque (undecodable) selector. Precondition not met anywhere.");
+    console.log("No vault has an agent holding an opaque (undecodable) selector or transferFrom. Precondition not met anywhere.");
     return 0;
   }
   for (const f of findings) {
     console.log(`${f.meetsFullPrecondition ? "AT RISK" : "latent "}  vault ${f.vault}  agent ${f.agent}`);
-    console.log(`          opaque selectors: ${f.opaqueSelectors.join(", ")}`);
+    console.log(`          opaque selectors: ${f.opaqueSelectors.join(", ") || "none"}${f.holdsTransferFrom ? "  (holds transferFrom: LVT-08 shapes apply)" : ""}`);
+    if (f.erc721TargetsAtLevel1.length > 0) {
+      console.log(`          NFT contracts at level 1 (agent caps cannot measure NFTs, LVT-08): ${f.erc721TargetsAtLevel1.join(", ")}`);
+    }
     console.log(`          build: ${f.build}${f.lvt01Open ? "  (LVT-01 open on this build)" : ""}`);
     console.log(`          targets reachable by an opaque call: ${f.targetsAnOpaqueCallCouldReach.join(", ") || "none"}`);
     console.log(`          of the allowed targets, without an account-wide limit (no in-batch backstop either): ${f.targetsWithoutAccountWideLimit.join(", ") || "none"}`);

@@ -17,7 +17,12 @@ const origin = (url) => {
 };
 // The tab this extension injects into is part of its trusted computing base: a script served by
 // that origin can alter any request the bridge carries (Autha LVT-05, see src/thanos-bridge.ts).
-// The default is therefore an origin Litho Vault operates, not the partner site it used to be.
+// ONE default, shared with the runtime: boot.tsx falls back to this same origin. A build made
+// without VITE_THANOS_APP_ORIGIN used to get host permission for this origin here and a bridge
+// for https://multisig.thanos.fi there — it failed closed, but an extension that silently
+// bridges nothing is a support ticket, not a safety property (Autha O-03 caught the
+// disagreement). The default is an origin Litho Vault operates (the LVT-05 rule: whoever serves
+// scripts at the app origin can alter any request the bridge carries).
 const appOrigin = origin(env.VITE_THANOS_APP_ORIGIN) ?? "https://lithovault.ai";
 const rpc = origin(env.VITE_RPC_URL) ?? "https://rpc-mainnet.litho.ai";
 const indexer = origin(env.VITE_INDEXER_URL);

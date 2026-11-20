@@ -1,5 +1,5 @@
 import { Contract, formatEther, getAddress, hexlify, randomBytes, type Provider } from "ethers";
-import { ERC1155_ABI, ERC20_ABI, ERC721_ABI } from "./abi";
+import { ERC1155_ABI, ERC20_ABI, ERC721_ABI, accountInterface } from "./abi";
 import { displayAccount } from "./address";
 import { ADMIN_SELECTORS, DELAYABLE_FUNCTIONS, adminCalls, callBuilders, type AdminFunction } from "./calls";
 import { AIMode, MAX_CALLS, NATIVE_ASSET, SIGNER_TYPE_LABEL, SignerType } from "./constants";
@@ -568,7 +568,20 @@ export async function readGuardChange(vault: string, implementation: string, pro
 export interface PendingUpgradeCheck {
   /** Index of the `upgradeTo` call in the proposal. */
   callIndex: number;
-  implementation: Address;
+  /**
+   * The decoded new implementation, or null when the call's calldata is not canonical — in which
+   * case NOTHING below is vouched for and the review must treat the call as danger.
+   */
+  implementation: Address | null;
+  /**
+   * Whether the calldata re-encodes byte-identically from its decoded arguments. The contract
+   * decodes the leading words and ignores trailing bytes, so a padded call behaves exactly like
+   * its canonical form on chain while any reader that looks elsewhere in the bytes — this
+   * check's first version took the LAST 20 bytes — is spoofed into vouching for an address the
+   * chain will not use (Autha LVT-10, harness LVT-H10). Decoding with the ABI and demanding the
+   * canonical length is what makes the answer about the call the chain will actually make.
+   */
+  canonical: boolean;
   /**
    * The registry this vault enforces, or null when it has opted out (the zero address) — in which
    * case nothing on chain vouches for the new code. If the SAME proposal also carries a
@@ -576,10 +589,27 @@ export interface PendingUpgradeCheck {
    * calls run in order and that is the registry the upgrade will actually be checked against.
    */
   registry: Address | null;
-  /** Whether that registry has published the implementation; null when there is no registry to ask or the read failed. */
+  /** False when a same-batch registry change was not canonical, so which registry will check this upgrade is unknown. */
+  registryKnown: boolean;
+  /** Whether that registry has published the implementation; null when there is no registry to ask, the read failed, or the call is not canonical. */
   published: boolean | null;
-  /** Guard and signature-oracle comparison, or null when it could not be read. */
+  /** Guard and signature-oracle comparison, or null when it could not be read or the call is not canonical. */
   guardChange: GuardChange | null;
+}
+
+/**
+ * The single address argument of `fn`, decoded with the ABI — and only when the calldata is the
+ * canonical encoding of that one argument, byte for byte. Anything else returns null.
+ */
+function canonicalAddressArg(fn: "upgradeTo" | "setImplementationRegistry", data: string): Address | null {
+  try {
+    const [raw] = accountInterface.decodeFunctionData(fn, data);
+    const addr = getAddress(raw as string) as Address;
+    if (accountInterface.encodeFunctionData(fn, [addr]).toLowerCase() !== data.toLowerCase()) return null;
+    return addr;
+  } catch {
+    return null;
+  }
 }
 
 const UPGRADE_CHECK_ABI = [
@@ -615,35 +645,39 @@ export async function checkPendingUpgrades(vault: string, calls: readonly Call[]
   // runs: [setImplementationRegistry(0), upgradeTo(evil)] is the exact shape of Autha's LVT-H8,
   // and a check against the registry the vault had when the proposal was made would call it safe.
   let registry = currentRegistry;
+  let registryKnown = true;
   for (let i = 0; i < calls.length; i++) {
     const c = calls[i]!;
     if (!isSelf(c)) continue;
     const data = c.data.toLowerCase();
     if (data.startsWith(registrySelector)) {
-      try {
-        const next = getAddress(`0x${data.slice(-40)}`) as Address;
+      const next = canonicalAddressArg("setImplementationRegistry", data);
+      if (next === null) {
+        // A padded registry change: the chain will decode SOME registry from it, but this
+        // review will not guess which. Everything after it is unverifiable.
+        registryKnown = false;
+      } else {
         registry = BigInt(next) === 0n ? null : next;
-      } catch {
-        registry = null;
+        registryKnown = true;
       }
       continue;
     }
     if (!data.startsWith(upgradeSelector)) continue;
-    let implementation: Address;
-    try {
-      implementation = getAddress(`0x${data.slice(-40)}`) as Address;
-    } catch {
+    const implementation = canonicalAddressArg("upgradeTo", data);
+    if (implementation === null) {
+      out.push({ callIndex: i, implementation: null, canonical: false, registry, registryKnown, published: null, guardChange: null });
       continue;
     }
-    const published = registry
-      ? await new Contract(registry, UPGRADE_CHECK_ABI, provider)
-          .getFunction("isPublishedImplementation")
-          .staticCall(implementation)
-          .then((b: boolean) => b)
-          .catch(() => null)
-      : null;
+    const published =
+      registry && registryKnown
+        ? await new Contract(registry, UPGRADE_CHECK_ABI, provider)
+            .getFunction("isPublishedImplementation")
+            .staticCall(implementation)
+            .then((b: boolean) => b)
+            .catch(() => null)
+        : null;
     const guardChange = await readGuardChange(vaultAddress, implementation, provider);
-    out.push({ callIndex: i, implementation, registry, published, guardChange });
+    out.push({ callIndex: i, implementation, canonical: true, registry, registryKnown, published, guardChange });
   }
   return out;
 }
