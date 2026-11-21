@@ -53,7 +53,7 @@ ${indent}  factory: "${c.factory.address}",
 ${indent}  lens: "${c.lens.address}",
 ${indent}  aiGuard: "${c.aiGuard.address}",
 ${indent}  recoveryGuard: "${c.recoveryGuard.address}",${c.freezeGuard ? `\n${indent}  freezeGuard: "${c.freezeGuard.address}",` : ""}
-${indent}  implementation: "${c.implementation.address}",
+${indent}  implementation: "${c.implementation.address}",${c.registry ? `\n${indent}  registry: "${c.registry.address}",` : ""}
 ${indent}  deployBlock: ${r.deployBlock},
 ${indent}}`;
   };
@@ -75,6 +75,13 @@ export interface PublishedDeployment {
   /** Emergency freeze guard (also readable from the AI guard). */
   freezeGuard?: Address;
   implementation: Address;
+  /**
+   * The release's VaultImplementationRegistry, from the first proxy release on. The upgrade
+   * review treats this as the only registry whose "published" answer is worth reporting (Autha
+   * LVT-12): anyone can deploy a registry that publishes anything, so a same-batch change to any
+   * OTHER registry is danger, never reassurance. Absent on pre-proxy releases.
+   */
+  registry?: Address;
   deployBlock: number;
 }
 
