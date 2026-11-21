@@ -63,7 +63,10 @@ git bundle create "$out/source/litho-vault-$version.bundle" HEAD 2>/dev/null \
   [ -n "$tag" ] && echo "tag         $tag"
   echo "bundle      litho-vault-$version.bundle"
   echo "            git clone litho-vault-$version.bundle checkout && git -C checkout rev-parse HEAD"
-  echo "            must print the commit above; source/ is git archive of that same commit"
+  echo "            must print the commit above"
+  echo "archive     litho-vault-$version.tar.gz, git archive of that same commit; its entries"
+  echo "            unpack under the prefix litho-vault-$version/ (Autha R4: the earlier wording"
+  echo "            said source/, which is only this file's directory inside the package)"
   echo "generated   $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$out/source/COMMIT.txt"
 

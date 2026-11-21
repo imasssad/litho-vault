@@ -395,7 +395,10 @@ export function ProposalDetail({ snapshot, id }: { snapshot: VaultSnapshot; id: 
               <Button onClick={() => void tx.run("Submit approvals", (s) => vaultWith(s).approveWithSignatures(id, pendingValid))} disabled={!session?.address || tx.pending !== null} testId="submit-approvals">
                 Submit {pendingValid.length} approval{pendingValid.length === 1 ? "" : "s"}
               </Button>
-              <Button kind="primary" onClick={() => void tx.run("Execute with approvals", (s) => vaultWith(s).executeWithSignatures(id, check!.valid))} disabled={!session?.address || !ack.allowed || tx.pending !== null || !enoughWithSignatures} testId="execute-with-signatures">
+              {/* Honours `blocked` exactly like the plain Execute button above: a review the SDK
+                  refuses is refused on every path out of this screen, or the refusal is theater
+                  (Autha LVT-11 found this button ignoring it). */}
+              <Button kind="primary" onClick={() => void tx.run("Execute with approvals", (s) => vaultWith(s).executeWithSignatures(id, check!.valid))} disabled={!session?.address || !ack.allowed || tx.pending !== null || !enoughWithSignatures || review.blocked} testId="execute-with-signatures">
                 Execute with approvals
               </Button>
               {check === null && <span className="muted">Checking signatures…</span>}

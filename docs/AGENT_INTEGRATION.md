@@ -53,7 +53,8 @@ declared (`UndeclaredOutflow`). It only weighs assets that carry an **account-wi
 (`setAssetLimit`), though — not assets the *agent* alone is capped on.
 
 The first fix kept the two in step by refusing, at `setAgentAssetLimit`, a cap on an asset with no
-account-wide limit. Autha's retest (LV-SR-2026-11-15-R2, R2-01) showed that a precondition on one
+account-wide limit. The internal self-review (LV-SR-2026-11-15-R2, R2-01 — our own retest, not an
+Autha record) showed that a precondition on one
 setter is not an invariant: a later `setAssetLimit(token, 0, 0)` removed the measurement and left
 the cap standing, enforcing nothing. R2-02 showed the same hole from the other side — with no cap
 at all and no account-wide limit, an opaque call was checked by neither layer.
@@ -64,7 +65,7 @@ a call this account can account for:
 | The call | Why it is accountable |
 |---|---|
 | A plain value transfer (empty calldata) | Native LITHO is always measured |
-| `transfer` or `transferFrom` | The decoder reads the amount; the cap is checked against it |
+| A decoded `transfer` | The decoder reads the amount; the cap is checked against it |
 | Any other shape, on an asset with an account-wide limit | The outflow guard weighs it after the batch and refuses an undeclared movement |
 | Any other shape, on a target the agent has **level 2** for | The owners said so in the self-call that set it; see below |
 
@@ -109,22 +110,23 @@ Level 2 on a target the vault has an allowance to. That is a deliberate opening 
 accident: it takes a self-call that says so, the review screen flags it, and `agentTargetLevel`
 shows it. The configuration that closes it is the account-wide limit above.
 
-### "Decoded" is not "measured": the two `transferFrom` shapes (Autha LVT-08)
+### `transferFrom` is never a level-1 call (Autha LVT-08, then LVT-11)
 
-A decoded `transferFrom` passes at level 1 **only when its `from` is the vault itself**. The spend
-decoder charges nothing when `from` is a third party — the tokens move from that party's balance,
-so neither the agent's caps nor the outflow guard sees them — which means "a counterparty approved
-tokens to this vault" would have been authority an agent could spend uncapped. Since the LVT-08
-fix, that shape needs the explicit level-2 opt-in at both doors, the same as an opaque call.
+The LVT-08 fix let a decoded `transferFrom` pass at level 1 when its `from` was the vault itself,
+on the reasoning that the decoder reads the amount and charges the cap. Autha LVT-11 showed that
+reading to be unsound on hybrid contracts: on an ERC-404-style token — which answers `decimals()`
+and looks exactly like an ERC-20 to every probe the vault or SDK can afford — the third calldata
+word of the same selector is an NFT ID, so a "1 base unit" charge could move 10^18 units' worth,
+and NFTs without ERC-165 escape any registry gate. The amount the decoder reads is only what the
+selector *claims*, and for `transferFrom` that claim cannot be verified on-chain.
 
-**Agent caps do not apply to ERC-721, by design limitation.** `transferFrom(address,address,uint256)`
-is the same selector on an NFT contract, and the third word is a token ID, which the decoder would
-charge as if it were an amount: ID 0 is charged nothing, and any ID under the cap passes whatever
-the NFT is worth. The contract cannot afford an ERC-165 probe under EIP-170, so the refusal lives
-in the SDK: the review refuses (`blocked`, danger `erc721-agent-target`) any proposal that sets a
-**level-1** agent target on a contract the registry knows as ERC-721 or ERC-1155. Do not put NFT
-contracts on an agent's list; if the owners truly want an agent moving NFTs, that is level 2 —
-the stated "caps do not bound this target" opening — never level 1.
+**So since LVT-11, `transferFrom` is out of the level-1 set entirely, in any shape.** An agent
+proposing one needs the explicit level-2 opt-in on the target, at both the proposal door and the
+approval door, the same as an opaque call — and at level 2 a decoded vault-`from` `transferFrom`
+is still *measured* against the agent's caps, so the opt-in does not silently uncap it. The same
+reasoning removes the need for the SDK's ERC-165 NFT probe as a safety gate: nothing an agent can
+reach at level 1 decodes a token ID as an amount. The review's `erc721-agent-target` refusal on
+level-1 NFT targets remains as defense in depth.
 
 ## The execution trigger is permissionless (Autha LVT-09)
 

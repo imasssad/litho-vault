@@ -9,6 +9,13 @@ export interface PublishedDeployment {
   /** Emergency freeze guard (also readable from the AI guard). */
   freezeGuard?: Address;
   implementation: Address;
+  /**
+   * The release's VaultImplementationRegistry, from the first proxy release on. The upgrade
+   * review treats this as the only registry whose "published" answer is worth reporting (Autha
+   * LVT-12): anyone can deploy a registry that publishes anything, so a same-batch change to any
+   * OTHER registry is danger, never reassurance. Absent on pre-proxy releases.
+   */
+  registry?: Address;
   deployBlock: number;
 }
 

@@ -91,12 +91,34 @@ describe("Autha LVT-R3 — LVT-08, a transferFrom is measured only when it draws
     expect(await f.token.balanceOf(f.frank.address)).to.equal(500n);
   });
 
-  it("a transferFrom that draws on the VAULT stays measured and allowed at level 1, within caps", async function () {
+  it("P4's shape: EVERY transferFrom is refused at level 1, the vault's own included (LVT-11)", async function () {
+    // The LVT-08 round let transferFrom(vault, …) pass at level 1 as "measured". Autha's R4
+    // probe P4 broke the premise: on a hybrid token in the ERC-404 pattern — which answers
+    // decimals() and so looks like an ERC-20 to every gate — the charged third word is an NFT
+    // ID, and 1 charged base unit moved a whole 10^18-unit token. No on-chain probe can tell
+    // the shapes apart within EIP-170, so the selector is out of the level-1 set entirely, at
+    // both doors; `transfer` already covers ordinary ERC-20 spending at level 1.
     const f = await loadFixture(fixture);
     const t = await f.token.getAddress();
     await grant(f, 1, [
-      // The account-wide daily budget leaves room for the setup approve(100) below, which is
-      // itself decoded and charged as a spend; the agent's own cap is the 50 under test.
+      await selfCall(f.account, "setAssetLimit", [t, 100n, 300n]),
+      await selfCall(f.account, "setAgentAssetLimit", [f.agent.address, t, 50n, 50n]),
+    ]);
+    const p4 = call(t, f.token.interface.encodeFunctionData("transferFrom", [f.vault, f.frank.address, 1n]));
+    await expect(f.account.connect(f.agent).propose([p4], 0, 0, ZERO_HASH))
+      .to.be.revertedWithCustomError(f.account, "AgentCallNotAccountable");
+    // The approval door agrees, as always.
+    await (await f.account.connect(f.alice).propose([p4], 0, 0, ZERO_HASH)).wait();
+    await expect(f.account.connect(f.agent).approve(await f.account.proposalCount()))
+      .to.be.revertedWithCustomError(f.account, "AgentCallNotAccountable");
+  });
+
+  it("at level 2 a decoded transferFrom is still MEASURED against the agent's caps", async function () {
+    // Level 2 opts into unmeasured calls; it does not switch measurement off. A transferFrom
+    // the decoder CAN read is charged, so the caps still bound what they can see.
+    const f = await loadFixture(fixture);
+    const t = await f.token.getAddress();
+    await grant(f, 2, [
       await selfCall(f.account, "setAssetLimit", [t, 100n, 300n]),
       await selfCall(f.account, "setAgentAssetLimit", [f.agent.address, t, 50n, 50n]),
     ]);
@@ -110,17 +132,14 @@ describe("Autha LVT-R3 — LVT-08, a transferFrom is measured only when it draws
     await (await f.account.connect(f.alice).approve(id)).wait();
     await (await f.account.connect(f.alice).execute(id)).wait();
     expect(await f.token.balanceOf(f.frank.address)).to.equal(50n);
-    // And over the agent's cap it is refused by measurement, which is the point of "measured".
     const over = call(t, f.token.interface.encodeFunctionData("transferFrom", [f.vault, f.frank.address, 51n]));
     await expect(f.account.connect(f.agent).propose([over], 0, 0, ZERO_HASH))
       .to.be.revertedWithCustomError(f.account, "AgentLimitExceeded");
   });
 
-  it("truncated transferFrom calldata (no readable `from`) is not treated as measured", async function () {
+  it("truncated transferFrom calldata is refused at level 1 like any other unmeasurable shape", async function () {
     const f = await loadFixture(fixture);
     await grant(f, 1);
-    // Selector only: 4 bytes. The shape readers return "from is not the vault", so the call
-    // needs level 2 like any other unmeasurable shape; it must never pass as a decoded transfer.
     const truncated = call(await f.token.getAddress(), f.token.interface.getFunction("transferFrom")!.selector);
     await expect(f.account.connect(f.agent).propose([truncated], 0, 0, ZERO_HASH))
       .to.be.revertedWithCustomError(f.account, "AgentCallNotAccountable");

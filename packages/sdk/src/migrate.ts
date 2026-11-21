@@ -591,6 +591,15 @@ export interface PendingUpgradeCheck {
   registry: Address | null;
   /** False when a same-batch registry change was not canonical, so which registry will check this upgrade is unknown. */
   registryKnown: boolean;
+  /**
+   * True when the registry this upgrade will be checked against was installed BY THIS PROPOSAL
+   * and is not the reference registry — the chain's release registry where the SDK knows one,
+   * else the registry the vault had before the batch. Anyone can deploy a registry that
+   * publishes anything (Autha LVT-12, harness LVT-H11: a mimic implementation echoing the
+   * vault's own guard getters), so a "published" answer from such a registry is not evidence,
+   * and nothing below is reported for the entry.
+   */
+  foreignRegistry: boolean;
   /** Whether that registry has published the implementation; null when there is no registry to ask, the read failed, or the call is not canonical. */
   published: boolean | null;
   /** Guard and signature-oracle comparison, or null when it could not be read or the call is not canonical. */
@@ -640,12 +649,20 @@ export async function checkPendingUpgrades(vault: string, calls: readonly Call[]
     .then((r: string) => (BigInt(r) === 0n ? null : (getAddress(r) as Address)))
     .catch(() => null);
 
+  // The only registry whose "published" answer is evidence (Autha LVT-12): the chain's release
+  // registry where the SDK knows one, else the registry the vault had BEFORE this batch. A
+  // registry the proposal itself installs is whatever its deployer wanted it to say.
+  const releaseRegistry =
+    PUBLISHED_DEPLOYMENTS[Number((await provider.getNetwork().then((n) => n.chainId).catch(() => 0n)))]?.registry ?? null;
+  const referenceRegistry = releaseRegistry ?? currentRegistry;
+
   const out: PendingUpgradeCheck[] = [];
   // Walk in order, tracking what a same-batch setImplementationRegistry does BEFORE the upgrade
   // runs: [setImplementationRegistry(0), upgradeTo(evil)] is the exact shape of Autha's LVT-H8,
   // and a check against the registry the vault had when the proposal was made would call it safe.
   let registry = currentRegistry;
   let registryKnown = true;
+  let foreignRegistry = false;
   for (let i = 0; i < calls.length; i++) {
     const c = calls[i]!;
     if (!isSelf(c)) continue;
@@ -659,13 +676,24 @@ export async function checkPendingUpgrades(vault: string, calls: readonly Call[]
       } else {
         registry = BigInt(next) === 0n ? null : next;
         registryKnown = true;
+        // Installing the reference registry is an ordinary, reviewable change. Installing any
+        // OTHER registry in the same breath as an upgrade is the LVT-H11 move: the proposal
+        // brings its own vouching authority along.
+        foreignRegistry =
+          registry !== null && (referenceRegistry === null || registry.toLowerCase() !== referenceRegistry.toLowerCase());
       }
       continue;
     }
     if (!data.startsWith(upgradeSelector)) continue;
     const implementation = canonicalAddressArg("upgradeTo", data);
     if (implementation === null) {
-      out.push({ callIndex: i, implementation: null, canonical: false, registry, registryKnown, published: null, guardChange: null });
+      out.push({ callIndex: i, implementation: null, canonical: false, registry, registryKnown, foreignRegistry, published: null, guardChange: null });
+      continue;
+    }
+    if (foreignRegistry) {
+      // No published claim and no guard comparison: the mimic in Autha's LVT-H11 answered the
+      // guard getters with the vault's own guards, so even "guards kept" would be its words.
+      out.push({ callIndex: i, implementation, canonical: true, registry, registryKnown, foreignRegistry: true, published: null, guardChange: null });
       continue;
     }
     const published =
@@ -677,7 +705,7 @@ export async function checkPendingUpgrades(vault: string, calls: readonly Call[]
             .catch(() => null)
         : null;
     const guardChange = await readGuardChange(vaultAddress, implementation, provider);
-    out.push({ callIndex: i, implementation, canonical: true, registry, registryKnown, published, guardChange });
+    out.push({ callIndex: i, implementation, canonical: true, registry, registryKnown, foreignRegistry: false, published, guardChange });
   }
   return out;
 }

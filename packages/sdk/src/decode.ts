@@ -4,6 +4,7 @@ import { displayAccount } from "./address";
 import { adminFunctionForSelector, selectorOf, type AdminFunction } from "./calls";
 import { AI_MODE_LABEL, NATIVE_ASSET, SIGNER_TYPE_LABEL, type AIMode, type SignerType } from "./constants";
 import { formatDuration, formatTokenUnits, shortAddress } from "./format";
+import { PUBLISHED_DEPLOYMENTS } from "./generated/deployments";
 import { NATIVE_TOKEN, type AddressLabel, type Registry, type TokenInfo } from "./registry";
 import type { Address, Call, Hex } from "./types";
 
@@ -201,6 +202,20 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
     // for an NFT target, and the review refuses the configuration outright; see
     // docs/AGENT_INTEGRATION.md. (At level 2 the existing opaque-target danger already states
     // that nothing bounds the target.)
+    // On a chain whose release registry the SDK knows, pointing the vault at any OTHER registry
+    // is danger, not a neutral change (Autha LVT-12): a registry is only worth anything when
+    // its publisher is the release process, and anyone can deploy one that publishes anything.
+    if (admin === "setImplementationRegistry" && ctx.chainId !== undefined) {
+      const release = PUBLISHED_DEPLOYMENTS[Number(ctx.chainId)]?.registry;
+      const chosen = parsed.values[0] as string;
+      if (release && BigInt(chosen) !== 0n && chosen.toLowerCase() !== release.toLowerCase()) {
+        warn(
+          "danger",
+          "registry-foreign",
+          `This is NOT the release registry for this chain (${shortAddress(release)}). A registry outside the release process can publish anything its deployer likes, so pointing the vault at it removes the published-release check in all but name.`,
+        );
+      }
+    }
     if (admin === "setAgentTarget" && Number(parsed.values[2]) === 1) {
       const info = await ctx.registry.tokenInfo(parsed.values[1] as string).catch(() => null);
       if (info && (info.kind === "erc721" || info.kind === "erc1155")) {
