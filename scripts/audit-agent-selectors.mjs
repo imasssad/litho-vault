@@ -103,19 +103,6 @@ async function carriesTwinRule(address, provider) {
 }
 
 const TRANSFER_FROM = "0x23b872dd";
-const ERC165_ABI = ["function supportsInterface(bytes4 interfaceId) view returns (bool)"];
-const ERC721_ID = "0x80ac58cd";
-const ERC1155_ID = "0xd9b67a26";
-
-/** ERC-165 probe for the NFT interfaces; a contract that reverts or answers false is not one. */
-async function isNftContract(address, provider) {
-  const c = new Contract(address, ERC165_ABI, provider);
-  for (const id of [ERC721_ID, ERC1155_ID]) {
-    const yes = await c.supportsInterface(id).catch(() => false);
-    if (yes) return true;
-  }
-  return false;
-}
 
 /**
  * Which shape the deployed account answers. The account has no fallback function, so a call to a
@@ -272,22 +259,14 @@ async function main() {
       //     a level-2 target is exposure the owners accepted in review, reported so the owners
       //     see what they accepted.
       const twinRule = shape.name === "level" && (await carriesTwinRule(address, provider));
+      // Reachability by build. Builds without the twin rule: every live target (both LVT-01
+      // paths and both LVT-08 shapes are open there). Twin-rule builds: only level-2 targets.
+      // That covers transferFrom too, because every DEPLOYED twin-rule build carries the LVT-11
+      // rule — transferFrom is out of the level-1 set entirely, hybrids and NFTs with it — since
+      // no twin-rule build before that rule was ever deployed (the accepted-but-undeployed R3/R4
+      // trees answer maxSelfCallDelay but exist only in review history). The earlier ERC-165
+      // NFT probe is gone with the level-1 pass it policed.
       const reachable = twinRule ? targets.filter((t) => levels[t] >= 2) : [...targets];
-      // The LVT-08 shapes. On builds without the twin rule, both are open and every live target
-      // is already in `reachable`. On the twin-rule build — which on chain always carries the
-      // LVT-08 from-must-be-the-vault rule, since no earlier twin-rule build was ever deployed —
-      // the third-party-allowance shape is refused on chain, but an NFT contract at level 1 is
-      // still movable within a cap of token IDs: the contract cannot afford the ERC-165 probe,
-      // the SDK review refuses the configuration, and this scan is the check on configurations
-      // that bypassed the SDK. The probe treats a revert as "not an NFT".
-      const nftLevel1 = [];
-      if (twinRule && hasTransferFrom) {
-        for (const target of targets) {
-          if (levels[target] !== 1) continue;
-          if (await isNftContract(target, provider)) nftLevel1.push(target);
-        }
-        for (const t of nftLevel1) if (!reachable.includes(t)) reachable.push(t);
-      }
       findings.push({
         vault: address,
         agent,
@@ -295,7 +274,6 @@ async function main() {
         lvt01Open: !twinRule,
         opaqueSelectors: opaque,
         holdsTransferFrom: hasTransferFrom,
-        erc721TargetsAtLevel1: nftLevel1,
         allowedTargets: targets,
         targetLevels: levels,
         targetsWithoutAccountWideLimit: unmeasured,
@@ -325,10 +303,7 @@ async function main() {
   }
   for (const f of findings) {
     console.log(`${f.meetsFullPrecondition ? "AT RISK" : "latent "}  vault ${f.vault}  agent ${f.agent}`);
-    console.log(`          opaque selectors: ${f.opaqueSelectors.join(", ") || "none"}${f.holdsTransferFrom ? "  (holds transferFrom: LVT-08 shapes apply)" : ""}`);
-    if (f.erc721TargetsAtLevel1.length > 0) {
-      console.log(`          NFT contracts at level 1 (agent caps cannot measure NFTs, LVT-08): ${f.erc721TargetsAtLevel1.join(", ")}`);
-    }
+    console.log(`          opaque selectors: ${f.opaqueSelectors.join(", ") || "none"}${f.holdsTransferFrom ? "  (holds transferFrom: the LVT-08/LVT-11 shapes apply on pre-twin-rule builds)" : ""}`);
     console.log(`          build: ${f.build}${f.lvt01Open ? "  (LVT-01 open on this build)" : ""}`);
     console.log(`          targets reachable by an opaque call: ${f.targetsAnOpaqueCallCouldReach.join(", ") || "none"}`);
     console.log(`          of the allowed targets, without an account-wide limit (no in-batch backstop either): ${f.targetsWithoutAccountWideLimit.join(", ") || "none"}`);

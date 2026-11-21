@@ -44,7 +44,6 @@ interface Report {
     lvt01Open: boolean;
     opaqueSelectors: string[];
     holdsTransferFrom: boolean;
-    erc721TargetsAtLevel1: string[];
     allowedTargets: string[];
     targetLevels: Record<string, number>;
     targetsWithoutAccountWideLimit: string[];
@@ -220,37 +219,36 @@ describe("the mainnet agent scan reads whichever build is deployed", () => {
     expect(status).toBe(1); // one of the two does meet it
   }, 180_000);
 
-  it("the LVT-08 shapes: transferFrom is a finding, and an NFT at level 1 is reachable on the twin-rule build", async () => {
+  it("the LVT-08/LVT-11 shapes: transferFrom is a finding everywhere, reachable only off the fixed rule", async () => {
     // transferFrom sits in the scanner's ACCOUNTABLE map, which is why its first rule skipped
-    // agents holding nothing else — exactly Autha O-12's note that the scanner missed LVT-08's
-    // shapes. A deployed twin-rule build always carries the from-must-be-the-vault rule, so the
-    // third-party-allowance shape is refused on chain; what remains reachable there is an NFT
-    // contract at level 1, which the scanner now finds with an ERC-165 probe.
+    // agents holding nothing else — Autha O-12's note that the scanner missed LVT-08's shapes.
+    // On a deployed twin-rule build the LVT-11 rule holds (transferFrom is out of the level-1
+    // set entirely), so a level-1 grant of it is a latent misconfiguration, not reachable
+    // exposure; level 2 is the explicit opt-in and reachable as ever.
     const TRANSFER_FROM = "0x23b872dd";
     const account = await deploy("AgentScanTwinRuleAccount");
     const factory = await deploy("AgentScanFactory");
-    const nftArtifact = loadArtifact("contracts/test/Mocks.sol", "MockNFT");
-    const nft = await new ContractFactory(nftArtifact.abi as InterfaceAbi, nftArtifact.bytecode, deployer).deploy();
-    await nft.waitForDeployment();
-    const nftAddress = await nft.getAddress();
     const block = await provider.getBlockNumber();
     await (await factory.announce(await account.getAddress(), [AGENT], [SIGNER_TYPE_AGENT])).wait();
     await (await account.addSigner(AGENT, SIGNER_TYPE_AGENT)).wait();
     await (await account.setAgentPermission(AGENT, PERMISSION)).wait();
     await (await account.setAgentSelector(AGENT, TRANSFER_FROM, true)).wait();
-    await (await account.setAgentTarget(AGENT, nftAddress, 1)).wait();
-    await (await account.setAgentTarget(AGENT, ROUTER, 1)).wait(); // an EOA: the probe says "not an NFT"
+    await (await account.setAgentTarget(AGENT, ROUTER, 1)).wait();
 
-    const { status, stdout, report } = scan(await factory.getAddress(), block);
-    expect(report.findings).toHaveLength(1);
-    const [finding] = report.findings;
-    expect(finding!.opaqueSelectors).toEqual([]);
-    expect(finding!.holdsTransferFrom).toBe(true);
-    expect(finding!.erc721TargetsAtLevel1.map((t) => t.toLowerCase())).toEqual([nftAddress.toLowerCase()]);
-    expect(finding!.targetsAnOpaqueCallCouldReach.map((t) => t.toLowerCase())).toEqual([nftAddress.toLowerCase()]);
-    expect(finding!.meetsFullPrecondition).toBe(true);
-    expect(stdout).toContain("LVT-08");
-    expect(status).toBe(1);
+    const latent = scan(await factory.getAddress(), block);
+    expect(latent.report.findings).toHaveLength(1);
+    expect(latent.report.findings[0]!.opaqueSelectors).toEqual([]);
+    expect(latent.report.findings[0]!.holdsTransferFrom).toBe(true);
+    expect(latent.report.findings[0]!.targetsAnOpaqueCallCouldReach).toEqual([]);
+    expect(latent.report.findings[0]!.meetsFullPrecondition).toBe(false);
+    expect(latent.status).toBe(0);
+
+    // Raised to level 2, the same grant is the reviewed opt-in, and reachable.
+    await (await account.setAgentTarget(AGENT, ROUTER, 2)).wait();
+    const risky = scan(await factory.getAddress(), block);
+    expect(risky.report.findings[0]!.targetsAnOpaqueCallCouldReach.map((t) => t.toLowerCase())).toEqual([ROUTER.toLowerCase()]);
+    expect(risky.report.findings[0]!.meetsFullPrecondition).toBe(true);
+    expect(risky.status).toBe(1);
   }, 180_000);
 
   it("an account-wide asset limit does NOT take the target out of reach on an open build", async () => {

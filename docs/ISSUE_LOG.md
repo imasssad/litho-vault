@@ -4,7 +4,8 @@ The previous package is `litho-vault-audit-fbc5bae5c680` (commit `fbc5bae`, 2026
 
 The issues below are the app, SDK, indexer-API and deployment-tooling ones. Each comes with a regression test that fails on the previous code.
 
-**Autha retest LV-SR-2026-11-15-R2** found three HIGH issues in the agent spending envelope
+**The internal self-review LV-SR-2026-11-15-R2** (our own retest between Autha rounds, not an
+Autha review — Autha O-11) found three HIGH issues in the agent spending envelope
 (R2-01, R2-02, R2-03) and four lower ones. All three HIGHs reproduce on the source they reviewed —
 `packages/contracts/test/15.autha-r2.test.ts` is those cases as regressions — and are fixed: an
 agent may only propose a call the vault can account for, and may not grant allowances. The rule is
@@ -45,7 +46,7 @@ avoid. `packages/launch/test/log-range.test.ts` holds that arithmetic to coverin
 once, with no gap and no overlap. Both defects are the same shape as the ones above: a tool
 asserting a result it had not derived.
 
-**Contract sources did change after this log was first written**, for the Autha source review (AV-01, AV-02, AV-05, LV-01, LV-02): seven production contracts changed and `SpendOracle.sol` was added, and the Autha retests then changed several of them again, so the sources SHA-256 is now `3555fe34…f16e07` over 46 files against the deployed `73b5964c…bdf95b` over 44 (`build/fingerprint.txt` in the audit package is the authority). Those fixes are documented in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md) and [AUTHA_REVIEW_REPLY_LVT-R2.md](AUTHA_REVIEW_REPLY_LVT-R2.md), not here, and v1.2.0 has since been deployed to chain 9005 and verified against it — but it holds nothing: the agent scan found six live vaults, all six created by the v1.0.1 factory, so the custody that exists still runs v1.0.1 from `fbc5bae` until its signers migrate. See [AUDIT_HANDOFF.md](AUDIT_HANDOFF.md), "Status at handoff".
+**Contract sources did change after this log was first written**, for the Autha source review (AV-01, AV-02, AV-05, LV-01, LV-02) and then the Autha retest rounds LVT-R1 through LVT-R4: seven production contracts changed, `SpendOracle.sol` and the upgrade-path contracts were added, and the retests changed several of them again, so the sources SHA-256 is now `7a8c9168…ef8293c` over 50 files against the deployed v1.2.0's `3555fe34…f16e07` over 46 and v1.0.1's `73b5964c…bdf95b` over 44 (`build/fingerprint.txt` in the audit package is the authority). Those fixes are documented in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md) and [AUTHA_REVIEW_REPLY_LVT-R2.md](AUTHA_REVIEW_REPLY_LVT-R2.md), not here. v1.2.0 has since been deployed to chain 9005 and verified against it — but it holds nothing, and per Autha LVT-R4 condition C-5 it creates no vaults: the agent scan at head 14,946,527 found seven live vaults, all seven created by the v1.0.1 factory, so the custody that exists still runs v1.0.1 from `fbc5bae` until its signers migrate. See [AUDIT_HANDOFF.md](AUDIT_HANDOFF.md), "Status at handoff".
 
 Earlier fixed issues (contracts and the M2/M3 review) are in [SECURITY_TEST_MATRIX.md](SECURITY_TEST_MATRIX.md) and [SECURITY_REVIEW_M2_M3.md](SECURITY_REVIEW_M2_M3.md).
 

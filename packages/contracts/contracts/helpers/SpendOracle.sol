@@ -126,17 +126,16 @@ contract SpendOracle {
         if (c.data.length >= 4) {
             bytes4 selector = bytes4(c.data[:4]);
             if (selector == ERC20_TRANSFER) return;
-            // A transferFrom is measured — and so passes at level 1 — ONLY when it draws on the
-            // vault itself. "Decoded" is not "measured" (Autha LVT-08): _tokenSpend charges
-            // nothing when `from` is a third party who approved the vault, so that shape is
-            // unmeasured authority and needs the level-2 opt-in like any other. (On an ERC-721
-            // target the same selector reads the token ID as the charged amount; the caps bound
-            // which IDs move, not value, so the SDK refuses level-1 transferFrom on ERC-721
-            // targets and the limitation is documented — see AGENT_INTEGRATION.md.)
-            if (
-                selector == ERC20_TRANSFER_FROM && c.data.length >= 36
-                    && address(uint160(uint256(bytes32(c.data[4:36])))) == account
-            ) return;
+            // The level-1 set is exactly what the caps provably measure: a plain value transfer
+            // and a decoded `transfer`. transferFrom is NOT in it (Autha LVT-11). The LVT-08
+            // round let it pass when `from` was the vault, on the ground that _tokenSpend then
+            // charges the third word — but that word is an amount only on a true ERC-20. A
+            // hybrid token in the ERC-404 pattern answers decimals(), looks like an ERC-20 to
+            // every off-chain gate, and reads the word as an NFT ID: Autha's P4 moved a whole
+            // 10^18-unit token for 1 charged base unit. No on-chain probe can tell the shapes
+            // apart within EIP-170, so transferFrom takes the explicit level-2 opt-in outright —
+            // where a decoded one is still measured against the agent's caps — and ordinary
+            // ERC-20 spending at level 1 uses `transfer`, which already covers it.
             if (selector != ERC20_APPROVE && selector != ERC20_INCREASE_ALLOWANCE) {
                 if (IAssetLimits(account).agentTargetLevel(agent, c.target) >= 2) return;
             }

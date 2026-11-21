@@ -244,6 +244,10 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
       warnings.push({ level: "danger", code: "upgrade-registry-unverifiable", callIndex: u.callIndex, message: `A registry change earlier in this proposal has non-canonical calldata, so WHICH registry will check ${impl} is unknown. Nothing about this upgrade is verified; rebuild the proposal with canonical calldata` });
       continue;
     }
+    if (u.foreignRegistry) {
+      warnings.push({ level: "danger", code: "upgrade-foreign-registry", callIndex: u.callIndex, message: `This proposal itself installs registry ${u.registry ? shortAddress(u.registry) : "(unknown)"} and then upgrades to ${impl} under it. That registry is neither this chain's release registry nor the one the vault had — anyone can deploy a registry that publishes anything, so "published" from it would mean nothing, and nothing about this upgrade is vouched for. Treat this exactly like leaving the registry` });
+      continue;
+    }
     if (u.registry === null) {
       warnings.push({ level: "danger", code: "upgrade-no-registry", callIndex: u.callIndex, message: `No registry vouches for ${impl}: when this upgrade runs, the published-release check will be off (the vault has opted out, or a call in this same proposal opts it out first), so only your own verification of the address stands between the vault and arbitrary code` });
     } else if (u.published === false) {
@@ -251,7 +255,7 @@ export async function buildReview(input: ReviewInput): Promise<TransactionReview
     } else if (u.published === null) {
       warnings.push({ level: "warning", code: "upgrade-publication-unknown", callIndex: u.callIndex, message: `Could not verify whether ${impl} is a published release; treat it as unverified` });
     } else {
-      warnings.push({ level: "info", code: "upgrade-published", callIndex: u.callIndex, message: `${impl} is published in this vault's registry (${shortAddress(u.registry)})` });
+      warnings.push({ level: "info", code: "upgrade-published", callIndex: u.callIndex, message: `${impl} is published in registry ${shortAddress(u.registry)} — the registry this vault already enforces, not one this proposal installs` });
     }
     if (u.guardChange === null) {
       warnings.push({ level: "warning", code: "upgrade-guards-unknown", callIndex: u.callIndex, message: `Could not compare the new implementation's guard contracts with this vault's; a guard change silently drops the AI, recovery and freeze settings` });

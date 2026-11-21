@@ -32,31 +32,40 @@ must match the mainnet deployment record (the key ceremony checks this).
   ([MAINNET_APPROVAL.md](MAINNET_APPROVAL.md), `approvals-mainnet-9005.json`). This audit reviews the
   deployed system.
 - **The contract sources in this package are NOT the deployed ones.** They were, until the fixes for
-  the Autha source review landed (AV-01, AV-02, AV-05, LV-01, LV-02) and then the Autha retests
-  (R2-01 to R2-03, LVT-01, LVT-02). Seven production contracts changed —
-  `LithoVaultAccount.sol`, `core/LithoVaultBase.sol`, `guards/FreezeGuard.sol`,
-  `modules/AgentGuard.sol`, `modules/BudgetGuard.sol`, `modules/PolicyGuard.sol`,
-  `modules/SignatureValidator.sol` — and `helpers/SpendOracle.sol`, a measured-outflow helper, was
-  added. Two test-only files also moved (`test/Mocks.sol`, `test/AgentScanFixture.sol`), and they
-  count here because the fingerprint hashes everything in the compilation job. So this package
-  compiles 46 sources with SHA-256 `3555fe34…f16e07`, where the deployment record holds 44 and
-  `73b5964c…bdf95b`. `build/fingerprint.txt` is the authority for these two figures; this sentence
-  is a summary of it. The system contracts have no upgrade path, so
-  these fixes reach a vault only through a new account implementation and factory
-  ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)).
+  the Autha source review landed (AV-01, AV-02, AV-05, LV-01, LV-02) and then the Autha retest
+  rounds LVT-R1 through LVT-R4 (R2-01 to R2-03, LVT-01, LVT-02, LVT-07, LVT-08 and LVT-11 all
+  changed production contracts; `helpers/SpendOracle.sol`, a measured-outflow helper, and the
+  upgrade-path contracts `LithoVaultProxy.sol` and `VaultImplementationRegistry.sol` were added
+  along the way). This package compiles 50 sources with SHA-256 `7a8c9168…ef8293c`. The deployed
+  v1.2.0 build was compiled from 46 sources with `3555fe34…f16e07`, and the v1.0.1 build holding
+  funds from 44 with `73b5964c…bdf95b`. `build/fingerprint.txt` is the authority for these
+  figures; this sentence is a summary of it. The system contracts have no upgrade path on
+  v1.0.1 and v1.2.0, so these fixes reach a vault only through a new account implementation and
+  factory ([MIGRATION_PLAN.md](MIGRATION_PLAN.md)).
 - **v1.2.0 has since been deployed to chain 9005** (2026-11-16, block 14610803, factory
   `0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7`) and verified against the chain: code hashes,
   immutables, wiring, `LEP100-15 v1`, implementation locked. **It holds nothing.** The chain-9005
-  agent scan at head block 14,620,414 found six vaults, all six created by the v1.0.1 factory and
-  none by v1.2.0's. Vaults created from now on come from v1.2.0; the six that exist still run the
+  agent scan at head block 14,946,527 (2026-11-20) found seven vaults, all seven created by the
+  v1.0.1 factory and none by v1.2.0's. The seven that exist still run the
   v1.0.1 implementation and still carry LV-01 to LV-03 and LVT-01 to LVT-03, because moving an
-  existing vault needs its signers to act. **Both builds are therefore in
+  existing vault needs its signers to act — and per Autha LVT-R4 condition C-5, the v1.2.0
+  factory is not to create vaults either: new custody waits for a release that carries this
+  round's fixes. **Both deployed builds are therefore in
   scope**: v1.0.1, which is what holds funds today, and the fixed one in `source/`, which is
   what a migration would move them to. `results/changes-since-fbc5bae5c680.txt` is the full diff; the fixes
   themselves are in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and
   [AUTHA_REVIEW_REPLY_2026-11-13.md](AUTHA_REVIEW_REPLY_2026-11-13.md), with the known limit each one
   does not close.
-- The app, SDK, service and tooling changes since the deployed build are in
+- **Autha's LVT-R4 disposition (2026-11-21) accepted the build at commit `9daeb335` with
+  conditions**: zero Critical, High or Medium findings open; two new Lows (LVT-11, the ERC-404
+  `transferFrom` third-word ambiguity; LVT-12, a same-batch registry swap fooling the upgrade
+  review) and conditions C-1 to C-5 before any deployment, vault creation or migration. This
+  package carries the C-1 round: LVT-11 is fixed by removing `transferFrom` from the level-1
+  agent set entirely (Autha's recommended fix), LVT-12 by reviewing upgrades against the chain's
+  release registry or the vault's own pre-batch registry, never one the same batch installs.
+  C-2 (reproducible-build record at the release commit), C-3 (agent scan and a separately
+  reviewed migration plan before migration) and C-4 (focused review of any later account change)
+  govern what follows; C-5 stands until a release Autha has verified exists.
   [ISSUE_LOG.md](ISSUE_LOG.md), each with a regression test that fails on the previous code.
 - The system contracts have no owner, admin, pause or upgrade path. A contract finding is fixed in a
   new account version and factory; existing vaults move with the migration tooling

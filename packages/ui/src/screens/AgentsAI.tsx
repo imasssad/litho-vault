@@ -20,7 +20,11 @@ import { AddressInput, AddressText, Badge, Button, Card, Checkbox, CoinIcon, Emp
 import { ProposeModal } from "../components/ProposeModal";
 
 function PermissionSummary({ p }: { p: AgentPermission }) {
-  const flags = [p.canPropose && "propose", p.canApprove && "approve", p.canExecute && "execute"].filter(Boolean).join(", ") || "nothing";
+  // "execute" is deliberately not listed as a permission: the execution trigger is
+  // permissionless once a proposal is approved and matured (Autha LVT-09), so canExecute only
+  // governs the agent's own execute() convenience path and saying "may execute" here would
+  // overstate what withholding it prevents.
+  const flags = [p.canPropose && "propose", p.canApprove && "approve"].filter(Boolean).join(", ") || "nothing";
   return (
     <ul className="plain">
       <li>
@@ -195,8 +199,13 @@ export function AgentsAI({ snapshot }: { snapshot: VaultSnapshot }) {
                   May approve
                 </Checkbox>
                 <Checkbox checked={perm.canExecute} onChange={(v) => setPerm({ ...perm, canExecute: v })}>
-                  May execute
+                  May call execute() directly
                 </Checkbox>
+                <p className="field-hint">
+                  Not a security control (Autha LVT-09): once a proposal has its approvals and its delay has run,
+                  anyone — this agent included, whatever is set here — can trigger execution with published
+                  signatures. What actually bounds an agent is what it may propose and approve.
+                </p>
                 <Checkbox checked={perm.requireAIAssessment} onChange={(v) => setPerm({ ...perm, requireAIAssessment: v })}>
                   Needs AI assessment
                 </Checkbox>

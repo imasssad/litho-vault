@@ -41,9 +41,10 @@ abstract contract AgentGuard is LithoVaultBase {
     error AgentCallNotAccountable(); // LEP15_POLICY_VIOLATION
 
     /// @dev Must equal SpendOracle's constants: the two copies of the accountability rule (there
-    /// at propose, here at approval) have to accept and refuse identical sets.
+    /// at propose, here at approval) have to accept and refuse identical sets. transferFrom's
+    /// selector is deliberately absent since Autha LVT-11: it is no longer special anywhere in
+    /// the rule — it takes the level-2 opt-in like every other non-`transfer` call.
     bytes4 private constant ERC20_TRANSFER = 0xa9059cbb;
-    bytes4 private constant ERC20_TRANSFER_FROM = 0x23b872dd;
     bytes4 private constant ERC20_APPROVE = 0x095ea7b3;
     bytes4 private constant ERC20_INCREASE_ALLOWANCE = 0x39509351;
     error InvalidAgentTargetLevel(); // LEP15_POLICY_VIOLATION
@@ -175,22 +176,22 @@ abstract contract AgentGuard is LithoVaultBase {
             if (target == address(this)) revert AgentCannotCallSelf();
             uint8 level = _agentTarget[agent][generation][target];
             if (level == 0) revert AgentTargetNotAllowed(agent, target);
-            (bytes4 selector, bool fromIsVault) = _storedCallShape(calls[i].data);
+            bytes4 selector = _storedSelector(calls[i].data);
             if (!_agentSelector[agent][generation][selector]) revert AgentSelectorNotAllowed(agent, selector);
             // The accountability rule, identical to SpendOracle._requireAccountable, because an
             // agent's approval carries the same authority as an agent's proposal. With it only at
             // propose, a human proposed the exact R1 attacks and the agent's approval met the
             // threshold (Autha LVT-H6): nothing weighed either asset, and the vault drained.
-            // A decoded transfer passes (the caps above measure it); a decoded transferFrom
-            // passes only when it draws on the VAULT itself — one whose `from` is a third party
-            // who approved the vault is charged nothing by the spend decoder, so it is
-            // unmeasured authority like any opaque call (Autha LVT-08); decoded allowance grants
-            // are refused at every level; everything else non-empty takes the owners' explicit
-            // level-2 opt-in on that target.
-            if (
-                calls[i].data.length != 0 && selector != ERC20_TRANSFER
-                    && !(selector == ERC20_TRANSFER_FROM && fromIsVault)
-            ) {
+            // The level-1 set is exactly what the caps provably measure: a plain value transfer,
+            // and a decoded `transfer`. transferFrom is NOT in it (Autha LVT-11): its third word
+            // is an amount only on a true ERC-20, and a hybrid token in the ERC-404 pattern —
+            // which answers decimals() and so looks like one — reads that word as an NFT ID and
+            // moves a whole unit per charged base unit. The from-is-the-vault refinement of the
+            // LVT-08 round could not see that, so the selector now takes the level-2 opt-in
+            // outright; a decoded transferFrom is still MEASURED there (the spends loop below
+            // charges it against the agent's caps). Decoded allowance grants are refused at
+            // every level; everything else non-empty takes level 2.
+            if (calls[i].data.length != 0 && selector != ERC20_TRANSFER) {
                 if (level < 2 || selector == ERC20_APPROVE || selector == ERC20_INCREASE_ALLOWANCE) {
                     revert AgentCallNotAccountable();
                 }
@@ -235,24 +236,9 @@ abstract contract AgentGuard is LithoVaultBase {
         agentGeneration[agent] += 1;
     }
 
-    /// @dev The selector of stored calldata, and whether its first argument word names this
-    /// vault (meaningful for `transferFrom`, where it is the `from`). One storage copy answers
-    /// both. The word read mirrors SpendOracle's calldata read (`c.data[4:36]`); the two must
-    /// answer alike or the two doors disagree (Autha LVT-08).
-    function _storedCallShape(bytes storage data) private view returns (bytes4 selector, bool fromIsVault) {
-        if (data.length < 4) return (selector, fromIsVault); // both zero
+    function _storedSelector(bytes storage data) private view returns (bytes4) {
+        if (data.length < 4) return bytes4(0);
         bytes memory copy = data;
-        selector = bytes4(copy);
-        if (copy.length >= 36) {
-            bytes32 word;
-            // Reads bytes 4..36 of the copy, inside its allocation (length checked above). The
-            // "memory-safe" annotation matters: without it, viaIR turns off the Yul optimizer's
-            // memory passes for the whole contract, which costs ~2.4 KB of runtime the account
-            // does not have (EIP-170).
-            assembly ("memory-safe") {
-                word := mload(add(copy, 36))
-            }
-            fromIsVault = address(uint160(uint256(word))) == address(this);
-        }
+        return bytes4(copy);
     }
 }

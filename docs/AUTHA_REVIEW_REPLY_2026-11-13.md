@@ -5,7 +5,9 @@
 **Date:** 13 November 2026
 **Re:** artifact `litho-vault-d7ddfd86966f.tar.gz`, SHA-256 `48a9a0dd844faaa019bccf3e9c23032820ec40c8a16871497ff13533edd1096a`
 
-> **Superseded in part.** Autha's retest of 15 November (LV-SR-2026-11-15-R2) did not close LV-01:
+> **Superseded in part.** The internal self-review of 15 November (LV-SR-2026-11-15-R2 — our own
+> retest, not an Autha review; the earlier wording of this note misattributed it, Autha O-11) did
+> not close LV-01:
 > the fix this letter describes — `setAgentAssetLimit` refusing a cap on an unmeasured asset — is a
 > precondition on one setter, not an invariant, and a later `setAssetLimit(token, 0, 0)` removed the
 > measurement and left the cap standing (R2-01). R2-02 and R2-03 are the same hole from two other

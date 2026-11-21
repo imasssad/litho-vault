@@ -7,7 +7,7 @@
 //      registry the vault will actually be using when the call runs, and does it keep the vault's
 //      guards and signature oracle? [setImplementationRegistry(0), upgradeTo(evil)] — the exact
 //      LVT-H8 batch — must read as "nothing vouches for this code", not as safe-looking calldata.
-import { ContractFactory, Interface } from "ethers";
+import { Contract, ContractFactory, Interface } from "ethers";
 import { describe, expect, it } from "vitest";
 import {
   ADMIN_SELECTORS,
@@ -223,6 +223,44 @@ describe("the review shows it (Autha's re-test criterion)", () => {
     expect(level2.warnings.find((x) => x.code === "agent-opaque-target")?.level).toBe("danger");
     expect(level2.warnings.some((x) => x.code === "erc721-agent-target")).toBe(false);
     expect(level2.blocked).toBe(false);
+  });
+
+  it("a same-batch swap to a self-made registry is danger, never 'published' (Autha LVT-12)", async () => {
+    // Autha's LVT-H11: deploy your own registry, publish whatever you like in it, and install
+    // it in the same proposal as the upgrade. The review used to ask THAT registry whether the
+    // implementation is published and report the yes as reassurance. The only registry whose
+    // answer is evidence is the chain's release registry — here unknown (dev chain), so the
+    // reference falls back to the registry the vault already had.
+    const { vault } = await createVault(keys(1, 2), 1);
+    const admin = adminCalls(vault.address);
+    const { abi, bytecode } = artifact("proxy/VaultImplementationRegistry.sol/VaultImplementationRegistry.json");
+    const ownRegistry = await new ContractFactory(abi as never, bytecode, deployer).deploy(deployer.address);
+    await ownRegistry.waitForDeployment();
+    const next = await deployImplementation();
+    await (await new Contract(await ownRegistry.getAddress(), abi as never, deployer).getFunction("publish")(next, "mimic")).wait();
+    const review = await reviewDraft(
+      vault,
+      [admin.setImplementationRegistry(await ownRegistry.getAddress()), admin.upgradeTo(next)],
+      { registry: new Registry(provider) },
+    );
+    const codes = review.warnings.map((w) => w.code);
+    expect(codes).toContain("upgrade-foreign-registry");
+    expect(review.warnings.find((w) => w.code === "upgrade-foreign-registry")!.level).toBe("danger");
+    expect(codes).not.toContain("upgrade-published");
+    expect(codes).not.toContain("upgrade-guards-kept");
+  });
+
+  it("installing the registry the vault already enforces still reviews normally (LVT-12 control)", async () => {
+    const { vault } = await createVault(keys(1, 2), 1);
+    const admin = adminCalls(vault.address);
+    const review = await reviewDraft(
+      vault,
+      [admin.setImplementationRegistry(addresses.registry), admin.upgradeTo(addresses.implementation)],
+      { registry: new Registry(provider) },
+    );
+    const codes = review.warnings.map((w) => w.code);
+    expect(codes).not.toContain("upgrade-foreign-registry");
+    expect(codes).toContain("upgrade-published");
   });
 
   it("a check that could not run is reported as unverified, never as nothing (Autha LVT-10)", async () => {
