@@ -21,6 +21,20 @@ the timelocks or the review screen.
   derived yourself from the published deployment record. The new factory address comes only from
   `docs/ADDRESSES.md` and the signed deployment record, checked with `npm run verify`.
 
+## Holds that override any batch (read before planning)
+
+- **Autha LVT-R4 condition C-3**: no deployed vault migrates until Autha has received the
+  current `agent-scan.json` and has separately reviewed the migration plan itself — including
+  how each copied agent target's level is carried over (`settingsCalls` copies agent targets;
+  R4 §8 flags exactly this). A plan nobody outside wrote a disposition for moves nothing.
+- **The LAX admin vault migrates alone, and only after its own Autha review.** It is one of the
+  seven v1.0.1 vaults; it is safe as deployed because it has no agent signers and none will be
+  added, so there is no urgency behind moving it. Its stakeholders require (note of 2026-11-22)
+  that any change to it goes to Autha first, as its own submission — it must never be swept into
+  a batch migration on the strength of a batch-level review. Before drawing up any batch over
+  the v1.0.1 vaults, confirm with its signers which address is the LAX admin vault and leave it
+  out; it gets its own plan, its own Autha disposition, and only then its own migration.
+
 ## Releasing a new version (operators)
 
 1. Freeze the code and have it audited (`docs/LAUNCH_RUNBOOK.md` §4).
