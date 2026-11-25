@@ -2395,3 +2395,54 @@ a.btn {
   --shadow-panel: var(--shadow);
   --shadow-panel-lg: var(--shadow-lg);
 }
+
+/* ------------------------------------------------- macOS window vibrancy */
+
+/*
+ * The desktop app asks macOS for "under-window" vibrancy and makes the native
+ * window background transparent (apps/desktop/electron/main.ts), the way the
+ * Thanos Wallet desktop window does. That effect is drawn BEHIND the page, so
+ * it is invisible until the page lets it through: these rules are the opt-in,
+ * and apps/desktop/src/main.tsx sets data-platform="darwin" to switch them on.
+ *
+ * Only macOS gets them. Windows and X11 have no equivalent surface, the window
+ * there keeps a solid background, and making the shell translucent would just
+ * show the desktop through the app. The web build never sets the attribute, so
+ * nothing here can reach a browser.
+ *
+ * Only the two full-height shell surfaces go translucent. Cards and panels stay
+ * opaque on purpose: this is a wallet, and an address or an amount read against
+ * a moving desktop behind it is harder to read, which is the one thing a
+ * signing surface may not be.
+ */
+:root[data-platform="darwin"] {
+  /* The window itself supplies the backdrop now. */
+  --bg: transparent;
+}
+
+:root[data-platform="darwin"] body {
+  background: transparent;
+}
+
+:root[data-platform="darwin"] .app > aside,
+:root[data-platform="darwin"] .sidebar {
+  background: color-mix(in srgb, var(--sidebar-bg) 72%, transparent);
+  backdrop-filter: saturate(140%) blur(18px);
+  -webkit-backdrop-filter: saturate(140%) blur(18px);
+}
+
+/* A viewer who asks for less motion and less effect gets the solid shell. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-platform="darwin"] {
+    --bg: var(--bg-2);
+  }
+  :root[data-platform="darwin"] body {
+    background: var(--bg-2);
+  }
+  :root[data-platform="darwin"] .app > aside,
+  :root[data-platform="darwin"] .sidebar {
+    background: var(--sidebar-bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

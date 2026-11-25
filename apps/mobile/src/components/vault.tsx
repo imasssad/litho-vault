@@ -1,24 +1,13 @@
-import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { roleOf, useApp, useSnapshot } from "@litho-vault/app-core";
 import type { VaultSnapshot } from "@litho-vault/sdk";
 import { FrozenBanner } from "./freeze";
-import { AddressText, Badge, Button, ErrorText, Identicon, Loading, Screen, T } from "./ui";
+import { TABBAR_CONTENT_BOTTOM, VaultTabBar } from "./tabbar";
+import { AddressText, Badge, ErrorText, Identicon, Loading, Screen, T } from "./ui";
 import { isAnyAddress } from "@litho-vault/sdk";
 
-const SECTIONS = [
-  ["", "Overview"],
-  ["/proposals", "Proposals"],
-  ["/new", "New"],
-  ["/signers", "Signers"],
-  ["/policies", "Policies"],
-  ["/recovery", "Recovery"],
-  ["/agents", "Agents & AI"],
-  ["/history", "History"],
-] as const;
-
-/** Loads the vault and renders one section with the section switcher on top. */
+/** Loads the vault and renders one section, with the tab bar floating below it. */
 export function VaultScreen({ address, children }: { address: string; children: (snapshot: VaultSnapshot) => ReactNode }) {
   const { userData, session, config } = useApp();
   const snapshot = useSnapshot(address);
@@ -32,7 +21,7 @@ export function VaultScreen({ address, children }: { address: string; children: 
     );
   }
   return (
-    <Screen>
+    <Screen floating={<VaultTabBar address={address} />} contentBottom={TABBAR_CONTENT_BOTTOM}>
       <View style={{ gap: 7.5 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 15 }}>
           <Identicon address={address} size={44} />
@@ -53,11 +42,6 @@ export function VaultScreen({ address, children }: { address: string; children: 
           </View>
         )}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7.5 }}>
-        {SECTIONS.map(([suffix, label]) => (
-          <Button key={suffix} title={label} onPress={() => router.replace(`/vault/${address}${suffix}`)} />
-        ))}
-      </ScrollView>
       {snapshot.data && <FrozenBanner snapshot={snapshot.data} />}
       {snapshot.error && <ErrorText error={snapshot.data ? `Could not refresh the vault; showing the last state read. ${snapshot.error}` : snapshot.error} />}
       {!snapshot.data && snapshot.loading && <Loading what="Reading the vault" />}

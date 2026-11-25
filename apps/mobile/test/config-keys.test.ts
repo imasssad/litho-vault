@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { configFromEnv } from "@litho-vault/app-core";
 
@@ -26,7 +25,9 @@ import { configFromEnv } from "@litho-vault/app-core";
  * env object that records every lookup.
  */
 
-const source = readFileSync(fileURLToPath(new URL("../src/config.ts", import.meta.url)), "utf8");
+// `.pathname` rather than fileURLToPath: this package compiles with the DOM
+// lib, so the global URL is the DOM one and node:url's helpers reject it.
+const source = readFileSync(`${new URL(".", import.meta.url).pathname}../src/config.ts`, "utf8");
 
 /** Every EXPO_PUBLIC_* name src/config.ts actually mentions. */
 function declaredKeys(): Set<string> {

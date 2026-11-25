@@ -72,13 +72,35 @@ export function useTheme() {
   return useColorScheme() === "dark" ? DARK : LIGHT;
 }
 
-export function Screen({ children, testID }: { children: ReactNode; testID?: string }) {
+/**
+ * `floating` is drawn OVER the scroll view, pinned to the screen, for a
+ * element that must stay put while the content moves under it — the vault's
+ * bottom tab bar. Because it does not take layout space, a screen that uses
+ * it also passes `contentBottom`, the padding its last row needs to clear it;
+ * without that the final card sits under the bar and cannot be read or tapped.
+ */
+export function Screen({
+  children,
+  testID,
+  floating,
+  contentBottom,
+}: {
+  children: ReactNode;
+  testID?: string;
+  floating?: ReactNode;
+  contentBottom?: number;
+}) {
   const t = useTheme();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["bottom", "left", "right"]}>
-      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled" testID={testID}>
+      <ScrollView
+        contentContainerStyle={[styles.screen, contentBottom ? { paddingBottom: contentBottom } : null]}
+        keyboardShouldPersistTaps="handled"
+        testID={testID}
+      >
         {children}
       </ScrollView>
+      {floating}
     </SafeAreaView>
   );
 }
