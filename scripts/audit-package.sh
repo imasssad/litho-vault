@@ -160,7 +160,7 @@ if [ -n "$since" ]; then
 fi
 
 step "Documents"
-for doc in AUDIT_HANDOFF ISSUE_LOG AUTHA_SOURCE_REVIEW_RESPONSE AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2 SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
+for doc in AUDIT_HANDOFF ISSUE_LOG AUTHA_SOURCE_REVIEW_RESPONSE AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2 AUTHA_REVIEW_REPLY_LVT-R4 SECURITY_TEST_MATRIX CONFORMANCE_REPORT LEP100_15_EVM_PROFILE LEP100_15_COMPLIANCE \
   SECURITY_REVIEW_M2_M3 MIGRATION_PLAN INCIDENT_RESPONSE KEY_CEREMONY LAUNCH_RUNBOOK MAINNET_APPROVAL ADDRESSES USER_GUIDE ENGINEERING \
   UPGRADEABLE_PROXY_DESIGN; do
   cp "docs/$doc.md" "$out/docs/"
@@ -189,7 +189,7 @@ else
   echo "No chain-9005 agent scan is in this package. Run the agent-scan workflow (Actions -> agent-scan -> Run workflow), which publishes the report to the agent-scan branch, then build the package again." > "$out/AGENT_SCAN_MISSING.txt"
   echo "agent-scan.json: MISSING -- see AGENT_SCAN_MISSING.txt" >&2
 fi
-for pdf in AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2; do
+for pdf in AUTHA_REVIEW_REPLY_2026-11-13 AUTHA_REVIEW_REPLY_LVT-R2 AUTHA_REVIEW_REPLY_LVT-R4; do
   [ -f "docs/$pdf.pdf" ] && cp "docs/$pdf.pdf" "$out/docs/"
 done
 cp README.md "$out/docs/PROJECT_README.md"
@@ -259,7 +259,14 @@ else
 > - The passing checks below are OUR OWN tests and tooling. They are evidence for a reviewer to
 >   weigh, not a substitute for one.
 >
-> **What is new in this round, and is the reason for it:** vaults become ERC-1967 proxies instead of
+> **Why this package exists:** it carries the **C-1 round** of Autha's LVT-R4 disposition, which
+> accepted commit \`9daeb335\` with conditions. The two new Lows are fixed — LVT-11 by removing
+> \`transferFrom\` from the level-1 agent set entirely, LVT-12 by reviewing an upgrade against the
+> chain's release registry or the vault's own pre-batch registry and never one the same batch
+> installs. \`docs/AUTHA_REVIEW_REPLY_LVT-R4.md\` answers each per finding, with the test that holds
+> it and the limit it does not close, and states where each of C-1 to C-5 stands.
+>
+> **What was new in the round this one builds on, and is still the reason for it:** vaults become ERC-1967 proxies instead of
 > EIP-1167 clones, so a vault keeps one address for life and takes a new contract version through a
 > proposal at its own threshold (\`upgradeTo\`, \`onlySelf\`). Start with
 > \`docs/UPGRADEABLE_PROXY_DESIGN.md\`. The new contracts are \`LithoVaultProxy\`,
@@ -310,8 +317,10 @@ $changes_row
   commands in \`docs/AUDIT_HANDOFF.md\`, "Build and reproduce".
 - \`build/\`: compiler output log, build fingerprint, contract sizes, ABIs.
 - \`results/\`: the full output of every check.
-- \`docs/\`: for this round start with \`AUTHA_REVIEW_REPLY_LVT-R2.md\` (every LVT-R1 finding against
-  the acceptance criterion set for it, and the one criterion that is not met), then
+- \`docs/\`: for this round start with \`AUTHA_REVIEW_REPLY_LVT-R4.md\` (LVT-11 and LVT-12 each with
+  the test that holds it, the status of conditions C-1 to C-5, and the work deliberately kept out
+  of this package), then \`AUTHA_REVIEW_REPLY_LVT-R2.md\` (every LVT-R1 finding against
+  the acceptance criterion set for it), then
   \`AUDIT_HANDOFF.md\` (scope, threat model, invariants, known limits) and
   \`ISSUE_LOG.md\` (issues found and fixed since the previous package), \`SECURITY_TEST_MATRIX.md\`,
   \`LEP100_15_EVM_PROFILE.md\` and \`LEP100_15_COMPLIANCE.md\`. The Mainnet deployment record and its
