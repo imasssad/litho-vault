@@ -2,6 +2,7 @@ import { Interface, type InterfaceAbi } from "ethers";
 import { requireAddress } from "./address";
 import { accountInterface, erc1155Interface, erc20Interface, erc721Interface } from "./abi";
 import { NATIVE_ASSET, type SignerType } from "./constants";
+import { LITHIC_GATEWAY, gatewayCallData } from "./lithic";
 import type {
   AgentPermission,
   AIConfig,
@@ -44,6 +45,41 @@ export const callBuilders = {
       target: addr(token, "token"),
       value: 0n,
       data: erc20Interface.encodeFunctionData("approve", [addr(spender, "spender"), amount(value)]),
+    };
+  },
+
+  /**
+   * A native LithoVM (Lithic) token transfer, as a vault proposal.
+   *
+   * The call targets the LithoVM gateway, not the token: a Lithic token's address holds no EVM
+   * code, so calldata sent to it would do nothing. Inside the runtime the sender is the vault
+   * itself, so this moves the vault's own balance.
+   *
+   * Know what this does NOT get you: the vault's asset limits and any agent's spending caps
+   * cannot measure a Lithic token (the balance snapshot uses a static call, which the gateway
+   * refuses), so this transfer is bounded only by the signer quorum, the timelock and the
+   * emergency freeze. The review screen says so on every one of these calls.
+   */
+  lithicTransfer(token: string, to: string, value: bigint): Call {
+    return {
+      target: LITHIC_GATEWAY,
+      value: 0n, // a non-zero value fails and burns all the gas
+      data: gatewayCallData(addr(token, "Lithic token"), "transfer(address,u256)", [
+        { type: "address", value: addr(to, "recipient") },
+        { type: "u256", value: amount(value) },
+      ]),
+    };
+  },
+
+  /** A native LithoVM (Lithic) allowance, as a vault proposal. Lithic has no permit and no expiry. */
+  lithicApprove(token: string, spender: string, value: bigint): Call {
+    return {
+      target: LITHIC_GATEWAY,
+      value: 0n,
+      data: gatewayCallData(addr(token, "Lithic token"), "approve(address,u256)", [
+        { type: "address", value: addr(spender, "spender") },
+        { type: "u256", value: amount(value) },
+      ]),
     };
   },
 

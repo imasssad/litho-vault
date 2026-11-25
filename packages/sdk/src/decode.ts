@@ -5,6 +5,7 @@ import { adminFunctionForSelector, selectorOf, type AdminFunction } from "./call
 import { AI_MODE_LABEL, NATIVE_ASSET, SIGNER_TYPE_LABEL, type AIMode, type SignerType } from "./constants";
 import { formatDuration, formatTokenUnits, shortAddress } from "./format";
 import { PUBLISHED_DEPLOYMENTS } from "./generated/deployments";
+import { GATEWAY_DEPLOY_SELECTOR, KNOWN_RETURN, LITHIC_GATEWAY, LITHIC_SPEND, decodeGatewayCall } from "./lithic";
 import { NATIVE_TOKEN, type AddressLabel, type Registry, type TokenInfo } from "./registry";
 import type { Address, Call, Hex } from "./types";
 
@@ -18,7 +19,13 @@ export type CallKind =
   | "nested-approval"
   | "contract-call"
   | "unknown-call"
-  | "empty-call";
+  | "empty-call"
+  /** A native LithoVM (Lithic) token transfer, made through the gateway. */
+  | "lithic-transfer"
+  /** A Lithic allowance, spent later by a third party through the gateway. */
+  | "lithic-approval"
+  /** Any other call into the LithoVM runtime. */
+  | "lithic-call";
 
 export type WarningLevel = "danger" | "warning" | "info";
 
@@ -244,6 +251,94 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
     if (parsed.fn === "setConfig" && !(parsed.values[0] as Result)[0]) warn("warning", "freeze-off", "Turns off the emergency freeze for this vault");
     if (parsed.fn === "lift") warn("warning", "freeze-lift", "Lifts the emergency freeze: outgoing transfers and contract calls can run again");
     if (call.value !== 0n) warn("danger", "value-to-guard", "This call sends LITHO to the freeze guard, which cannot return it");
+    return base;
+  }
+
+  // Lithic: a native LithoVM contract, reached through the one gateway.
+  //
+  // This has to come before the "does the target have code" test below. The gateway is a runtime
+  // module, not an EVM contract, so `eth_getCode` finds nothing there and the generic path would
+  // tell a signer the calldata "does nothing" — the exact opposite of the truth, on a call that
+  // can move the vault's whole balance of a token.
+  if (target.toLowerCase() === LITHIC_GATEWAY.toLowerCase()) {
+    base.targetLabel = { address: target, label: "LithoVM gateway", kind: "system", trusted: true };
+    base.unknownContract = false;
+    if (call.value !== 0n) {
+      warn("danger", "lithic-value", "This call sends LITHO to the LithoVM gateway. A Lithic call with a non-zero value fails and burns all the gas, and Lithic contracts cannot hold LITHO.");
+    }
+    if (selector === GATEWAY_DEPLOY_SELECTOR) {
+      base.kind = "lithic-call";
+      base.summary = "Deploy a Lithic (LithoVM) contract";
+      warn("danger", "lithic-deploy-from-vault", "A Lithic deployment must be sent directly by an account with a key; a contract cannot deploy one. Executed from this vault, this call fails.");
+      return base;
+    }
+    const inner = decodeGatewayCall(call.data);
+    if (!inner) {
+      base.kind = "unknown-call";
+      base.summary = "Unreadable call to the LithoVM gateway";
+      warn("danger", "lithic-undecodable", "This is not a canonical gateway call, so what it would do inside the LithoVM runtime cannot be shown. The runtime decodes its input strictly and rejects anything non-canonical, so this call is also likely to fail. Rebuild the proposal; do not approve it as it stands.");
+      return base;
+    }
+    const lithicToken = ctx.registry.knownToken(inner.contract);
+    // Only a token this release vouches for carries decimals we can format with. Anything else
+    // is shown in base units, with the address, rather than a number that looks like a price.
+    const asset = lithicToken?.kind === "lithic-ft" ? lithicToken : null;
+    const contractName = asset ? `${asset.symbol} (${shortAddress(inner.contract)})` : `the Lithic contract at ${shortAddress(inner.contract)}`;
+    Object.assign(base, {
+      kind: "lithic-call",
+      functionName: inner.signature,
+      signature: inner.signature,
+      asset,
+      args: inner.args.map((v, i) => ({
+        name: `arg${i}`,
+        type: v.type,
+        display: v.type === "address" ? displayAccount(String(v.value)) : String(v.value),
+      })),
+    });
+    if (!inner.signature) {
+      base.summary = `Unknown Lithic function on ${contractName}`;
+      warn("danger", "lithic-unknown-selector", `This call runs a Lithic function this build does not know (selector ${inner.selector.slice(0, 10)}…). A Lithic selector is the full keccak of its signature, so the name cannot be recovered from it: ask the contract's authors what ${inner.selector.slice(0, 10)}… does before approving.`);
+      return base;
+    }
+    base.decoded = true;
+    const spend = LITHIC_SPEND[inner.signature];
+    if (spend) {
+      const amount = inner.args[spend.amountAt]?.value;
+      const recipient = spend.recipientAt === null ? null : inner.args[spend.recipientAt]?.value;
+      const amountShown = typeof amount === "bigint" ? (asset ? amountText(amount, asset) : `${amount} base units of`) : "an unreadable amount of";
+      if (typeof amount === "bigint") {
+        base.amount = amount;
+        if (typeof recipient === "string") base.recipient = getAddress(recipient);
+      }
+      const who = typeof recipient === "string" ? label(ctx, recipient) : "an unreadable address";
+      if (spend.kind === "approval") {
+        base.kind = "lithic-approval";
+        base.summary = asset ? `Allow ${who} to spend ${amountShown} from this vault` : `Allow ${who} to spend ${amountShown} ${contractName} from this vault`;
+        warn("danger", "lithic-approval", "This grants an allowance over a Lithic token. It is spent later, by that account, in a transaction this vault never sees — and Lithic has no permit or expiry, so it stands until it is set back to zero.");
+      } else {
+        base.kind = "lithic-transfer";
+        base.summary = asset ? `Send ${amountShown} to ${who}` : `Send ${amountShown} ${contractName} to ${who}`;
+      }
+      // The warning that matters most, and the reason this decoder exists.
+      warn(
+        "warning",
+        "lithic-unbounded",
+        "This vault's asset limits and agent spending caps cannot measure a Lithic token: the vault reads balances with a static call, which the LithoVM gateway refuses, so no limit you set on this token binds this transfer. Only the signer quorum, the timelock and the emergency freeze stand behind it.",
+      );
+      if (!asset) {
+        warn("warning", "lithic-unverified-token", "This Lithic token is not one this release has verified on-chain, so its symbol and decimals are unknown and the amount above is in base units. Confirm the contract address and what one base unit is worth before approving.");
+      }
+      return base;
+    }
+    // A read in a proposal costs gas and changes nothing; worth saying so plainly.
+    if (KNOWN_RETURN[inner.signature] && !LITHIC_SPEND[inner.signature]) {
+      base.summary = `Call ${inner.signature} on ${contractName}`;
+      if (["name()", "symbol()", "decimals()", "total_supply()", "balance_of(address)", "allowance(address,address)", "admin()", "paused()", "is_frozen(address)"].includes(inner.signature)) {
+        warn("info", "lithic-read", "This call only reads Lithic state. Executed from a proposal it changes nothing, and the value it returns is not recorded anywhere the vault can use.");
+      }
+      return base;
+    }
+    base.summary = `Call ${inner.signature} on ${contractName}`;
     return base;
   }
 

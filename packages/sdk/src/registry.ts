@@ -3,7 +3,14 @@ import { ERC165_ABI, ERC20_ABI, INTERFACE_ID } from "./abi";
 import { NATIVE_ASSET, STANDARD } from "./constants";
 import type { Address } from "./types";
 
-export type TokenKind = "native" | "erc20" | "erc721" | "erc1155";
+/**
+ * `lithic-ft` is a **native LithoVM** fungible token (LAX and its successors), not an EVM
+ * contract: its address holds no EVM code, and every read or transfer goes through the LithoVM
+ * gateway (see lithic.ts). It is a separate kind rather than another `erc20` because code that
+ * builds an ERC-20 `transfer` for one would send calldata to an address that cannot receive it,
+ * and because the vault's own asset limits cannot measure it.
+ */
+export type TokenKind = "native" | "erc20" | "erc721" | "erc1155" | "lithic-ft";
 
 export interface TokenInfo {
   address: Address;
