@@ -1,6 +1,6 @@
 {
   "chainId": 9005,
-  "source": "LAX verified through the LithoVM gateway by the token-list workflow on 2026-11-25 (run 45528670852): name, symbol, decimals (u64), total_supply and balance_of all answered with their documented types. The same run fetched 25 ERC-20 entries from https://lithoscan.ai/api/tokens, of which 24 verified on-chain; they are deliberately NOT imported here, because every verified entry is loaded into the app's registry as a TRUSTED token, which stops calls to it being flagged as an unknown contract in a proposal review. Import them deliberately, per token, not as a side effect of refreshing the list. Note also that the explorer lists this LAX address as an ERC-20: it is not one, and our lithic-ft typing overrides that.",
+  "source": "Verified on-chain by the token-list workflow on 2026-11-25 (run 45528670852). LAX is a native LithoVM (Lithic) token, read through the gateway: name, symbol, decimals (u64), total_supply and balance_of all answered with their documented types; note the explorer lists its address as an ERC-20, which it is not, and the lithic-ft typing overrides that. WLITHO is an ordinary ERC-20, verified the ordinary way. The same run fetched 23 further ERC-20 entries from https://lithoscan.ai/api/tokens; they are deliberately NOT imported, because every verified entry is loaded into the app's registry as a TRUSTED token, which stops calls to it being flagged as an unknown contract in a proposal review. Add one per decision, not as a side effect of refreshing the list. One explorer entry failed verification entirely: LITHO at 0xD4949664cD82660AaE99bEdc034a0deA8A0bd517, which has no contract at that address.",
   "fetchedAt": "2026-11-25",
   "tokens": [
     {
@@ -10,6 +10,13 @@
       "address": "0x29147bEbb1C49C3a54aA464137611FE708886df3",
       "verified": true,
       "type": "lithic-ft"
+    },
+    {
+      "symbol": "WLITHO",
+      "name": "Wrapped LITHO",
+      "decimals": 18,
+      "address": "0xB193390ec97C12d49Cee5e1F05009E92CfedFc57",
+      "verified": true
     }
   ]
 }

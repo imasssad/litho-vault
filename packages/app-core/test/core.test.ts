@@ -58,7 +58,10 @@ describe("configuration", () => {
     // Mainnet builds never carry testnet tokens. Mainnet's own list holds exactly one entry:
     // LAX, verified through the LithoVM gateway, and carried as lithic-ft rather than erc20 —
     // nothing may build an ERC-20 transfer for a contract that has no EVM code.
-    expect(configFromEnv({}, "VITE_").knownTokens.map((t) => [t.symbol, t.kind])).toEqual([["LAX", "lithic-ft"]]);
+    expect(configFromEnv({}, "VITE_").knownTokens.map((t) => [t.symbol, t.kind])).toEqual([
+      ["LAX", "lithic-ft"],
+      ["WLITHO", "erc20"],
+    ]);
     const makaluAddresses = new Set(cfg.knownTokens.map((t) => t.address));
     expect(configFromEnv({}, "VITE_").knownTokens.some((t) => makaluAddresses.has(t.address))).toBe(false);
   });
