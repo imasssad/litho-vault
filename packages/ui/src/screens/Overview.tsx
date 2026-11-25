@@ -1,6 +1,6 @@
 import { formatWeiAsFiat, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useLithicBalances, useOpenProposals } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, formatTokenUnits, type VaultSnapshot } from "@litho-vault/sdk";
-import { AddressText, Amount, AssetLabel, Button, Card, CoinIcon, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
+import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { AddressText, Amount, AssetLabel, Badge, Button, Card, CoinIcon, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
 import { Link, navigate, vaultPath } from "../router";
 
@@ -65,21 +65,46 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
                 <span className="asset-row-name">
                   <CoinIcon symbol={h.token.symbol} size={28} />
                   <span>{h.token.symbol}</span>
+                  {/* What KIND of token this is belongs next to its name. It used to sit in the
+                      second amount slot, where every other row carries a fiat value — so the
+                      column read "€0.00" above "Lithic (LithoVM)", a caption dressed as a price. */}
+                  <Badge tone="info">Lithic</Badge>
                 </span>
                 <span className="asset-row-amounts">
                   <span className="asset-row-amount" data-testid="lithic-balance">
-                    {formatTokenUnits(h.balance, h.token.decimals, h.token.symbol)}
+                    {/* The same component the LITHO row uses, so the two agree on how a number
+                        looks: formatTokenUnits is raw formatUnits and printed "0.0 LAX" beside
+                        Amount's "0 LITHO". */}
+                    <Amount value={h.balance} decimals={h.token.decimals} symbol={h.token.symbol} size={15} />
                   </span>
-                  <span className="asset-row-value muted small">Lithic (LithoVM)</span>
+                  {/* Deliberately not a fiat figure. There is no price feed for a Lithic token,
+                      and an empty slot here would read as a value of zero. */}
+                  <span className="asset-row-value muted small" data-testid="lithic-no-price">
+                    No price feed
+                  </span>
                 </span>
               </li>
             ))}
           </ul>
           {(lithic.data ?? []).length > 0 && (
-            <p className="field-hint" data-testid="lithic-unbounded-note">
-              Lithic balances are not bounded by this vault's asset limits or by any agent's caps — only by the signer
-              quorum, the timelock and the emergency freeze.
-            </p>
+            <>
+              {/* The headline figure above is LITHO only. Saying so matters once a Lithic balance
+                  is actually held: without this the card shows a total and a holding it silently
+                  excludes, and a reader reasonably concludes the holding is worth nothing. */}
+              {(lithic.data ?? []).some((h) => h.balance > 0n) && (
+                <p className="field-hint" data-testid="lithic-excluded-note">
+                  The total above covers LITHO only — Lithic tokens have no price feed.
+                </p>
+              )}
+              {/* Shown whether or not a balance is held: it describes what this vault CAN hold,
+                  and someone about to receive a Lithic token is exactly who needs to read it.
+                  One sentence, because a four-line warning in a narrow card is one people learn
+                  to skip. */}
+              <p className="field-hint" data-testid="lithic-unbounded-note">
+                Lithic balances are bounded only by the signer quorum, the timelock and the emergency freeze — not by
+                this vault's asset limits or any agent's caps.
+              </p>
+            </>
           )}
           {snapshot.nativeLimit.maxPerDay > 0n && (
             <p className="field-hint">
