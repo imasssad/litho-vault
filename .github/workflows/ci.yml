@@ -219,7 +219,7 @@ jobs:
         run: xvfb-run -a npm run test:e2e -w @litho-vault/desktop
 
   mobile:
-    name: Mobile — typecheck and Metro bundles (Android, iOS)
+    name: Mobile — tests, typecheck and Metro bundles (Android, iOS)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -228,6 +228,11 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck -w @litho-vault/mobile
+      # The env list in src/config.ts is hand-written, because Expo inlines
+      # only static process.env reads — so it can fall behind app-core and
+      # leave a setting undefined on the device with no build error. Neither
+      # the typecheck nor the bundle below can see that; this can.
+      - run: npm test -w @litho-vault/mobile
       - name: Bundle the JavaScript for Android and iOS
         run: npm run export -w @litho-vault/mobile
         env:
