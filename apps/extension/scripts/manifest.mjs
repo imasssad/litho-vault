@@ -42,7 +42,20 @@ const manifest = {
   },
   icons: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" },
   background: { service_worker: "background.js", type: "module" },
-  permissions: ["storage", "scripting"],
+  // "sidePanel" is what lets the vault DOCK to the window edge and stay open
+  // while the user works in the page, instead of the action popup Chrome closes
+  // on the first outside click. Approving a proposal means reading a call
+  // review, and a panel that vanishes mid-read is the single worst thing about
+  // a popup-only wallet. Thanos Wallet carries the same permission for the same
+  // reason. Chrome 114+; our floor is already 116. Nothing else is added: the
+  // panel reuses popup.html, so there is no new entrypoint and no second copy
+  // of the UI in the zip, and src/layout.ts falls back to a full tab wherever
+  // chrome.sidePanel is absent.
+  permissions: ["storage", "scripting", "sidePanel"],
+  // The SAME built page as the action popup, told which shape to take. Keep the
+  // query string: without it the panel renders at the popup's fixed 780px and
+  // scrolls sideways inside a ~400px dock.
+  side_panel: { default_path: "popup.html?sidepanel=1" },
   host_permissions: [...new Set([`${appOrigin}/*`, `${rpc}/*`, ...(indexer ? [`${indexer}/*`] : [])])],
   content_security_policy: {
     extension_pages: `script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; connect-src ${connect}`,

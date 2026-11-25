@@ -1,11 +1,113 @@
+/* Geometry for the three surfaces in src/layout.ts. One bundle, three shapes,
+   chosen by the attribute layout.ts puts on <html> before React mounts.
+
+   Thanos Wallet does the same thing (its popup.css keys off html[data-expanded]
+   and html[data-sidepanel]), and the comments there are worth reading next to
+   these: the difference is the content. Thanos is a key-holding wallet drawn
+   for a 360px column, so its popup is 360x600. The vault's screens are the SAME
+   components the web app uses — proposal tables, signer lists, call review —
+   whose narrowest breakpoint in packages/ui is 600px. A 360px popup would push
+   every one of them below their intended floor, so the popup here is wide. */
+
+/* ── The action popup ───────────────────────────────────────────────────────
+   Chrome clamps a popup to 800x600 and silently scrolls past it, so 780 is the
+   widest usable column with room for the window border. This is the only
+   surface with a fixed size; the other two inherit the browser's. */
 body.popup {
   width: 780px;
   min-height: 560px;
 }
 
-.open-full {
-  position: fixed;
-  top: 4px;
-  right: 8px;
-  z-index: 40;
+/* The switcher strip above the app in the popup. It is in the flow rather than
+   position: fixed — the old build floated it over the top-right corner, where
+   it sat on top of whatever the first screen drew there.
+
+   Every colour here is a packages/ui token, so the strip follows the app
+   between light and dark. The first cut of this file used Thanos' token names
+   (--bg-surface, --border-subtle with a dark fallback); those do not exist in
+   this design system, so the fallbacks painted a dark bar and the text kept the
+   inherited dark colour — the hint and the ghost button were invisible in light
+   mode. Hence the explicit `color`, and no fallback values: a missing token
+   should look wrong in review, not silently pick a colour from another product. */
+.surface-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--bg-2);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--sans);
+}
+
+/* Says why "Keep open" is worth pressing. Takes the slack so the buttons sit
+   hard right, and is the first thing to clip when the width is tight — the
+   buttons still read on their own. */
+.surface-bar-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── The side panel (Chrome 114+) ───────────────────────────────────────────
+   The browser already supplies a resizable, full-height surface and its own
+   frame, so this adds no padding, border or shadow of its own — they would
+   only eat width the vault tables need. The user drags the panel edge to widen
+   it; at Chrome's default width the packages/ui 600px rules are in force. */
+html[data-sidepanel],
+html[data-sidepanel] body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* body.popup's fixed 780px would otherwise force a horizontal scrollbar
+   inside a ~400px panel. */
+html[data-sidepanel] body.popup {
+  width: 100%;
+  min-height: 0;
+}
+
+html[data-sidepanel] #root {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The full tab's <body> must NOT carry class="app".
+   packages/ui styles `.app` as the whole shell — `display: grid` with a
+   275.9px sidebar column — so a <body class="app"> made the BODY that grid and
+   dropped #root into the sidebar column: the entire vault rendered in a 276px
+   strip with the rest of the tab empty. It had done so since the file was
+   written; nothing caught it because the elements are all still there and
+   clickable, so the e2e suite passed against a squashed layout. The body class
+   is now "full-view", which the design system does not style, and the real
+   .app div inside #root gets the shell grid as intended. */
+
+/* ── The full tab ───────────────────────────────────────────────────────────
+   app.html, and popup.html?expanded=1. No clamp at all: this is the surface
+   the vault screens were drawn for, so it gets the whole viewport and lets
+   packages/ui's own max-width centre the content. */
+html[data-expanded],
+html[data-expanded] body {
+  width: 100%;
+  height: auto;
+  min-height: 100vh;
+  margin: 0;
+}
+
+html[data-expanded] body.popup {
+  width: 100%;
+}
+
+html[data-expanded] #root {
+  width: 100%;
+  min-height: 100vh;
 }
