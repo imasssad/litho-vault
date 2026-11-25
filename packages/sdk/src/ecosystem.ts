@@ -23,7 +23,19 @@ export interface TokenListFile {
   chainId: number;
   source: string;
   fetchedAt: string;
-  tokens: { symbol: string; name: string; decimals: number; address: string; verified: boolean }[];
+  tokens: {
+    symbol: string;
+    name: string;
+    decimals: number;
+    address: string;
+    verified: boolean;
+    /**
+     * `lithic-ft` marks a native LithoVM token, read and moved through the gateway rather than
+     * as an ERC-20 (see lithic.ts). Absent means `erc20`, so every list written before Lithic
+     * existed keeps its meaning.
+     */
+    type?: "erc20" | "lithic-ft";
+  }[];
 }
 
 /** Tokens and contracts of the Lithosphere ecosystem on one chain, vouched for by this release. */
@@ -43,7 +55,13 @@ export interface ChainEcosystem {
  * contract (and sometimes a different name) on each chain. Mainnet (9005) stays empty until the
  * official list arrives; a testnet address is never copied into it.
  */
-export const TOKEN_LISTS: Readonly<Record<number, TokenListFile>> = { 9005: mainnetList, 700777: makaluList, 900523: kametList };
+// The JSON imports widen `type` to `string`; the shape itself is checked by tokenListProblems and
+// by the token-list test, which read these same files.
+export const TOKEN_LISTS: Readonly<Record<number, TokenListFile>> = {
+  9005: mainnetList as TokenListFile,
+  700777: makaluList as TokenListFile,
+  900523: kametList as TokenListFile,
+};
 
 /** Lithosphere contracts that are not tokens (bridges, naming), per chain. */
 export const ECOSYSTEM_CONTRACTS: Readonly<Record<number, readonly EcosystemContract[]>> = {
@@ -64,7 +82,7 @@ export function ecosystemFor(chainId: number): ChainEcosystem {
   return {
     chainId,
     source: list ? `${list.source}${list.fetchedAt ? `, fetched ${list.fetchedAt}` : ""}` : "No ecosystem list for this chain",
-    tokens: verified.map((t): TokenInfo => ({ address: getAddress(t.address), kind: "erc20", symbol: t.symbol, name: t.name, decimals: t.decimals })),
+    tokens: verified.map((t): TokenInfo => ({ address: getAddress(t.address), kind: t.type === "lithic-ft" ? "lithic-ft" : "erc20", symbol: t.symbol, name: t.name, decimals: t.decimals })),
     unverified: (list?.tokens.length ?? 0) - verified.length,
     contracts: (ECOSYSTEM_CONTRACTS[chainId] ?? []).map((c) => ({ ...c, address: getAddress(c.address) as Address })),
   };
@@ -84,7 +102,7 @@ export function tokenListProblems(file: TokenListFile, chainId?: number): string
       problems.push(`Entry ${t.address}: hidden characters, or symbol or name too long`);
     }
   }
-  const tokens = file.tokens.map((t): TokenInfo => ({ address: t.address, kind: "erc20", symbol: String(t.symbol), name: String(t.name), decimals: t.decimals }));
+  const tokens = file.tokens.map((t): TokenInfo => ({ address: t.address, kind: t.type === "lithic-ft" ? "lithic-ft" : "erc20", symbol: String(t.symbol), name: String(t.name), decimals: t.decimals }));
   return [...problems, ...ecosystemProblems({ chainId: file.chainId, source: file.source, tokens, unverified: 0, contracts: ECOSYSTEM_CONTRACTS[file.chainId] ?? [] })];
 }
 

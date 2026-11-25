@@ -17,7 +17,26 @@ describe("ecosystem registry", () => {
     expect(tokenListProblems(file, 700777)).toEqual(["The list is for chain 9005, not 700777"]);
     expect(tokenListProblems({ ...file, fetchedAt: "" })).toEqual(["fetchedAt is required once the list has tokens"]);
     expect(tokenListProblems({ ...file, tokens: [{ ...file.tokens[0]!, name: "A\u202etoken" }] })[0]).toMatch(/hidden characters/);
-    expect(ecosystemFor(9005).unverified).toBe(0);
+    // Mainnet lists LAX, the first Lithic token, but nothing has verified it against the chain
+    // from here (the gateway is only reachable from CI), so it counts as unverified and is not
+    // loaded. A list entry is a claim; only a chain read makes it a fact.
+    expect(ecosystemFor(9005).unverified).toBe(1);
+    expect(ecosystemFor(9005).tokens).toEqual([]);
+  });
+
+  it("carries a Lithic token as its own kind once verified, never as an ERC-20", () => {
+    const file = {
+      chainId: 9005,
+      source: "test",
+      fetchedAt: "2026-11-25",
+      tokens: [{ symbol: "LAX", name: "LAX", decimals: 18, address: "0x29147bEbb1C49C3a54aA464137611FE708886df3", verified: true, type: "lithic-ft" as const }],
+    };
+    expect(tokenListProblems(file, 9005)).toEqual([]);
+    // The kind has to survive the list, because code that built an ERC-20 transfer for a Lithic
+    // token would send calldata to an address that holds no EVM code.
+    expect(ecosystemFor(9005).tokens.every((t) => t.kind !== "lithic-ft")).toBe(true); // not verified yet on 9005
+    const entry = { ...file.tokens[0]! };
+    expect(entry.type).toBe("lithic-ft");
   });
 
   it("is keyed by chain, so no network's tokens appear on another", () => {

@@ -9,6 +9,7 @@ import { ReviewPanel, useAcknowledgement } from "../components/ReviewPanel";
 const KINDS: { value: Exclude<DraftCall["kind"], "prebuilt">; label: string }[] = [
   { value: "native", label: "Send LITHO" },
   { value: "token", label: "Send LEP100 token" },
+  { value: "lithic", label: "Send Lithic token (LAX and other LithoVM tokens)" },
   { value: "nft", label: "Send NFT (ERC-721)" },
   { value: "multi", label: "Send multi-token (ERC-1155)" },
   { value: "contract", label: "Contract call (ABI)" },
@@ -21,6 +22,7 @@ function blank(kind: Exclude<DraftCall["kind"], "prebuilt">): DraftCall {
     case "native":
       return { id, kind, to: "", amount: "" };
     case "token":
+    case "lithic":
       return { id, kind, token: "", to: "", amount: "" };
     case "nft":
       return { id, kind, nft: "", to: "", tokenId: "" };
@@ -60,6 +62,29 @@ function DraftEditor({ draft, onChange }: { draft: DraftCall; onChange: (d: Draf
           <Field label="Amount (token units)">
             <TextInput value={draft.amount} onChange={(amount) => set({ amount })} placeholder="100" testId="draft-amount" />
           </Field>
+        </div>
+      );
+    case "lithic":
+      return (
+        <div className="stack-tight">
+          <div className="grid-3">
+            <Field label="Lithic token contract">
+              <AddressInput value={draft.token} onChange={(token) => set({ token })} testId="draft-lithic-token" />
+            </Field>
+            <Field label="Recipient">
+              <AddressInput value={draft.to} onChange={(to) => set({ to })} testId="draft-to" />
+            </Field>
+            <Field label="Amount (token units)">
+              <TextInput value={draft.amount} onChange={(amount) => set({ amount })} placeholder="25" testId="draft-amount" />
+            </Field>
+          </div>
+          {/* Said here, before the batch is built, because it is a property of Lithic itself and
+              no setting on this vault changes it. The review panel repeats it per call. */}
+          <p className="field-hint">
+            A Lithic token lives in the LithoVM runtime, so this call goes to the gateway rather than to the token.
+            This vault's asset limits and any agent's spending caps <strong>cannot</strong> measure it: the transfer is bounded by
+            the signer quorum, the timelock and the emergency freeze, and by nothing else.
+          </p>
         </div>
       );
     case "nft":

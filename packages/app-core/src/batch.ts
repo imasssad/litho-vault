@@ -4,6 +4,8 @@ import { MAX_CALLS, callBuilders, parseAddress, parseAmount, shortAddress, type 
 export type DraftCall =
   | { id: string; kind: "native"; to: string; amount: string }
   | { id: string; kind: "token"; token: string; to: string; amount: string }
+  /** A native LithoVM (Lithic) token, moved through the gateway rather than as an ERC-20. */
+  | { id: string; kind: "lithic"; token: string; to: string; amount: string }
   | { id: string; kind: "nft"; nft: string; to: string; tokenId: string }
   | { id: string; kind: "multi"; token: string; to: string; tokenId: string; amount: string }
   | { id: string; kind: "contract"; target: string; abi: string; fn: string; args: string[]; value: string }
@@ -82,6 +84,17 @@ export async function buildCall(draft: DraftCall, ctx: { vault: string; registry
       const info = await ctx.registry.tokenInfo(token);
       if (!info || info.kind !== "erc20") throw new Error("Token: this address is not an LEP100/ERC-20 token");
       return callBuilders.tokenTransfer(token, address(draft.to, "Recipient"), parseAmount(draft.amount, info.decimals));
+    }
+    case "lithic": {
+      const token = address(draft.token, "Lithic token");
+      // Identified through the gateway, never by "does the address have code": a Lithic contract
+      // has none. A wrong address simply does not answer the convention, and we say so rather
+      // than building a transfer into the void.
+      const info = await ctx.registry.lithicTokenInfo(token);
+      if (!info) {
+        throw new Error("Lithic token: the LithoVM gateway reads no Lithic token at this address (it answers name, symbol, decimals, total_supply and balance_of when it is one)");
+      }
+      return callBuilders.lithicTransfer(token, address(draft.to, "Recipient"), parseAmount(draft.amount, info.decimals));
     }
     case "nft":
       return callBuilders.nftTransfer(address(draft.nft, "NFT contract"), ctx.vault, address(draft.to, "Recipient"), integer(draft.tokenId, "Token ID"));

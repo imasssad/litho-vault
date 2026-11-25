@@ -1,6 +1,15 @@
 {
   "chainId": 9005,
-  "source": "https://lithoscan.ai/api/tokens: no LEP100 token contracts listed yet (only native LITHO); add the official list when tokens launch",
-  "fetchedAt": "2026-10-03",
-  "tokens": []
+  "source": "https://lithoscan.ai/api/tokens: no LEP100 (EVM) token contracts listed yet, only native LITHO. LAX below is a native LithoVM (Lithic) token, which the explorer does not list yet either; its address, symbol and decimals are from KaJ Labs' Lithic integration docs of 2026-11-21 and are NOT yet verified against the chain by us. Run the token-list workflow to verify it through the gateway: until that run marks it verified, the apps do not load it.",
+  "fetchedAt": "2026-11-25",
+  "tokens": [
+    {
+      "symbol": "LAX",
+      "name": "LAX",
+      "decimals": 18,
+      "address": "0x29147bEbb1C49C3a54aA464137611FE708886df3",
+      "verified": false,
+      "type": "lithic-ft"
+    }
+  ]
 }

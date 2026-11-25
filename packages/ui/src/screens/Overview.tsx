@@ -1,5 +1,5 @@
-import { formatWeiAsFiat, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useOpenProposals } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { formatWeiAsFiat, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useLithicBalances, useOpenProposals } from "@litho-vault/app-core";
+import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, formatTokenUnits, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, AssetLabel, Button, Card, CoinIcon, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
 import { Link, navigate, vaultPath } from "../router";
@@ -21,6 +21,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
     return mine && !mine.approved ? "Sign" : null;
   };
   const proposals = useOpenProposals(snapshot.address);
+  const lithic = useLithicBalances(snapshot.address);
   const history = useHistory(snapshot.address, snapshot);
   const open = proposals.data ?? [];
   const tokens = useAsync(
@@ -57,7 +58,29 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
                 <span className="asset-row-value muted small">{formatWeiAsFiat(snapshot.balance)}</span>
               </span>
             </li>
+            {/* Native LithoVM (Lithic) holdings, read through the gateway: they cannot appear in
+                the list above, because a Lithic token has no EVM balance to read. */}
+            {(lithic.data ?? []).map((h) => (
+              <li className="asset-row" key={h.token.address} data-testid="lithic-asset-row">
+                <span className="asset-row-name">
+                  <CoinIcon symbol={h.token.symbol} size={28} />
+                  <span>{h.token.symbol}</span>
+                </span>
+                <span className="asset-row-amounts">
+                  <span className="asset-row-amount" data-testid="lithic-balance">
+                    {formatTokenUnits(h.balance, h.token.decimals, h.token.symbol)}
+                  </span>
+                  <span className="asset-row-value muted small">Lithic (LithoVM)</span>
+                </span>
+              </li>
+            ))}
           </ul>
+          {(lithic.data ?? []).length > 0 && (
+            <p className="field-hint" data-testid="lithic-unbounded-note">
+              Lithic balances are not bounded by this vault's asset limits or by any agent's caps — only by the signer
+              quorum, the timelock and the emergency freeze.
+            </p>
+          )}
           {snapshot.nativeLimit.maxPerDay > 0n && (
             <p className="field-hint">
               Daily LITHO budget: <Amount value={snapshot.nativeSpentToday} /> of <Amount value={snapshot.nativeLimit.maxPerDay} /> used today

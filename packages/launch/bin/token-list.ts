@@ -13,7 +13,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Contract, getAddress, isAddress, type JsonRpcProvider, type Provider } from "ethers";
-import { sanitize, tokenListProblems, type TokenListFile } from "@litho-vault/sdk";
+import { lithicTokenInfo, sanitize, tokenListProblems, type TokenListFile } from "@litho-vault/sdk";
 import { connect, targetFromEnv } from "../src";
 
 type Entry = TokenListFile["tokens"][number];
@@ -89,7 +89,37 @@ async function fetchFromExplorer(explorer: string): Promise<{ source: string; to
   return { source: `${base}/api/v2/tokens`, tokens };
 }
 
+/**
+ * Verifies a native LithoVM (Lithic) token through the gateway.
+ *
+ * Nothing about the ERC-20 path applies: the address holds no EVM code, so a code check would
+ * reject a perfectly good token, and `decimals()` answers a `u64` rather than a `uint8`. The
+ * return TYPE of each read is checked as well as its value, because a Lithic selector does not
+ * carry the return type — a contract that answers `decimals()` with anything but a `u64` is not
+ * the convention LAX defines, whatever it calls itself.
+ */
+async function verifyLithicEntry(provider: Provider, t: Entry): Promise<{ entry: Entry; problem: string | null }> {
+  const caller = { call: (tx: { to: string; data: string; from?: string }) => provider.call(tx) };
+  let info: Awaited<ReturnType<typeof lithicTokenInfo>>;
+  try {
+    info = await lithicTokenInfo(caller, t.address);
+  } catch (error) {
+    return { entry: { ...t, verified: false }, problem: `the gateway did not answer: ${String((error as Error).message).slice(0, 120)}` };
+  }
+  if (!info) {
+    return { entry: { ...t, verified: false }, problem: "the gateway read no Lithic token here (name, symbol, decimals, total_supply and balance_of must all answer with their documented types)" };
+  }
+  const onChain: Entry = { symbol: sanitize(info.symbol, 16), name: sanitize(info.name, 48), decimals: info.decimals, address: t.address, verified: false, type: "lithic-ft" };
+  if (onChain.symbol !== info.symbol || onChain.name !== info.name) {
+    return { entry: onChain, problem: "the contract's symbol or name has hidden characters or is too long" };
+  }
+  if (t.symbol && onChain.symbol !== t.symbol) return { entry: onChain, problem: `the list says ${t.symbol}, the contract says ${onChain.symbol}` };
+  if (onChain.decimals !== t.decimals) return { entry: onChain, problem: `the list says ${t.decimals} decimals, the contract says ${onChain.decimals}` };
+  return { entry: { ...onChain, verified: true }, problem: null };
+}
+
 async function verifyEntry(provider: Provider, t: Entry): Promise<{ entry: Entry; problem: string | null }> {
+  if (t.type === "lithic-ft") return verifyLithicEntry(provider, t);
   const code = await provider.getCode(t.address);
   if (code === "0x") return { entry: { ...t, verified: false }, problem: "no contract at this address" };
   const c = new Contract(t.address, ["function symbol() view returns (string)", "function name() view returns (string)", "function decimals() view returns (uint8)"], provider);

@@ -181,6 +181,36 @@ export function createApi(opts: ApiOptions): Server {
       },
     },
     {
+      // Native LithoVM (Lithic) token movements, kept apart from /events because they are not
+      // vault contract events: nothing is emitted on the token or the vault, only one JSON log on
+      // the LithoVM gateway. Amounts are decimal strings; a u256 does not fit a JSON number.
+      method: "GET",
+      pattern: /^\/v1\/vaults\/([^/]+)\/lithic$/,
+      cache: true,
+      handler: (m, url) => {
+        const address = getAddress(param(m[1], ADDRESS, "address"));
+        const rows = store.all<{ token: string; sender: string; recipient: string; amount: string; direction: string; block: number; log_index: number; event_index: number; tx: string; timestamp: number }>(
+          "SELECT * FROM lithic_transfers WHERE vault = ? ORDER BY block DESC, log_index DESC, event_index DESC LIMIT ?",
+          address,
+          limitParam(url),
+        );
+        return {
+          transfers: rows.map((r) => ({
+            token: r.token,
+            from: r.sender,
+            to: r.recipient,
+            amount: r.amount,
+            direction: r.direction,
+            blockNumber: r.block,
+            logIndex: r.log_index,
+            eventIndex: r.event_index,
+            transactionHash: r.tx,
+            timestamp: r.timestamp,
+          })),
+        };
+      },
+    },
+    {
       method: "GET",
       pattern: /^\/v1\/vaults\/([^/]+)\/events$/,
       cache: true,
