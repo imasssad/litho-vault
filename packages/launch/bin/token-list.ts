@@ -170,16 +170,19 @@ try {
     let carried: Entry[] = [];
     try {
       const existing = JSON.parse(await readFile(file, "utf8")) as TokenListFile;
-      const fetchedAddresses = new Set(fetched.tokens.map((t) => t.address.toLowerCase()));
-      carried = (existing.tokens ?? [])
-        .filter((t) => t.type === "lithic-ft" && !fetchedAddresses.has(t.address.toLowerCase()))
-        .map((t) => ({ ...t, verified: false }));
+      carried = (existing.tokens ?? []).filter((t) => t.type === "lithic-ft").map((t) => ({ ...t, verified: false }));
+      const lithicAddresses = new Set(carried.map((t) => t.address.toLowerCase()));
+      // An explorer that lists a Lithic contract lists it as an ERC-20, because that is the only
+      // kind of token it models — LithoScan does exactly this for LAX. Taking its word sends the
+      // entry down the ERC-20 path, which looks for EVM code a Lithic contract does not have, so
+      // the token fails verification for ever. Our typed entry wins on those addresses.
+      fetched.tokens = fetched.tokens.filter((t) => !lithicAddresses.has(t.address.toLowerCase()));
     } catch {
       carried = []; // no list yet, or an unreadable one: the fetch stands on its own
     }
     // Fetched entries are never verified: run verify next.
     const source = carried.length
-      ? `${fetched.source}; plus ${carried.length} native LithoVM (Lithic) token(s) kept from the previous list, which an explorer cannot enumerate`
+      ? `${fetched.source}; plus ${carried.length} native LithoVM (Lithic) token(s) from the previous list, which an explorer either cannot enumerate or mis-reports as an ERC-20`
       : fetched.source;
     list = { chainId: target.chainId, source, fetchedAt: today, tokens: [...fetched.tokens, ...carried] };
     console.log(`Fetched ${fetched.tokens.length} tokens from ${fetched.source}${carried.length ? `, kept ${carried.length} Lithic token(s)` : ""}`);
