@@ -388,7 +388,10 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("dashboard-total")).toHaveText("$17.64");
 
     await alice.goto("/#/settings");
-    await alice.getByTestId("currency-select").selectOption("LAX");
+    // The app's own dropdown, not a native one (the CSP refuses the inline styles Radix-based
+    // kits inject), so the pick is a click on the trigger and then on the option.
+    await alice.getByTestId("currency-select").click();
+    await alice.getByTestId("currency-select-option").filter({ hasText: "LAX" }).click();
     // 1 LAX = $1.001, so the same holding reads slightly lower in LAX than in dollars.
     await expect(alice.getByTestId("currency-hint")).toContainText("not a live market price");
 

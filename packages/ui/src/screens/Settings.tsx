@@ -9,10 +9,9 @@ import {
   sanitizeUserData,
   useApp,
   useDisplayCurrency,
-  type DisplayCurrency,
   type UserData,
 } from "@litho-vault/app-core";
-import { AddressInput, AddressText, Badge, Button, Card, CoinIcon, Empty, ErrorText, Field, TextInput } from "../components/common";
+import { AddressInput, AddressText, Badge, Button, Card, CoinIcon, Empty, ErrorText, Field, Select, TextInput } from "../components/common";
 import { ThemeToggle } from "../components/ThemeToggle";
 
 export function Settings() {
@@ -52,23 +51,20 @@ export function Settings() {
         </div>
         <div className="field">
           <span className="field-label" id="currency-label">Currency</span>
-          <select
-            aria-labelledby="currency-label"
-            data-testid="currency-select"
+          {/* The app's own Select, not a native one: Radix-based kits (and so shadcn/ui) position
+              their menus with injected inline styles, which this app's `style-src 'self'` CSP
+              refuses. This was the last native dropdown left in the app. */}
+          <Select
+            ariaLabel="Currency"
+            testId="currency-select"
             value={currency}
-            onChange={(e) => {
-              const pick = e.target.value as DisplayCurrency;
+            options={FX_CURRENCIES.map((code) => ({ value: code, label: code }))}
+            onChange={(pick) => {
               void applyDisplayCurrency(pick).then((actual) => {
                 setFxNote(actual === pick ? null : `Couldn't fetch live ${pick} rates — showing USD.`);
               });
             }}
-          >
-            {FX_CURRENCIES.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
+          />
           <span className="field-hint" data-testid="currency-hint">
             {fxNote ?? priceBasis()}
           </span>
