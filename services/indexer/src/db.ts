@@ -143,6 +143,28 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_by_vault ON events(vault, block DESC, log_index DESC);
 
+-- Native LithoVM (Lithic) token movements touching a vault.
+--
+-- Not rows in "events": that table is UNIQUE (block, log_index), and one gateway log carries a
+-- whole JSON document that can hold several Lithic events — including a transfer between two
+-- vaults we index, which has to appear for both. Keyed by the position of the event inside its
+-- log, plus the vault it concerns, so re-indexing a range is idempotent without dropping any.
+CREATE TABLE IF NOT EXISTS lithic_transfers (
+  vault TEXT NOT NULL,
+  token TEXT NOT NULL,
+  sender TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  amount TEXT NOT NULL, -- base units; a u256 does not fit a SQLite integer
+  direction TEXT NOT NULL, -- 'in' or 'out', from this vault's point of view
+  block INTEGER NOT NULL,
+  log_index INTEGER NOT NULL,
+  event_index INTEGER NOT NULL,
+  tx TEXT NOT NULL,
+  timestamp INTEGER NOT NULL,
+  PRIMARY KEY (vault, block, log_index, event_index)
+);
+CREATE INDEX IF NOT EXISTS lithic_by_vault ON lithic_transfers(vault, block DESC, log_index DESC);
+
 CREATE TABLE IF NOT EXISTS failed_executions (
   vault TEXT NOT NULL,
   tx TEXT PRIMARY KEY,

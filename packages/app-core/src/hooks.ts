@@ -10,10 +10,13 @@ import {
   parseAddress,
   reviewDraft,
   reviewProposal,
+  lithicBalanceOf,
+  lithicTransferBlockers,
   vaultHistory,
   type Call,
   type ProposalDetails,
   type RecoveryRequest,
+  type TokenInfo,
   type TransactionReview,
   type VaultEvent,
   type VaultSnapshot,
@@ -289,4 +292,58 @@ export function useDisplayCurrency(): DisplayCurrency {
   const [code, setCode] = useState<DisplayCurrency>(() => getDisplayCurrency());
   useEffect(() => subscribeFx(() => setCode(getDisplayCurrency())), []);
   return code;
+}
+
+export interface LithicHolding {
+  token: TokenInfo;
+  balance: bigint;
+}
+
+/**
+ * The vault's balance of each native LithoVM (Lithic) token this release knows for the chain.
+ *
+ * Only tokens the release has verified are read: a Lithic token cannot be found by scanning for
+ * EVM code or `Transfer` logs on its own address, since it has neither, so there is no honest way
+ * to discover holdings — the list is the list. A token whose read fails is left out rather than
+ * shown as a zero balance, which would be indistinguishable from "we could not ask".
+ */
+export function useLithicBalances(vault: string | undefined) {
+  const { readProvider, config } = useApp();
+  const tokens = useMemo(() => config.knownTokens.filter((t) => t.kind === "lithic-ft"), [config.knownTokens]);
+  return useAsync<LithicHolding[]>(
+    async () => {
+      if (!vault || !tokens.length) return [];
+      const caller = { call: (tx: { to: string; data: string; from?: string }) => readProvider.call(tx) };
+      const held = await Promise.all(
+        tokens.map(async (token) => {
+          try {
+            return { token, balance: await lithicBalanceOf(caller, token.address, vault) };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      return held.filter((h): h is LithicHolding => h !== null);
+    },
+    [vault, tokens.map((t) => t.address).join(","), readProvider],
+  );
+}
+
+/**
+ * Why a Lithic transfer would fail, read before it is proposed.
+ *
+ * Worth the round trips: a failed Lithic call carries no reason at all — status 0, empty revert
+ * data, no event — so without asking first, a signer who approves an impossible transfer learns
+ * only that it "failed" after the timelock has already run.
+ */
+export function useLithicTransferBlockers(token: string | undefined, from: string | undefined, to: string, amount: bigint | null) {
+  const { readProvider } = useApp();
+  return useAsync<string[]>(
+    async () => {
+      if (!token || !from || !isAddress(to) || amount === null) return [];
+      const caller = { call: (tx: { to: string; data: string; from?: string }) => readProvider.call(tx) };
+      return lithicTransferBlockers(caller, token, from, to, amount);
+    },
+    [token, from, to, amount?.toString() ?? "", readProvider],
+  );
 }

@@ -7,6 +7,10 @@ import {
   factoryInterface,
   freezeGuardInterface,
   recoveryGuardInterface,
+  LITHIC_ACTIVE_BLOCK,
+  LITHIC_GATEWAY,
+  LITHO_NATIVE_LAB_TOPIC,
+  parseGatewayLog,
 } from "@litho-vault/sdk";
 import type { Store } from "./db";
 
@@ -270,7 +274,9 @@ export class Indexer {
     for (const log of logs) {
       if (await this.onLog(log, vaults)) count++;
     }
-    // 3. Reverted transactions to vaults, near the head only (a full scan of history is too costly).
+    // 3. Native LithoVM (Lithic) token movements touching a vault.
+    count += await this.indexLithic(from, to, vaults);
+    // 4. Reverted transactions to vaults, near the head only (a full scan of history is too costly).
     if (to >= head - this.failedTxWindow - this.confirmations) {
       await this.scanFailedExecutions(Math.max(from, head - this.failedTxWindow - this.confirmations), to, vaults);
     }
@@ -280,6 +286,62 @@ export class Indexer {
       store.run("DELETE FROM blocks WHERE number < ?", to - 4 * REORG_CHECK_DEPTH);
       store.setMeta("lastBlock", String(to));
     });
+    return count;
+  }
+
+  /**
+   * Records Lithic token movements in and out of the vaults we index.
+   *
+   * A Lithic token is a native LithoVM contract, so there is no ERC-20 `Transfer` log on the
+   * token's own address to watch — nothing is emitted there at all. Everything arrives as one
+   * `LithoNativeLab` log on the gateway whose data is raw UTF-8 JSON, and neither the contract
+   * nor the event name is a topic, so the only possible filter is "the gateway, that one topic",
+   * and the JSON is then read here. Failures emit no log, so this sees successes only.
+   */
+  private async indexLithic(from: number, to: number, vaults: Set<string>): Promise<number> {
+    if (!vaults.size || to < LITHIC_ACTIVE_BLOCK) return 0; // nothing exists before the gateway went live
+    const logs = await this.opts.provider.getLogs({
+      address: LITHIC_GATEWAY,
+      topics: [LITHO_NATIVE_LAB_TOPIC],
+      fromBlock: Math.max(from, LITHIC_ACTIVE_BLOCK),
+      toBlock: to,
+    });
+    let count = 0;
+    for (const log of logs) {
+      const contents = parseGatewayLog(log);
+      if (!contents) continue;
+      const ts = await this.timestamp(log.blockNumber);
+      // The index of the event inside its log is part of the key, so one log holding several
+      // transfers records all of them rather than silently keeping the first.
+      for (const [eventIndex, event] of contents.events.entries()) {
+        if (event.name !== "Transfer" || event.values.length < 3) continue;
+        const [sender, recipient, amount] = event.values;
+        if (sender?.type !== "address" || recipient?.type !== "address" || amount?.type !== "u256") continue;
+        const senderAddress = String(sender.value);
+        const recipientAddress = String(recipient.value);
+        for (const [vault, direction] of [
+          [senderAddress, "out"],
+          [recipientAddress, "in"],
+        ] as const) {
+          if (!vaults.has(vault.toLowerCase())) continue;
+          const written = this.opts.store.run(
+            "INSERT OR IGNORE INTO lithic_transfers(vault, token, sender, recipient, amount, direction, block, log_index, event_index, tx, timestamp) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            vault,
+            event.contract,
+            senderAddress,
+            recipientAddress,
+            (amount.value as bigint).toString(),
+            direction,
+            log.blockNumber,
+            log.index,
+            eventIndex,
+            log.transactionHash,
+            ts,
+          );
+          if (written.changes) count++;
+        }
+      }
+    }
     return count;
   }
 

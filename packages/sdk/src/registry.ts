@@ -1,6 +1,7 @@
 import { Contract, getAddress, type Provider } from "ethers";
 import { ERC165_ABI, ERC20_ABI, INTERFACE_ID } from "./abi";
 import { NATIVE_ASSET, STANDARD } from "./constants";
+import { lithicTokenInfo as readLithicToken } from "./lithic";
 import type { Address } from "./types";
 
 /**
@@ -48,6 +49,7 @@ export class Registry {
   private readonly tokens = new Map<string, TokenInfo>();
   private readonly codeCache = new Map<string, boolean>();
   private readonly vaultCache = new Map<string, boolean>();
+  private readonly lithicCache = new Map<string, TokenInfo | null>();
 
   constructor(private readonly provider: Provider) {
     this.tokens.set(NATIVE_ASSET, NATIVE_TOKEN);
@@ -128,6 +130,31 @@ export class Registry {
    * Token metadata: configured tokens first, then detected from the chain (ERC-165 for NFTs,
    * decimals/symbol for ERC-20). Detected metadata is display-only and never makes a contract trusted.
    */
+  /**
+   * Identifies a native LithoVM (Lithic) token by asking it through the gateway.
+   *
+   * Separate from `tokenInfo` on purpose: that one starts by checking for EVM code, which every
+   * Lithic contract lacks, so it can only ever answer null here. Identification is the whole
+   * convention — name, symbol, decimals (a `u64`, not a `uint8`), total_supply and balance_of —
+   * with each answer's return type checked, since a Lithic selector does not carry it.
+   *
+   * The symbol and name come off the chain, so they are display data and are sanitized like any
+   * other: anyone can deploy a Lithic token calling itself LAX.
+   */
+  async lithicTokenInfo(address: string): Promise<TokenInfo | null> {
+    const known = this.knownToken(address);
+    if (known?.kind === "lithic-ft") return known;
+    const key = address.toLowerCase();
+    const cached = this.lithicCache.get(key);
+    if (cached !== undefined) return cached;
+    const read = await readLithicToken({ call: (tx) => this.provider.call(tx) }, address).catch(() => null);
+    const info: TokenInfo | null = read
+      ? { address: read.address, kind: "lithic-ft", symbol: sanitize(read.symbol, 16), name: sanitize(read.name, 48), decimals: read.decimals }
+      : null;
+    this.lithicCache.set(key, info);
+    return info;
+  }
+
   async tokenInfo(address: string): Promise<TokenInfo | null> {
     const known = this.knownToken(address);
     if (known) return known;
