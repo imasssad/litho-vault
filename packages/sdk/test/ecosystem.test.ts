@@ -17,11 +17,15 @@ describe("ecosystem registry", () => {
     expect(tokenListProblems(file, 700777)).toEqual(["The list is for chain 9005, not 700777"]);
     expect(tokenListProblems({ ...file, fetchedAt: "" })).toEqual(["fetchedAt is required once the list has tokens"]);
     expect(tokenListProblems({ ...file, tokens: [{ ...file.tokens[0]!, name: "A\u202etoken" }] })[0]).toMatch(/hidden characters/);
-    // Mainnet lists LAX, the first Lithic token, but nothing has verified it against the chain
-    // from here (the gateway is only reachable from CI), so it counts as unverified and is not
-    // loaded. A list entry is a claim; only a chain read makes it a fact.
-    expect(ecosystemFor(9005).unverified).toBe(1);
-    expect(ecosystemFor(9005).tokens).toEqual([]);
+    // Mainnet carries LAX, verified through the LithoVM gateway by the token-list workflow on
+    // 2026-11-25, so it is loaded — as its own kind, never as an ERC-20.
+    expect(ecosystemFor(9005).unverified).toBe(0);
+    // LAX keeps its own kind beside an ordinary ERC-20: the two are read and moved by entirely
+    // different means, so a list that flattened them would be a bug waiting to happen.
+    expect(ecosystemFor(9005).tokens.map((t) => [t.symbol, t.kind])).toEqual([
+      ["LAX", "lithic-ft"],
+      ["WLITHO", "erc20"],
+    ]);
   });
 
   it("carries a Lithic token as its own kind once verified, never as an ERC-20", () => {
@@ -34,7 +38,7 @@ describe("ecosystem registry", () => {
     expect(tokenListProblems(file, 9005)).toEqual([]);
     // The kind has to survive the list, because code that built an ERC-20 transfer for a Lithic
     // token would send calldata to an address that holds no EVM code.
-    expect(ecosystemFor(9005).tokens.every((t) => t.kind !== "lithic-ft")).toBe(true); // not verified yet on 9005
+    expect(ecosystemFor(9005).tokens.filter((t) => t.kind === "lithic-ft").map((t) => t.symbol)).toEqual(["LAX"]);
     const entry = { ...file.tokens[0]! };
     expect(entry.type).toBe("lithic-ft");
   });
@@ -46,7 +50,7 @@ describe("ecosystem registry", () => {
     expect(kamet.tokens.map((t) => t.symbol)).toContain("QTT");
     const makaluAddresses = new Set(makalu.tokens.map((t) => t.address));
     expect(kamet.tokens.some((t) => makaluAddresses.has(t.address))).toBe(false);
-    expect(ecosystemFor(9005).tokens).toEqual([]); // until the official mainnet list is published
+    expect(ecosystemFor(9005).tokens.map((t) => t.symbol)).toEqual(["LAX", "WLITHO"]); // the mainnet tokens this release vouches for
     expect(ecosystemFor(31337)).toMatchObject({ tokens: [], contracts: [] });
     // The same symbol is a different contract, with a different name, on each testnet.
     const lax = (e: typeof makalu) => e.tokens.find((t) => t.symbol === "LAX")!;

@@ -162,9 +162,30 @@ try {
       await probe(explorer);
       throw new Error(`${explorer} returned no tokens in a known format (see the responses above)`);
     }
+    // Native LithoVM (Lithic) entries survive a fetch. An explorer enumerates EVM token
+    // contracts; a Lithic token has no EVM code to enumerate, so it can only ever be absent from
+    // the fetch — and replacing the list wholesale would delete it every time anyone refreshed
+    // the list. They come back unverified, so `verify` has to re-establish them through the
+    // gateway rather than inheriting a flag from the file.
+    let carried: Entry[] = [];
+    try {
+      const existing = JSON.parse(await readFile(file, "utf8")) as TokenListFile;
+      carried = (existing.tokens ?? []).filter((t) => t.type === "lithic-ft").map((t) => ({ ...t, verified: false }));
+      const lithicAddresses = new Set(carried.map((t) => t.address.toLowerCase()));
+      // An explorer that lists a Lithic contract lists it as an ERC-20, because that is the only
+      // kind of token it models — LithoScan does exactly this for LAX. Taking its word sends the
+      // entry down the ERC-20 path, which looks for EVM code a Lithic contract does not have, so
+      // the token fails verification for ever. Our typed entry wins on those addresses.
+      fetched.tokens = fetched.tokens.filter((t) => !lithicAddresses.has(t.address.toLowerCase()));
+    } catch {
+      carried = []; // no list yet, or an unreadable one: the fetch stands on its own
+    }
     // Fetched entries are never verified: run verify next.
-    list = { chainId: target.chainId, source: fetched.source, fetchedAt: today, tokens: fetched.tokens };
-    console.log(`Fetched ${fetched.tokens.length} tokens from ${fetched.source}`);
+    const source = carried.length
+      ? `${fetched.source}; plus ${carried.length} native LithoVM (Lithic) token(s) from the previous list, which an explorer either cannot enumerate or mis-reports as an ERC-20`
+      : fetched.source;
+    list = { chainId: target.chainId, source, fetchedAt: today, tokens: [...fetched.tokens, ...carried] };
+    console.log(`Fetched ${fetched.tokens.length} tokens from ${fetched.source}${carried.length ? `, kept ${carried.length} Lithic token(s)` : ""}`);
   } else if (command === "verify") {
     list = JSON.parse(await readFile(file, "utf8")) as TokenListFile;
     if (list.chainId !== target.chainId) throw new Error(`${file} is for chain ${list.chainId}, but the RPC is chain ${target.chainId}`);
