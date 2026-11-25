@@ -14,13 +14,15 @@ into one commit on merge, so per-change hashes do not resolve from the bundle yo
 `source/COMMIT.txt` names the commit the package was built from, and every test named below runs
 from that tree.
 
-| | |
-|---|---|
-| Package | `litho-vault-audit-b70929d55999` |
-| Commit | `b70929d559991c8493039780e8842bb289ac8363` |
-| Built | 2026-11-21T21:27:49Z |
-| Sources SHA-256 | `7a8c9168…ef8293c` (50 files, `build/fingerprint.txt` is the authority) |
-| Zip SHA-256 | `45a6dd72cfda35459980203e04af931efb0006bf533fb32c3278c967644d0a43` |
+The package this reply travels in names its own identity, so that this document does not go stale
+against it: `README.md` at the root of the archive gives the package name, the commit and the build
+time, `source/COMMIT.txt` gives the commit on its own, `build/fingerprint.txt` is the authority for
+the compiler settings and the sources SHA-256, and the `.sha256` file beside the archive is the
+checksum of the archive itself. Where this reply quotes a figure, that file wins.
+
+The contract sources are **byte-identical to the C-1 round described below** — `git diff` over
+`packages/contracts/contracts` between that round and the commit this package is built from is
+empty — so §1 and §2 answer the conditions on exactly the contracts in the archive.
 
 **Nothing in this package is deployed, and nothing in it is approved.** The approval record in
 `docs/approvals-mainnet-9005.json` approves commit `ae94dbf83336`, not this one. Mainnet (chain
@@ -123,13 +125,17 @@ the very file this fix depends on.
 
 ## 5. What is deliberately NOT in this package
 
-Work has landed on `main` since this commit, and we have kept it out of the C-1 package on
-purpose so that it does not enter the verification of these two conditions:
+Work has landed since the C-1 fixes, and `source/` is the whole repository at the build commit, so
+some of it **is in the archive**. We would rather tell you what is in there and is not part of this
+submission than ship a selectively pruned tree you could not reproduce from a real commit:
 
 - **Native LithoVM ("Lithic") support** in the SDK, app and indexer: gateway call encoding and
   decoding, balances, a send path, token-list verification and gateway-log ingestion. It changes
-  **no contract** — the contract sources in this package are byte-identical to `main`'s — and it is
-  off-chain only. It will come to you as its own submission rather than as an amendment to this one.
+  **no contract** — see the byte-identical statement above — and is off-chain only. It is **not part
+  of the C-1 submission** and we are not asking you to review it here; it will come to you as its
+  own submission. We flag it because it is in `source/`, not because it bears on these conditions.
+  The one part of it that will be a contract change — bounding Lithic spends, per the note at the
+  end of this section — is a C-4 round and is not written yet.
 - **Per-signer permissions for human signers** — specified in `docs/DESIGN_SIGNER_PERMISSIONS.md`
   and **not implemented**. It is an account change, so it is a C-4 round, with the mutation tests
   C-4 asks for. Measured honestly: the straightforward implementation does not fit under EIP-170
