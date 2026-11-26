@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="index, follow" />
+    <title>Privacy Policy — Litho Vault</title>
+    <meta
+      name="description"
+      content="How the Litho Vault apps for web, Android, iOS, desktop and browser handle your data."
+    />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" />
+    <link rel="stylesheet" href="/privacy.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Litho Vault Privacy Policy</h1>
+      <p class="updated">Last updated 26 November 2026 · Applies to the Litho Vault apps for Android, iOS, web, desktop and browser extension.</p>
+
+      <p class="lede">
+        Litho Vault is a self-custodial multi-signature wallet for accounts on the Lithosphere chain. It has no sign-up,
+        no account and no password. We do not ask who you are, and we have no way to find out.
+      </p>
+
+      <div class="callout">
+        <p>
+          <strong>In one paragraph.</strong> The app holds no private keys and we operate no service that stores your
+          personal information. Your settings and your vault list stay on your own device. Using the app does send
+          network requests — to a Lithosphere node, to our indexing service and to one exchange-rate provider — and
+          those requests necessarily reveal your IP address and the vault addresses you are looking at, as any internet
+          request does. Anything you confirm on the Lithosphere chain is public and permanent, which is a property of
+          the blockchain, not a choice we make. We sell nothing and we run no advertising, analytics or tracking.
+        </p>
+      </div>
+
+      <h2>1. What stays on your device</h2>
+      <p>
+        The app stores the following in ordinary app storage on the device itself. It is not transmitted to us, and
+        removing the app or clearing its data erases it:
+      </p>
+      <ul>
+        <li>the vaults you have created, imported or chosen to watch, and any names you give them;</li>
+        <li>your address book — the labels and addresses you save yourself;</li>
+        <li>your preferences, such as display currency and theme;</li>
+        <li>a cached copy of recent exchange rates;</li>
+        <li>a note of which kind of wallet you last connected, so the app can offer to reconnect.</li>
+      </ul>
+
+      <h2>2. Keys and signing</h2>
+      <p>
+        <strong>Litho Vault never holds, stores, transmits or has access to your private keys or recovery phrase.</strong>
+        Signing happens in the separate wallet you connect — for example Thanos Wallet — and the app only ever receives
+        the resulting signature. We cannot move your funds, and we cannot recover a lost key for you.
+      </p>
+
+      <h2>3. What the app sends, and to whom</h2>
+      <p>
+        Using a blockchain app means talking to servers. Each row below is a request the app makes, what it carries and
+        who receives it. None of these requests contains your name, email address, phone number, contacts, photos,
+        location or device identifiers, because the app never asks for any of them.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Who receives it</th>
+            <th>What it is for</th>
+            <th>What it necessarily reveals</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>A Lithosphere RPC node (by default <code>rpc-mainnet.litho.ai</code>, operated by the Lithosphere network)</td>
+            <td>Reading balances and vault state, and broadcasting transactions you confirm</td>
+            <td>Your IP address, and the addresses you read or transact with</td>
+          </tr>
+          <tr>
+            <td>The Litho Vault indexing service (<code>lithovault.ai/indexer</code>, operated by us)</td>
+            <td>Transaction history, finding vaults you are a signer of, and passing approval signatures between signers of the same vault</td>
+            <td>Your IP address, the vault addresses you query, and approval signatures you choose to share with your co-signers</td>
+          </tr>
+          <tr>
+            <td>Coinbase (<code>api.coinbase.com</code>)</td>
+            <td>Exchange rates, so balances can be shown in your chosen currency</td>
+            <td>Your IP address. The request asks only for a public rate table and contains no vault address and nothing about you</td>
+          </tr>
+          <tr>
+            <td>WalletConnect relay (only if you connect a wallet that way)</td>
+            <td>Carrying the encrypted connection between the app and your wallet</td>
+            <td>Your IP address and encrypted session traffic</td>
+          </tr>
+          <tr>
+            <td>A block explorer (<code>lithoscan.ai</code>)</td>
+            <td>Only when you tap a link to view a transaction</td>
+            <td>Your IP address and the item you opened. Nothing is sent unless you tap</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>What our indexing service keeps</h3>
+      <p>
+        It stores a copy of public Lithosphere chain data — vaults, proposals, signers, approvals and events — which is
+        already public to anyone who reads the chain. It also stores approval signatures that signers relay through it,
+        so co-signers of the same vault can collect them. It uses your IP address only in memory, to limit how often a
+        single caller may make requests, and does not keep it in its records. It holds no account, no name, no email
+        address and no contact details, because there are no accounts.
+      </p>
+
+      <h2>4. What we do not do</h2>
+      <ul>
+        <li>No analytics, tracking, advertising, profiling or fingerprinting of any kind. The apps contain no third-party analytics or advertising software.</li>
+        <li>No sale or rent of data, and no sharing of data with data brokers or advertisers.</li>
+        <li>No accounts, so no email addresses, passwords or phone numbers are collected.</li>
+        <li>No access to your contacts, photos, camera, microphone, calendar or precise location. The mobile app requests no runtime permissions at all.</li>
+        <li>No cookies used for tracking.</li>
+      </ul>
+
+      <h2>5. The chain is public</h2>
+      <p>
+        Transactions you confirm are written to the Lithosphere blockchain. They are public, permanent and outside
+        anyone's control, including ours — they cannot be edited or deleted, by us or by you. A blockchain address is
+        pseudonymous rather than anonymous: anyone who learns that an address is yours can see its whole history. Please
+        treat an address as public information before you publish it.
+      </p>
+
+      <h2>6. Keeping it, and deleting it</h2>
+      <p>
+        Data on your device stays until you delete it: clear the app's data, or uninstall the app, and it is gone. There
+        is no account for us to delete, because we never created one. Public chain data cannot be deleted by anyone, as
+        above. To ask about data held by our indexing service, write to us at the address below.
+      </p>
+
+      <h2>7. Children</h2>
+      <p>
+        Litho Vault is not directed at children and is not intended for use by anyone under 13 (or the minimum age in
+        your country, if it is higher). We do not knowingly collect information from children.
+      </p>
+
+      <h2>8. Security</h2>
+      <p>
+        The site and every service it talks to are served over HTTPS. The apps are built so that private keys never
+        reach them. The contracts and apps have been through independent security review, and the findings — including
+        the ones still open — are published with the source code. A review covers one version at one moment and is not
+        a guarantee: the <a href="/terms">Terms of Use</a> set out what that does and does not mean.
+      </p>
+
+      <h2>9. International use</h2>
+      <p>
+        The app is available worldwide. Requests described above are handled on servers that may be in a different
+        country from you, which is inherent to using an internet service.
+      </p>
+
+      <h2>10. Changes</h2>
+      <p>
+        If this policy changes, the date at the top changes with it, and the current version is always the one published
+        at this address.
+      </p>
+
+      <h2>11. Contact</h2>
+      <p>
+        Questions about privacy, or about data held by our indexing service: <a href="mailto:privacy@lithovault.ai">privacy@lithovault.ai</a>.
+      </p>
+
+      <footer>
+        <p>
+          Litho Vault · <a href="https://lithovault.ai/">lithovault.ai</a> · This policy covers the Litho Vault apps and
+          the services they talk to, and does not cover any separate wallet you choose to connect, which has its own
+          policy. See also the <a href="/terms">Terms of Use</a>.
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

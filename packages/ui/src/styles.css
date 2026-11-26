@@ -336,6 +336,30 @@ h3 {
   border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
+/* The sidebar's About links: the store-required privacy and terms links live
+   here, in the space under the chain badge, rather than buried in a settings
+   screen. Declared ABOVE the media queries so the phone override below wins. */
+.sidebar-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sidebar-links a {
+  color: var(--sidebar-muted);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.sidebar-links a:hover,
+.sidebar-links a:focus-visible {
+  color: var(--sidebar-text);
+  text-decoration: underline;
+}
+
 .sidebar-footer .muted {
   color: var(--sidebar-muted);
 }
@@ -2151,6 +2175,20 @@ a.btn {
 
   .sidebar-footer .muted {
     display: none;
+  }
+
+  /* At this width the sidebar IS the top bar, and anything added to it makes the
+     bar taller — e2e holds it under 80px. So the About links follow the main nav:
+     out of the bar, and shown when the menu is opened. Hiding them outright would
+     put the store-required privacy link out of reach of anyone on a phone. */
+  .sidebar-links {
+    display: none;
+    margin-top: 4px;
+    padding-top: 8px;
+  }
+
+  .sidebar.menu-open .sidebar-links {
+    display: flex;
   }
 
   .brand,
