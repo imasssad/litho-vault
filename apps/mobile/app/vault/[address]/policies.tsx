@@ -90,7 +90,7 @@ function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
         {snapshot.limitedAssets.map((a) => {
           const token = limitTokens.data?.get(a.asset.toLowerCase());
           const show = (value: bigint) => (!value ? "no limit" : token ? `${formatAmount(value, token.decimals)} ${token.symbol}` : `${value} base units`);
-          return <T key={a.asset} muted mono>{`${a.asset.slice(0, 10)}… per tx ${show(a.limit.maxPerTx)}, per day ${show(a.limit.maxPerDay)}`}</T>;
+          return <T key={a.asset} muted mono>{`${a.asset.slice(0, 10)}... per tx ${show(a.limit.maxPerTx)}, per day ${show(a.limit.maxPerDay)}`}</T>;
         })}
         {canPropose && (
           <>
@@ -116,7 +116,7 @@ function PoliciesBody({ snapshot }: { snapshot: VaultSnapshot }) {
       </Card>
       <Card title="Allowed and blocked contracts" right={<Badge tone={snapshot.targetAllowlistEnabled ? "success" : "muted"}>{snapshot.targetAllowlistEnabled ? "Allow list on" : "Allow list off"}</Badge>}>
         <AddressField label="Contract" value={target} onChangeText={setTarget} />
-        {status.data && <T>{`${status.data.denied ? "Blocked · " : ""}${status.data.allowed ? "Allowed" : "Not on allow list"}`}</T>}
+        {status.data && <T>{`${status.data.denied ? "Blocked, " : ""}${status.data.allowed ? "Allowed" : "Not on allow list"}`}</T>}
         {canPropose && (
           <Row>
             <Button title="Allow" disabled={!isAnyAddress(target)} onPress={() => propose("Allow contract", () => [admin.setTargetAllowed(target.trim(), true)])} />

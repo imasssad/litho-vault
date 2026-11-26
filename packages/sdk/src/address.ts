@@ -136,7 +136,7 @@ export function displayAccount(address: string): string {
 export function shortAccount(address: string, chars = 4): string {
   const shown = displayAccount(address);
   if (!shown.startsWith(`${LITHO_ADDRESS_PREFIX}1`)) return shown;
-  return `${shown.slice(0, LITHO_ADDRESS_PREFIX.length + 1 + chars)}…${shown.slice(-chars)}`;
+  return `${shown.slice(0, LITHO_ADDRESS_PREFIX.length + 1 + chars)}...${shown.slice(-chars)}`;
 }
 
 /** The secondary form: checksummed `0x…` (either form in; anything else is returned as is). */
@@ -147,5 +147,5 @@ export function evmAddress(address: string): string {
 /** Shortened `0x1234…abcd`. */
 export function shortEvmAddress(address: string, chars = 4): string {
   const a = parseAddress(address);
-  return a ? `${a.slice(0, 2 + chars)}…${a.slice(-chars)}` : address;
+  return a ? `${a.slice(0, 2 + chars)}...${a.slice(-chars)}` : address;
 }

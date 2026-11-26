@@ -216,12 +216,12 @@ export function AddressField(props: { label: string; value: string; onChangeText
   const label = parsed ? registry.lookup(parsed)?.label : null;
   return (
     <View>
-      <Field {...props} mono placeholder="litho1… or 0x…" />
+      <Field {...props} mono placeholder="litho1... or 0x..." />
       {v !== "" && !parsed && <Text style={{ color: t.danger, fontSize: 15, marginTop: -7.5, marginBottom: 7.5 }}>Not a valid address</Text>}
       {other && (
         <Text style={[styles.mono, { color: t.muted, fontSize: 13.8, marginTop: -7.5, marginBottom: 7.5 }]}>
           {other}
-          {label ? ` · ${label}` : ""}
+          {label ? `, ${label}` : ""}
         </Text>
       )}
     </View>
@@ -409,7 +409,7 @@ export function Loading({ what = "Loading" }: { what?: string }) {
   return (
     <View style={styles.row}>
       <ActivityIndicator />
-      <T muted> {what}…</T>
+      <T muted> {what}...</T>
     </View>
   );
 }

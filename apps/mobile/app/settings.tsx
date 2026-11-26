@@ -22,7 +22,7 @@ export default function Settings() {
         <KeyValue k="AI Transaction Guard" v={c.aiGuard ? <AddressText address={c.aiGuard} full /> : "Not deployed yet"} />
         <KeyValue k="Recovery Guard" v={c.recoveryGuard ? <AddressText address={c.recoveryGuard} full /> : "Not deployed yet"} />
         <KeyValue k="Indexer" v={config.indexerUrl ?? "Not configured"} />
-        <KeyValue k="Wallet" v={session ? `${session.name}${session.address ? ` · ${displayAccount(session.address)}` : ""}` : "Not connected"} />
+        <KeyValue k="Wallet" v={session ? `${session.name}${session.address ? `, ${displayAccount(session.address)}` : ""}` : "Not connected"} />
       </Card>
       <Card title={`Known contracts and tokens (${config.knownContracts.length + config.knownTokens.length})`}>
         <T muted>Shown by name and not flagged as unknown. Built-in list: {config.ecosystemSource}.</T>
@@ -34,7 +34,7 @@ export default function Settings() {
         ))}
         {config.knownTokens.map((tk) => (
           <View key={`t-${tk.address}`} style={{ gap: 2.5 }}>
-            <T bold>{tk.name && tk.name !== tk.symbol ? `${tk.symbol} · ${tk.name}` : tk.symbol}</T>
+            <T bold>{tk.name && tk.name !== tk.symbol ? `${tk.symbol}, ${tk.name}` : tk.symbol}</T>
             <AddressText address={tk.address} />
           </View>
         ))}

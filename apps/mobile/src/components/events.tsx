@@ -42,7 +42,7 @@ export function EventRow({ event, vault, last }: { event: VaultEvent; vault: str
       </View>
       <View style={{ flex: 1, gap: 2.5 }}>
         <T>{describeEvent(event, (a) => registry.lookup(a)?.label)}</T>
-        <T muted style={{ fontSize: 15 }}>{`Block ${event.blockNumber.toLocaleString("en-US")} · ${event.transactionHash.slice(0, 10)}…`}</T>
+        <T muted style={{ fontSize: 15 }}>{`Block ${event.blockNumber.toLocaleString("en-US")}, ${event.transactionHash.slice(0, 10)}...`}</T>
       </View>
       {opensProposal ? <T style={{ color: t.primary, fontWeight: "600" }}>View</T> : null}
     </Pressable>

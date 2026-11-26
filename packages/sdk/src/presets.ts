@@ -37,7 +37,7 @@ export const SECURITY_PRESETS: Record<PresetId, SecurityPreset> = {
     targetAllowlist: false,
     aiMode: AIMode.OFF,
     recovery: { enabled: true, delay: 3 * DAY_SECONDS, window: 7 * DAY_SECONDS },
-    recommendedSigners: "3 keys on separate devices (e.g. phone, laptop, hardware wallet), plus 2–3 guardians",
+    recommendedSigners: "3 keys on separate devices (e.g. phone, laptop, hardware wallet), plus 2-3 guardians",
   },
   business: {
     id: "business",

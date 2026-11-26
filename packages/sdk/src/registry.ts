@@ -205,5 +205,5 @@ export function sanitize(value: unknown, max = 32): string {
   const s = String(value ?? "")
     .replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g, "")
     .trim();
-  return s.length > max ? `${s.slice(0, max)}…` : s || "?";
+  return s.length > max ? `${s.slice(0, max)}...` : s || "?";
 }

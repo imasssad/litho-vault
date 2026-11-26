@@ -36,8 +36,8 @@ export default function Overview() {
           </Card>
           <Card title="Protection">
             <T>{`Threshold ${s.threshold} of ${s.counts.humans} humans, at least ${s.minHumanApprovals} human`}</T>
-            <T>{`Timelock: ${formatDuration(s.defaultDelay)} · Allow list: ${s.targetAllowlistEnabled ? "on" : "off"}`}</T>
-            <T>{`AI guard: ${AI_MODE_LABEL[s.aiConfig.mode]} · Recovery: ${s.recoveryConfig.enabled ? "on" : "off"}`}</T>
+            <T>{`Timelock: ${formatDuration(s.defaultDelay)}, Allow list: ${s.targetAllowlistEnabled ? "on" : "off"}`}</T>
+            <T>{`AI guard: ${AI_MODE_LABEL[s.aiConfig.mode]}, Recovery: ${s.recoveryConfig.enabled ? "on" : "off"}`}</T>
             <T>{`Emergency freeze: ${describeFreeze(s.freeze, s.blockTimestamp)}`}</T>
           </Card>
           <Card title="Open proposals" right={<Button title="New transaction" kind="primary" onPress={() => router.push(`/vault/${address}/new`)} />}>

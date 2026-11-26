@@ -5,8 +5,8 @@ const SENDER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 
 describe("describeEvent", () => {
   it("shows deposits in LITHO with a short sender, from the chain or the indexer", () => {
-    expect(describeEvent({ name: "Deposit", args: { sender: SENDER, amount: 25n * 10n ** 18n } })).toBe("Received 25 LITHO from litho17w0a…h4mh");
-    expect(describeEvent({ name: "Deposit", args: { sender: SENDER.toLowerCase(), amount: "1500000000000000000" } })).toBe("Received 1.5 LITHO from litho17w0a…h4mh");
+    expect(describeEvent({ name: "Deposit", args: { sender: SENDER, amount: 25n * 10n ** 18n } })).toBe("Received 25 LITHO from litho17w0a...h4mh");
+    expect(describeEvent({ name: "Deposit", args: { sender: SENDER.toLowerCase(), amount: "1500000000000000000" } })).toBe("Received 1.5 LITHO from litho17w0a...h4mh");
   });
 
   it("uses address-book labels when given", () => {

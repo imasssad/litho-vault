@@ -36,7 +36,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
     <View style={{ flex: 1, backgroundColor: "#080809", justifyContent: "center", padding: 28 }}>
       <Text style={{ color: "#f0f0f4", fontSize: 20, fontWeight: "800", marginBottom: 12 }}>Something went wrong</Text>
       <Text style={{ color: "#9696aa", fontSize: 13, lineHeight: 19, marginBottom: 18 }}>
-        No vault or key is affected — this app holds neither. Screenshot the diagnostic below and send it to support, then tap Try again.
+        No vault or key is affected - this app holds neither. Screenshot the diagnostic below and send it to support, then tap Try again.
       </Text>
       <ScrollView style={{ maxHeight: 280 }}>
         <Text selectable style={{ color: "#f87171", fontFamily: "monospace", fontSize: 11, lineHeight: 16 }}>

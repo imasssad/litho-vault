@@ -2,6 +2,10 @@ import { router, usePathname } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+// The per-set entry point, NOT "@expo/vector-icons": the root import pulls
+// every icon font Expo ships, which added about 3.4 MB of fonts to the bundle
+// for the one set used here. This ships Ionicons alone (390 KB).
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTheme } from "./ui";
 
 /**
@@ -43,13 +47,21 @@ export function tabBarBottom(insetBottom: number): number {
   return insetBottom + 8;
 }
 
-/** The five destinations. Everything else is reached from "More". */
+/**
+ * The five destinations. Everything else is reached from "More".
+ *
+ * Each carries an Ionicons name and its filled counterpart: the active tab
+ * uses the solid glyph and the rest the outline, which is how a native tab bar
+ * reads at a glance — the label alone makes every tab look equally selected.
+ * Outline/filled pairs come from @expo/vector-icons, the set Expo ships, so
+ * this adds a font rather than a native module.
+ */
 const TABS = [
-  ["", "Overview"],
-  ["/proposals", "Proposals"],
-  ["/new", "New"],
-  ["/signers", "Signers"],
-  ["/more", "More"],
+  ["", "Overview", "home-outline", "home"],
+  ["/proposals", "Proposals", "document-text-outline", "document-text"],
+  ["/new", "New", "add-circle-outline", "add-circle"],
+  ["/signers", "Signers", "people-outline", "people"],
+  ["/more", "More", "ellipsis-horizontal-outline", "ellipsis-horizontal"],
 ] as const;
 
 /** The sections that live behind "More", so that tab lights up on them too. */
@@ -121,7 +133,7 @@ export function VaultTabBar({ address }: { address: string }) {
             }}
           />
         )}
-        {TABS.map(([suffix, label], i) => {
+        {TABS.map(([suffix, label, icon, iconActive], i) => {
           const on = i === active;
           return (
             <Pressable
@@ -135,14 +147,15 @@ export function VaultTabBar({ address }: { address: string }) {
               // Proposals → Overview must not build a back stack three deep.
               onPress={() => router.replace(`/vault/${address}${suffix}`)}
               style={({ pressed }) => [
-                { flex: 1, alignItems: "center", justifyContent: "center" },
+                { flex: 1, alignItems: "center", justifyContent: "center", gap: 3 },
                 pressed && { opacity: 0.6 },
               ]}
             >
+              <Ionicons name={on ? iconActive : icon} size={21} color={on ? t.primary : t.muted} />
               <Text
                 numberOfLines={1}
                 style={{
-                  fontSize: 11.5,
+                  fontSize: 10.5,
                   letterSpacing: -0.1,
                   fontWeight: on ? "700" : "600",
                   color: on ? t.primary : t.muted,

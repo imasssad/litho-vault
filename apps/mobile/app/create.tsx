@@ -104,7 +104,7 @@ export default function Create() {
         )}
       </Card>
       <Card title="Approvals">
-        <Field label={`Threshold (1–${Math.max(1, humans)})`} value={threshold} onChangeText={setThreshold} keyboardType="numeric" />
+        <Field label={`Threshold (1-${Math.max(1, humans)})`} value={threshold} onChangeText={setThreshold} keyboardType="numeric" />
         <Field label="Minimum human approvals" value={minHuman} onChangeText={setMinHuman} keyboardType="numeric" />
         {predicted.data && (
           <View>

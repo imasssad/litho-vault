@@ -232,7 +232,7 @@ export function useTransaction() {
           sessionNow.current = flag(sessionNow.current);
           setSession(flag);
         }
-        setState({ pending: `${label} — waiting for confirmation`, error: null, lastHash: tx.hash });
+        setState({ pending: `${label} - waiting for confirmation`, error: null, lastHash: tx.hash });
         const receipt = await tx.wait();
         if (!receipt || receipt.status !== 1) throw new Error("The transaction failed on-chain");
         setState({ pending: null, error: null, lastHash: tx.hash });

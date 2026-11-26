@@ -21,7 +21,7 @@ export function draftId(): string {
 function address(value: string, label: string): string {
   const v = value.trim();
   const a = parseAddress(v);
-  if (!a) throw new Error(`${label}: enter a valid address (litho1… or 0x…)`);
+  if (!a) throw new Error(`${label}: enter a valid address (litho1... or 0x...)`);
   return a;
 }
 

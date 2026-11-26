@@ -297,7 +297,7 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
     });
     if (!inner.signature) {
       base.summary = `Unknown Lithic function on ${contractName}`;
-      warn("danger", "lithic-unknown-selector", `This call runs a Lithic function this build does not know (selector ${inner.selector.slice(0, 10)}…). A Lithic selector is the full keccak of its signature, so the name cannot be recovered from it: ask the contract's authors what ${inner.selector.slice(0, 10)}… does before approving.`);
+      warn("danger", "lithic-unknown-selector", `This call runs a Lithic function this build does not know (selector ${inner.selector.slice(0, 10)}...). A Lithic selector is the full keccak of its signature, so the name cannot be recovered from it: ask the contract's authors what ${inner.selector.slice(0, 10)}... does before approving.`);
       return base;
     }
     base.decoded = true;
@@ -314,7 +314,7 @@ export async function decodeCall(call: Call, index: number, ctx: DecodeContext):
       if (spend.kind === "approval") {
         base.kind = "lithic-approval";
         base.summary = asset ? `Allow ${who} to spend ${amountShown} from this vault` : `Allow ${who} to spend ${amountShown} ${contractName} from this vault`;
-        warn("danger", "lithic-approval", "This grants an allowance over a Lithic token. It is spent later, by that account, in a transaction this vault never sees — and Lithic has no permit or expiry, so it stands until it is set back to zero.");
+        warn("danger", "lithic-approval", "This grants an allowance over a Lithic token. It is spent later, by that account, in a transaction this vault never sees - and Lithic has no permit or expiry, so it stands until it is set back to zero.");
       } else {
         base.kind = "lithic-transfer";
         base.summary = asset ? `Send ${amountShown} to ${who}` : `Send ${amountShown} ${contractName} to ${who}`;
@@ -641,7 +641,7 @@ function describeAdmin(fn: AdminFunction, v: Result, ctx: DecodeContext): string
       // Level 2 is the one a reviewer has to weigh: it says this agent's per-asset caps and daily
       // budget do not bound what that target can move (Autha LVT-01).
       return level >= 2
-        ? `Allow agent ${a(0)} to call ${a(1)} with ANY calldata — its asset limits will not bound what ${a(1)} moves`
+        ? `Allow agent ${a(0)} to call ${a(1)} with ANY calldata - its asset limits will not bound what ${a(1)} moves`
         : `Allow agent ${a(0)} to call ${a(1)}`;
     }
     case "setAgentSelector":
@@ -667,7 +667,7 @@ function describeAdmin(fn: AdminFunction, v: Result, ctx: DecodeContext): string
     case "configureFreeze":
       return describeFreezeCall("setConfig", v, ctx)!;
     case "approveHash":
-      return `${v[1] ? "Sign" : "Withdraw signature of"} hash ${String(v[0]).slice(0, 18)}… as this vault (EIP-1271)`;
+      return `${v[1] ? "Sign" : "Withdraw signature of"} hash ${String(v[0]).slice(0, 18)}... as this vault (EIP-1271)`;
     case "cancel":
       return `Cancel proposal #${display(v[0])}`;
   }
@@ -760,7 +760,7 @@ function adminWarnings(fn: AdminFunction, v: Result): Omit<Warning, "callIndex">
         level: "danger",
         code: "vault-upgrade",
         message:
-          "REPLACES THE VAULT'S CODE: every rule this vault enforces — signers, limits, delays, the freeze — will be whatever the new implementation says. Verify the address against a published release before approving. The vault's address does not change.",
+          "REPLACES THE VAULT'S CODE: every rule this vault enforces - signers, limits, delays, the freeze - will be whatever the new implementation says. Verify the address against a published release before approving. The vault's address does not change.",
       });
       break;
     case "setImplementationRegistry":

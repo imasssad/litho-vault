@@ -92,7 +92,7 @@ describe("wallet errors", () => {
     Object.assign(new Error("could not coalesce error"), { code: "UNKNOWN_ERROR", shortMessage: "could not coalesce error", error, payload: { method: "eth_sendTransaction" } });
 
   it("shows the wallet's own message instead of \"could not coalesce error\"", () => {
-    const busy = "Another request is already waiting in the Thanos popup — approve or reject it first.";
+    const busy = "Another request is already waiting in the Thanos popup - approve or reject it first.";
     expect(describeError(coalesced({ code: -32002, message: busy }))).toBe(busy);
     expect(describeError(coalesced({ code: 4001, message: "User rejected the request" }))).toBe("Request rejected in the wallet");
   });

@@ -34,7 +34,7 @@ const HOLDS: readonly CreationHold[] = [
     chainId: 9005,
     factory: "0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7",
     reason:
-      "New vaults are paused on this release while its security review finishes. The contracts are deployed and verified, and vaults that already exist are unaffected — this withholds new custody, nothing else.",
+      "New vaults are paused on this release while its security review finishes. The contracts are deployed and verified, and vaults that already exist are unaffected - this withholds new custody, nothing else.",
     lifts: "The next release, once the reviewer has verified the fixes it carries.",
   },
 ];

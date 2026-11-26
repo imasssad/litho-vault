@@ -95,7 +95,7 @@ export async function signAssessment(
   configEpoch: bigint,
   assessment: AIAssessment,
 ): Promise<Hex> {
-  if (assessment.riskScore < 0 || assessment.riskScore > MAX_RISK_SCORE) throw new Error("Risk score must be 0–10000");
+  if (assessment.riskScore < 0 || assessment.riskScore > MAX_RISK_SCORE) throw new Error("Risk score must be 0-10000");
   const typed = assessmentTypedData(chainId, aiGuard, account, proposalId, callsHash, configEpoch, assessment);
   return attester.signTypedData(typed.domain, typed.types, typed.message);
 }

@@ -163,7 +163,10 @@ describe("calldata decoding", () => {
   it("strips control and bidirectional characters from token metadata", () => {
     expect(sanitize("US‮DC")).toBe("USDC");
     expect(sanitize("\u0000")).toBe("?");
-    expect(sanitize("x".repeat(50))).toHaveLength(33);
+    // 32 characters of content plus the "..." marker. The marker grew from one
+    // character to three when the typographic ellipsis went; the CONTENT budget,
+    // which is what caps an untrusted token name, is unchanged at 32.
+    expect(sanitize("x".repeat(50))).toHaveLength(35);
   });
 });
 

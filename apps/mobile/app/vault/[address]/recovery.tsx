@@ -43,8 +43,8 @@ function RecoveryBody({ snapshot }: { snapshot: VaultSnapshot }) {
             {enabled && (
               <>
                 <Field label="Guardian approvals needed" value={threshold} onChangeText={setThreshold} keyboardType="numeric" />
-                <Field label="Delay (1–90 days)" value={delay} onChangeText={setDelay} />
-                <Field label="Window to execute (1–90 days)" value={window_} onChangeText={setWindow} />
+                <Field label="Delay (1-90 days)" value={delay} onChangeText={setDelay} />
+                <Field label="Window to execute (1-90 days)" value={window_} onChangeText={setWindow} />
               </>
             )}
             <Button
@@ -93,7 +93,7 @@ function RecoveryBody({ snapshot }: { snapshot: VaultSnapshot }) {
               <AddressText address={r.oldSigner} />
               <T muted>with</T>
               <AddressText address={r.newSigner} />
-              <T muted>{`${formatTimestamp(r.executeAfter)} – ${formatTimestamp(r.expiresAt)}`}</T>
+              <T muted>{`${formatTimestamp(r.executeAfter)} - ${formatTimestamp(r.expiresAt)}`}</T>
               <Row>
                 {open && role === "guardian" && <Button title="Approve" onPress={() => void run("Approve recovery", (s) => guard(s).approve(snapshot.address, r.id))} />}
                 {state === "ready" && session?.address && <Button title="Execute" kind="primary" onPress={() => void run("Execute recovery", (s) => guard(s).execute(snapshot.address, r.id))} />}
