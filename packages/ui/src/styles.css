@@ -2446,3 +2446,26 @@ a.btn {
     -webkit-backdrop-filter: none;
   }
 }
+
+/* The sidebar's About links: the store-required privacy link lives here, in the
+   empty space under the chain badge, rather than buried in a settings screen. */
+.sidebar-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sidebar-links a {
+  color: var(--sidebar-muted);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.sidebar-links a:hover,
+.sidebar-links a:focus-visible {
+  color: var(--sidebar-text);
+  text-decoration: underline;
+}
