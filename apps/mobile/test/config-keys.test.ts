@@ -125,7 +125,9 @@ describe("the mobile env list mirrors what app-core reads", () => {
  * no test builds the app with CI's environment. This one reads the workflow.
  */
 describe("the mobile build gets a WalletConnect project id", () => {
-  const workflow = readFileSync(`${new URL(".", import.meta.url).pathname}../../../.github/workflows/platform-builds.yml`, "utf8");
+  // `here`, not new URL(...).pathname: on Windows that yields "/D:/My%20Projects/..."
+  // and reads as "D:\D:\My%20Projects\...". Same trap as the fixture path above.
+  const workflow = readFileSync(path.join(here, "..", "..", "..", ".github", "workflows", "platform-builds.yml"), "utf8");
 
   const line = (name: string): string => {
     const found = workflow.split("\n").find((l) => l.trim().startsWith(`${name}:`));
@@ -142,8 +144,29 @@ describe("the mobile build gets a WalletConnect project id", () => {
     ).toMatch(/\|\|\s*'[0-9a-f]{32}'/);
   });
 
+  const idOf = (l: string) => l.match(/\|\|\s*'([0-9a-f]{32})'/)?.[1];
+
   it("gives the web and mobile builds the same id, so the two cannot drift apart", () => {
-    const idOf = (l: string) => l.match(/\|\|\s*'([0-9a-f]{32})'/)?.[1];
     expect(idOf(line("EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID"))).toBe(idOf(line("VITE_WALLETCONNECT_PROJECT_ID")));
+  });
+
+  it("gives an EAS build the same id, which the workflow cannot do for it", () => {
+    // The fallback above only reaches artifacts GitHub Actions builds. An
+    // `eas build` runs on Expo's servers and never reads that file; it takes env
+    // from eas.json or the EAS dashboard. The APK and the AAB are what actually
+    // reach a phone and the Play Store, so they need their own copy — and a third
+    // copy of a value is a third thing that can drift.
+    const eas = JSON.parse(readFileSync(path.join(here, "..", "eas.json"), "utf8")) as {
+      build: Record<string, { extends?: string; env?: Record<string, string> }>;
+    };
+    const easId = eas.build.base?.env?.EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID;
+    expect(easId, "eas.json's base profile must set EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID").toBeDefined();
+    expect(easId, "an EAS build would hand users a different project id than CI does").toBe(
+      idOf(line("EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID")),
+    );
+    // Every profile that produces something installable has to inherit it.
+    for (const profile of ["preview", "production"]) {
+      expect(eas.build[profile]?.extends, `the ${profile} profile must extend base, or its build ships without the id`).toBe("base");
+    }
   });
 });
