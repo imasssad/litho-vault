@@ -385,7 +385,7 @@ export async function verifyMigration(source: LithoVault, target: LithoVault, pr
 /** A readable checklist of the plan, for the signers. */
 export function describeMigration(plan: MigrationPlan): string {
   const lines = [
-    `# Vault migration ${plan.source} → ${plan.target}`,
+    `# Vault migration ${plan.source} -> ${plan.target}`,
     "",
     `Chain ${plan.chainId}, read at block ${plan.block}. Re-plan right before proposing: balances and settings may change.`,
     "",

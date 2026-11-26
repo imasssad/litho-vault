@@ -65,7 +65,7 @@ describe("vault creation", () => {
 });
 
 describe("proposal lifecycle", () => {
-  it("moves PENDING → READY → EXECUTED and matches the lens at every step", async () => {
+  it("moves PENDING -> READY -> EXECUTED and matches the lens at every step", async () => {
     const { vault } = await createVault(keys(1, 2, 3), 2, 1, parseEther("3"));
     const dest = randomWallet().address;
     const receipt = await (await vault.withSigner(alice).propose([callBuilders.native(dest, parseEther("1"))])).wait();

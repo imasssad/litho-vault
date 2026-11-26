@@ -2,16 +2,25 @@ import { router } from "expo-router";
 import { Pressable, View } from "react-native";
 import { useApp } from "@litho-vault/app-core";
 import { describeEvent, eventCategory, type VaultEvent } from "@litho-vault/sdk";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { T, useTheme } from "./ui";
 
-const ICONS: Record<ReturnType<typeof eventCategory>, string> = {
-  funds: "↓",
-  proposals: "✎",
-  signers: "◉",
-  policy: "⛨",
-  recovery: "↺",
-  agents: "◆",
-  other: "•",
+/**
+ * Icon per event category.
+ *
+ * These were single text glyphs - a shield, a pencil, a circled dot. The app
+ * draws with Satoshi, which carries none of them, so Android rendered tofu
+ * boxes in the timeline. They are Ionicons now, from the font the bottom bar
+ * already ships, so they cost nothing extra and actually look like icons.
+ */
+const ICONS: Record<ReturnType<typeof eventCategory>, keyof typeof Ionicons.glyphMap> = {
+  funds: "arrow-down-circle",
+  proposals: "create",
+  signers: "people",
+  policy: "shield-checkmark",
+  recovery: "refresh-circle",
+  agents: "hardware-chip",
+  other: "ellipse",
 };
 
 /** One event as a timeline row, as in the web app. Tapping a proposal event opens it. */
@@ -36,9 +45,7 @@ export function EventRow({ event, vault, last }: { event: VaultEvent; vault: str
       style={{ flexDirection: "row", alignItems: "center", gap: 15, paddingVertical: 12.5, borderBottomWidth: last ? 0 : 1, borderColor: t.border }}
     >
       <View style={{ width: 42.7, height: 42.7, borderRadius: 12.5, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
-        <T bold style={{ color: fg }}>
-          {ICONS[category]}
-        </T>
+        <Ionicons name={ICONS[category]} size={21} color={fg} />
       </View>
       <View style={{ flex: 1, gap: 2.5 }}>
         <T>{describeEvent(event, (a) => registry.lookup(a)?.label)}</T>

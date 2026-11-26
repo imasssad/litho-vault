@@ -107,7 +107,7 @@ const DESCRIPTIONS: Record<string, (a: Record<string, unknown>, ad: (v: unknown)
   SignerReplaced: (a, ad) => `Signer ${ad(a.oldSigner)} replaced by ${ad(a.newSigner)}`,
   ThresholdChanged: (a) => `Threshold changed to ${a.threshold}`,
   MinHumanApprovalsChanged: (a) => `Human minimum changed to ${a.minHumanApprovals}`,
-  ConfigurationChanged: (a) => `Configuration epoch ${a.previousEpoch} → ${a.newEpoch}`,
+  ConfigurationChanged: (a) => `Configuration epoch ${a.previousEpoch} -> ${a.newEpoch}`,
   DefaultDelaySet: (a) => `Default timelock set to ${duration(a.delay)}`,
   SelfCallDelaySet: (a) => `Timelock for ${a.selector} set to ${duration(a.delay)}`,
   AssetLimitSet: (a, ad) => `Limits for ${ad(a.asset)} set`,

@@ -65,7 +65,13 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], pollMs?: 
   useEffect(() => {
     if (!pollMs) return;
     let timer: ReturnType<typeof setInterval> | undefined;
-    const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+    // `typeof document`, never a bare `document?.`: optional chaining guards a
+    // null VALUE, not an undeclared BINDING. React Native declares no `document`
+    // at all, so evaluating the identifier throws ReferenceError before `?.` is
+    // ever reached — which is what crashed the Android app on first render, from
+    // inside this effect. Resolved once here so there is one guarded reference.
+    const doc: Document | undefined = typeof document === "undefined" ? undefined : document;
+    const hidden = () => doc?.visibilityState === "hidden";
     const start = () => {
       if (timer === undefined && !hidden()) timer = setInterval(reload, pollMs);
     };
@@ -83,10 +89,10 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], pollMs?: 
       }
     };
     start();
-    document?.addEventListener?.("visibilitychange", onVisibility);
+    doc?.addEventListener("visibilitychange", onVisibility);
     return () => {
       stop();
-      document?.removeEventListener?.("visibilitychange", onVisibility);
+      doc?.removeEventListener("visibilitychange", onVisibility);
     };
   }, [pollMs, reload]);
 
