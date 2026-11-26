@@ -310,10 +310,10 @@ function Shell({ platform }: { platform: PlatformOptions }) {
             {config.chain.name.slice(chainFamily.length)}
           </span>
           <span className="muted small">Chain {config.chain.id}</span>
-          {/* Website only. The policy is published for the store listings, and the
-              site is where it belongs; the packaged clients deliberately do not carry
-              it. It is a plain page served outside the app bundle — a real link, not
-              a route — so it opens with no wallet and no JavaScript. */}
+          {/* Website only. Google Play and the App Store need a privacy policy
+              reachable from the site, and the packaged clients deliberately do not
+              carry it. Both are plain pages served outside the app bundle — real
+              links, not routes — so they open with no wallet and no JavaScript. */}
           {platform.name === "web" && (
             <nav className="sidebar-links" aria-label="About">
               <a href="/privacy" target="_blank" rel="noreferrer noopener" data-testid="privacy-link">
