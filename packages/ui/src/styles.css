@@ -336,8 +336,9 @@ h3 {
   border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
-/* The sidebar's About links: the store-required privacy link lives here, in the
-   empty space under the chain badge, rather than buried in a settings screen. */
+/* The sidebar's About links: the store-required privacy and terms links live
+   here, in the space under the chain badge, rather than buried in a settings
+   screen. Declared ABOVE the media queries so the phone override below wins. */
 .sidebar-links {
   display: flex;
   flex-wrap: wrap;

@@ -1,22 +1,6 @@
 {
-  "comment": "High/critical advisories accepted for a limited time because no fixed version exists. Each entry needs an owner, a reason, the dependency paths it is reachable by, and an expiry; after the expiry CI fails again. `paths` is derived from package-lock.json and checked by scripts/audit-reachability.mjs \u2014 one chain per workspace and immediate dependent, so a new path into shipped code fails CI rather than sitting behind an out-of-date sentence \u2014 run it with --print to refresh them. Remove an entry as soon as a fixed release is available.",
+  "comment": "High/critical advisories accepted for a limited time because no fixed version exists. Each entry needs an owner, a reason, the dependency paths it is reachable by, and an expiry; after the expiry CI fails again. `paths` is derived from package-lock.json and checked by scripts/audit-reachability.mjs — one chain per workspace and immediate dependent, so a new path into shipped code fails CI rather than sitting behind an out-of-date sentence — run it with --print to refresh them. Remove an entry as soon as a fixed release is available.",
   "exceptions": [
-    {
-      "advisory": "GHSA-mrhx-c7xc-m3w5",
-      "package": "zod",
-      "reason": "Memory exhaustion when validating oversized constrained collections. Fixed only in zod 4.6.6; the dependents pin zod 3 (latest 3.25.76, affected). Reachable two ways, both build-time or unused: the mobile app's Expo CLI, and \u2014 recorded here after Autha R2-07, because the previous reason understated it \u2014 through the shipped @litho-vault/walletconnect package, as abitype's optional zod peer integration under @walletconnect/utils > ox. That second route reaches every workspace that depends on walletconnect (web, ui, extension, mobile), which the paths below now spell out; the earlier record named only walletconnect itself because npm's deduplicated tree printed it once. Nothing imports abitype/zod, and the string `ZodError` appears in none of the built web, extension or desktop artifacts, which is the claim that matters for custody. The mobile bundle was not checked for it; the entry below records what Autha found there for the one package that is runtime-reachable. Re-verified 2026-11-15: still no non-breaking fixed release reachable from the pinned dependents.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/extension > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/utils > ox > abitype > zod",
-        "@litho-vault/mobile > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/utils > ox > abitype > zod",
-        "@litho-vault/mobile > expo > @expo/cli > zod",
-        "@litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/utils > ox > abitype > zod",
-        "@litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/utils > ox > abitype > zod",
-        "@litho-vault/web > @litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/utils > ox > abitype > zod"
-      ],
-      "verified": "2026-11-15"
-    },
     {
       "advisory": "GHSA-86w9-cpqp-85rv",
       "package": "node-forge",
@@ -116,7 +100,7 @@
     {
       "advisory": "GHSA-qr28-fpjm-wq7f",
       "package": "decode-uri-component",
-      "reason": "Denial of service via quadratic replacement of percent-encoded runs. Reached through expo-router's query-string dependency, pinned at 0.2.2; fixed in 0.5.1, and a root npm override is still not applied by npm in this workspace even from a clean lockfile, so it stays blocked on expo-router's own pin. RUNTIME-REACHABLE IN THE MOBILE APP: corrected after Autha LVT-06. expo-router parses incoming URLs with it, so it is in the mobile bundle and on the path that handles thanosmultisig:// deep links \u2014 not build-time tooling, which is what the earlier reason implied. A crafted deep link is therefore a denial-of-service input against the mobile app: it cannot move funds or forge a signature, and every transaction still goes through the review screen and the wallet, but a long enough percent-encoded run can hang the parse. Not in the web, extension or desktop artifacts, which do not use expo-router.",
+      "reason": "Denial of service via quadratic replacement of percent-encoded runs. Reached through expo-router's query-string dependency, pinned at 0.2.2; fixed in 0.5.1, and a root npm override is still not applied by npm in this workspace even from a clean lockfile, so it stays blocked on expo-router's own pin. RUNTIME-REACHABLE IN THE MOBILE APP: corrected after Autha LVT-06. expo-router parses incoming URLs with it, so it is in the mobile bundle and on the path that handles thanosmultisig:// deep links — not build-time tooling, which is what the earlier reason implied. A crafted deep link is therefore a denial-of-service input against the mobile app: it cannot move funds or forge a signature, and every transaction still goes through the review screen and the wallet, but a long enough percent-encoded run can hang the parse. Not in the web, extension or desktop artifacts, which do not use expo-router.",
       "expires": "2026-12-11",
       "owner": "imasssad",
       "paths": [

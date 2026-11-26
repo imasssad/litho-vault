@@ -29,6 +29,8 @@ apps/web/e2e/.state.json
 apps/extension/e2e/.state.json
 apps/desktop/dist-electron/
 apps/mobile/dist-export/
+# `expo export --platform web`, used to render the app for store screenshots.
+apps/mobile/dist-web/
 apps/mobile/expo-env.d.ts
 packages/contracts/conformance/report/
 deployments/rehearsal/local-*
