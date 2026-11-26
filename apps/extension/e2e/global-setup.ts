@@ -20,7 +20,10 @@ function artifact(file: string) {
 
 export default async function globalSetup() {
   const rpcUrl = `http://127.0.0.1:${RPC_PORT}`;
-  const node = spawn("npx", ["hardhat", "node", "--port", String(RPC_PORT)], { cwd: contractsDir, stdio: "ignore" });
+  // `shell` on Windows: npx is npx.cmd, and since the CVE-2024-27980 fix Node
+  // refuses to spawn a .cmd without a shell. Every argument below is a literal,
+  // so concatenation by the shell carries nothing a caller could influence.
+  const node = spawn("npx", ["hardhat", "node", "--port", String(RPC_PORT)], { shell: process.platform === "win32", cwd: contractsDir, stdio: "ignore" });
   for (let i = 0; ; i++) {
     try {
       const res = await fetch(rpcUrl, { method: "POST", headers: { "content-type": "application/json" }, body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' });
@@ -64,7 +67,7 @@ export default async function globalSetup() {
     VITE_DEPLOY_BLOCK: "0",
     VITE_THANOS_APP_ORIGIN: APP_ORIGIN,
   };
-  execFileSync("npx", ["vite", "build"], { cwd: extDir, env, stdio: "inherit" });
+  execFileSync("npx", ["vite", "build"], { shell: process.platform === "win32", cwd: extDir, env, stdio: "inherit" });
   execFileSync("node", ["scripts/manifest.mjs"], { cwd: extDir, env, stdio: "inherit" });
   writeFileSync(path.join(here, ".state.json"), JSON.stringify({ rpcUrl, factory }));
   // Stand-ins for the Thanos web app (4174, the allowed origin) and an unrelated site (4175).

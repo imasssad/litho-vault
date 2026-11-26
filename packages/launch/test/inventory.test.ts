@@ -7,7 +7,7 @@
 // the SUPERSEDED one. A tool that read the newest deployment record would find an empty chain and
 // report it cheerfully.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { HDNodeWallet, JsonRpcProvider, id, parseEther } from "ethers";
@@ -53,10 +53,13 @@ function inventory(records: string[]) {
   const dirOfRun = mkdtempSync(path.join(tmpdir(), "litho-inv-records-"));
   for (const r of records) {
     const name = path.basename(r);
-    execFileSync("cp", [r, path.join(dirOfRun, name)]);
+    // copyFileSync, not `cp`: Windows has no cp, and execFileSync does not
+    // go through a shell that could provide one.
+    copyFileSync(r, path.join(dirOfRun, name));
   }
   const out = path.join(dirOfRun, "inventory.json");
   const stdout = execFileSync("npx", ["tsx", "bin/inventory.ts"], {
+    shell: process.platform === "win32",
     cwd: path.join(REPO_ROOT, "packages/launch"),
     encoding: "utf8",
     env: { ...process.env, NETWORK: "local", RPC_URL: node.url, CHAIN_ID: "31337", DEPLOYMENTS_DIR: dirOfRun, OUT: out },

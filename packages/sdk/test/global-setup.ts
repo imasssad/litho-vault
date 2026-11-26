@@ -37,7 +37,10 @@ async function waitForNode(url: string, timeoutMs = 60_000) {
 
 export default async function setup(project: TestProject) {
   const url = `http://127.0.0.1:${PORT}`;
-  node = spawn("npx", ["hardhat", "node", "--port", String(PORT)], { cwd: contractsDir, stdio: "ignore" });
+  // `shell` on Windows: npx is npx.cmd, and since the CVE-2024-27980 fix Node
+  // refuses to spawn a .cmd without a shell. Every argument below is a literal,
+  // so concatenation by the shell carries nothing a caller could influence.
+  node = spawn("npx", ["hardhat", "node", "--port", String(PORT)], { shell: process.platform === "win32", cwd: contractsDir, stdio: "ignore" });
   await waitForNode(url);
 
   const provider = new JsonRpcProvider(url, undefined, { staticNetwork: true, batchMaxCount: 1 });
