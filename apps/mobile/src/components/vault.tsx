@@ -29,7 +29,7 @@ export function VaultScreen({ address, children }: { address: string; children: 
             <T bold style={{ fontSize: 25.1 }}>
               {saved?.name ?? "Vault"}
             </T>
-            <AddressText address={address} noIcon />
+            <AddressText address={address} noIcon noLabel />
           </View>
         </View>
         {snapshot.data && (
