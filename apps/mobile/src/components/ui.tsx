@@ -15,6 +15,7 @@ import {
   type ProposalState,
   type SignerType,
   type Warning,
+  type CreationHold,
 } from "@litho-vault/sdk";
 
 /** Every size is 1.254x the Thanos base (10% larger, 20% more, then 5% smaller), as in the web app's stylesheet. */
@@ -363,6 +364,27 @@ export function Choice<V extends string | number>({ options, value, onChange }: 
 }
 
 /** Until the vault factory is deployed on this chain, nothing can be created or found: say so plainly. */
+/**
+ * Shown in place of the create-vault form while new custody is withheld on
+ * this release (sdk: vaultCreationHold). Separate from NotDeployedNotice: the
+ * contracts here are deployed and working, so saying "not deployed" would be
+ * false, and saying nothing would leave a form that fails at the last step.
+ */
+export function CreationHeldNotice({ hold }: { hold: CreationHold }) {
+  const { config } = useApp();
+  const t = useTheme();
+  return (
+    <View testID="creation-held" style={[styles.card, { backgroundColor: t.infoBg, borderColor: t.info }]}>
+      <Text style={{ color: t.info, fontWeight: "700", fontSize: 18.8, fontFamily: BRAND }}>New vaults are paused on {config.chain.name}</Text>
+      <Text style={{ color: t.text, fontSize: 17.6, fontFamily: BRAND }}>{hold.reason}</Text>
+      <Text style={{ color: t.text, fontSize: 17.6, fontFamily: BRAND }}>When this lifts: {hold.lifts}</Text>
+      <Text style={{ color: t.muted, fontSize: 17.6, fontFamily: BRAND }}>
+        Vaults you already have keep working: open, propose, approve and execute are all unaffected.
+      </Text>
+    </View>
+  );
+}
+
 export function NotDeployedNotice() {
   const { config, session } = useApp();
   const t = useTheme();
