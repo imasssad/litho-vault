@@ -42,7 +42,10 @@ env:
   VITE_KNOWN_CONTRACTS: ${{ vars.KNOWN_CONTRACTS }}
   VITE_DEPLOY_BLOCK: ${{ vars.DEPLOY_BLOCK }}
   VITE_INDEXER_URL: ${{ vars.INDEXER_URL }}
-  VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
+  # Falls back to the same project the production compose file defaults to
+  # (deploy/production/docker-compose.yml). Without a project id the relay
+  # refuses the connection, so a build with none ships with WalletConnect dead.
+  VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID || '6d05d9a84112ca2f7c1bb77a76a18c81' }}
   VITE_THANOS_APP_ORIGIN: ${{ vars.THANOS_APP_ORIGIN || 'https://multisig.thanos.fi' }}
   EXPO_PUBLIC_CHAIN_ID: ${{ vars.CHAIN_ID || '9005' }}
   EXPO_PUBLIC_RPC_URL: ${{ vars.RPC_URL || 'https://rpc-mainnet.litho.ai' }}
@@ -56,7 +59,11 @@ env:
   EXPO_PUBLIC_KNOWN_CONTRACTS: ${{ vars.KNOWN_CONTRACTS }}
   EXPO_PUBLIC_DEPLOY_BLOCK: ${{ vars.DEPLOY_BLOCK }}
   EXPO_PUBLIC_INDEXER_URL: ${{ vars.INDEXER_URL }}
-  EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
+  # The Android and iOS bundles had NO fallback while the web build did, so an
+  # unset repository variable left WalletConnect working on the site and dead
+  # in both apps — the connect button disabled, reading "not configured for
+  # this build". Same default as above.
+  EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID || '6d05d9a84112ca2f7c1bb77a76a18c81' }}
 
 jobs:
   web:

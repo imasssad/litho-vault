@@ -33,7 +33,16 @@ async function createWindow() {
     minHeight: 620,
     title: "Litho Vault",
     show: false,
-    backgroundColor: "#080809",
+    // macOS draws native vibrancy UNDER the window, which only shows through
+    // where the page is translucent — the renderer opts in by setting
+    // html[data-platform="darwin"], and packages/ui styles the shell against
+    // it. The transparent backgroundColor is what lets the effect reach the
+    // glass; on every other platform the window stays solid, because X11 and
+    // Windows have no equivalent and a transparent background there is just a
+    // hole. Thanos Wallet's desktop window is set up the same way.
+    ...(process.platform === "darwin"
+      ? { vibrancy: "under-window" as const, visualEffectState: "active" as const, backgroundColor: "#00000000" }
+      : { backgroundColor: "#080809" }),
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -47,6 +56,10 @@ async function createWindow() {
     },
   });
   win.once("ready-to-show", () => win.show());
+  // The window is "Litho Vault" and stays so: without this the renderer's
+  // <title> replaces it on every load and navigation, so the taskbar entry
+  // and the macOS window menu drift with whatever screen is open.
+  win.on("page-title-updated", (event) => event.preventDefault());
   await win.loadURL(`${SCHEME}://${HOST}/index.html`);
   return win;
 }

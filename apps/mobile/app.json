@@ -1,13 +1,13 @@
 {
   "expo": {
     "name": "Litho Vault",
-    "slug": "thanos-multisig",
+    "owner": "imasssad",
+    "slug": "litho-vault",
     "scheme": "thanosmultisig",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
-    "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "fi.thanos.multisig",
       "supportsTablet": true,
@@ -20,7 +20,7 @@
       }
     },
     "android": {
-      "package": "fi.thanos.multisig",
+      "package": "ai.litho.vault",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#080809"
@@ -58,6 +58,9 @@
     "extra": {
       "router": {
         "origin": false
+      },
+      "eas": {
+        "projectId": "f1c3116f-71ed-48e5-b6a9-ee892039c1cd"
       }
     },
     "experiments": {

@@ -6,8 +6,14 @@ import "@litho-vault/ui/styles.css";
 import "./extension.css";
 import { chromeStore } from "./storage";
 import { connectThanosTab } from "./thanos-bridge";
+import { applySurface, canDock, dockToSidePanel, openFullView, surfaceOf } from "./layout";
 
 export function boot(view: "popup" | "app") {
+  // Before the first paint, so the popup does not render at one size and
+  // reflow to another once React has mounted.
+  const surface = surfaceOf(view);
+  applySurface(surface);
+
   const root = createRoot(document.getElementById("root")!);
   try {
     const env = import.meta.env as Record<string, string | undefined>;
@@ -18,10 +24,21 @@ export function boot(view: "popup" | "app") {
     const origin = env.VITE_THANOS_APP_ORIGIN?.trim() || "https://lithovault.ai";
     root.render(
       <StrictMode>
-        {view === "popup" && (
-          <div className="open-full">
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL("app.html") })}>
-              Open full view ↗
+        {/* The surface switcher. Shown only in the popup: the side panel and the
+            full tab are both already persistent, so offering to "keep this open"
+            there would do nothing. Chrome closes the popup on any outside click,
+            which is what makes approving a proposal in it unpleasant — docking is
+            the fix, so it leads. */}
+        {surface === "popup" && (
+          <div className="surface-bar">
+            <span className="surface-bar-hint">This panel closes when you click away.</span>
+            {canDock() && (
+              <button type="button" className="btn btn-secondary btn-small" data-testid="dock-side-panel" onClick={dockToSidePanel}>
+                Keep open ⇥
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-small" data-testid="open-full-view" onClick={openFullView}>
+              Full view ↗
             </button>
           </div>
         )}

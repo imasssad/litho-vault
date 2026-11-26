@@ -22,7 +22,7 @@ export default function Proposals() {
                 <Button title={`#${p.proposal.id}`} onPress={() => router.push(`/vault/${address}/proposal/${p.proposal.id}`)} />
                 <StateBadge state={p.state} />
               </Row>
-              <T muted>{`${p.status.humanApprovals + p.status.agentApprovals}/${p.status.requiredApprovals} approvals · ${p.calls.length} calls · ${formatTimestamp(p.proposal.createdAt)}`}</T>
+              <T muted>{`${p.status.humanApprovals + p.status.agentApprovals}/${p.status.requiredApprovals} approvals, ${p.calls.length} calls, ${formatTimestamp(p.proposal.createdAt)}`}</T>
             </View>
           ))}
           <Row>

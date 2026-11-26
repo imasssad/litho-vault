@@ -7,7 +7,19 @@ let client: Promise<SignClientLike> | null = null;
 function signClient(config: AppConfig) {
   client ??= createSignClient({
     projectId: config.walletConnectProjectId ?? "",
-    metadata: { name: config.appName, description: "Multi-signature vaults on Lithosphere", url: "https://thanos.fi", icons: [] },
+    // What Thanos Wallet SHOWS the user as the app requesting the connection. The
+    // web client derives this from window.location.origin; a phone app has no
+    // origin, and this said "https://thanos.fi" — so approving a Litho Vault
+    // request looked like approving one from the wallet's own site. Thanos prefers
+    // the WalletConnect-verified origin where it has one (THN-03), but on a
+    // mobile pairing there is none to verify against, so this string is what the
+    // signer reads.
+    metadata: {
+      name: config.appName,
+      description: "Multi-signature vaults on Lithosphere",
+      url: "https://lithovault.ai",
+      icons: ["https://lithovault.ai/icon-192.png"],
+    },
   }).catch((e) => {
     client = null;
     throw e;

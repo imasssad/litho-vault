@@ -25,8 +25,8 @@ function AgentsBody({ snapshot }: { snapshot: VaultSnapshot }) {
             <View key={a.address} style={{ gap: 5, paddingVertical: 7.5 }}>
               <AddressText address={a.address} />
               <Badge tone={p.enabled ? "success" : "danger"}>{p.enabled ? "Enabled" : "Disabled"}</Badge>
-              <T muted>{`May ${[p.canPropose && "propose", p.canApprove && "approve", p.canExecute && "execute"].filter(Boolean).join(", ") || "nothing"} · needs ${p.minHumanCosigners} human co-signer(s)${p.requireAIAssessment ? " and an AI assessment" : ""}`}</T>
-              <T muted>{`${p.maxTxPerDay ? `≤ ${p.maxTxPerDay}/day` : "no daily cap"} · valid ${p.validAfter ? `from ${formatTimestamp(p.validAfter)}` : "now"} ${p.validUntil ? `until ${formatTimestamp(p.validUntil)}` : ""}`}</T>
+              <T muted>{`May ${[p.canPropose && "propose", p.canApprove && "approve", p.canExecute && "execute"].filter(Boolean).join(", ") || "nothing"}. Needs ${p.minHumanCosigners} human co-signer(s)${p.requireAIAssessment ? " and an AI assessment" : ""}`}</T>
+              <T muted>{`${p.maxTxPerDay ? `max ${p.maxTxPerDay} a day` : "no daily cap"}. Valid ${p.validAfter ? `from ${formatTimestamp(p.validAfter)}` : "now"} ${p.validUntil ? `until ${formatTimestamp(p.validUntil)}` : ""}`}</T>
               {canPropose && p.enabled && <Button title="Revoke now" kind="danger" onPress={() => setPending({ title: "Revoke agent", calls: [admin.revokeAgent(a.address)] })} />}
             </View>
           );
@@ -46,11 +46,11 @@ function AgentsBody({ snapshot }: { snapshot: VaultSnapshot }) {
               onChange={(v) => setAi({ ...ai, failMode: v as AIFailMode })}
             />
             <AddressField label="Attester" value={ai.attester} onChangeText={(attester) => setAi({ ...ai, attester })} />
-            <Field label="Block above risk (0–10000)" value={String(ai.maxRiskScore)} onChangeText={(v) => setAi({ ...ai, maxRiskScore: Number(v) || 0 })} keyboardType="numeric" />
+            <Field label="Block above risk (0-10000)" value={String(ai.maxRiskScore)} onChangeText={(v) => setAi({ ...ai, maxRiskScore: Number(v) || 0 })} keyboardType="numeric" />
             <Field label="Moderate risk from" value={String(ai.moderateRisk)} onChangeText={(v) => setAi({ ...ai, moderateRisk: Number(v) || 0 })} keyboardType="numeric" />
-            <Field label="…requires approvals" value={String(ai.moderateThreshold)} onChangeText={(v) => setAi({ ...ai, moderateThreshold: Number(v) || 0 })} keyboardType="numeric" />
+            <Field label="...requires approvals" value={String(ai.moderateThreshold)} onChangeText={(v) => setAi({ ...ai, moderateThreshold: Number(v) || 0 })} keyboardType="numeric" />
             <Field label="High risk from" value={String(ai.highRisk)} onChangeText={(v) => setAi({ ...ai, highRisk: Number(v) || 0 })} keyboardType="numeric" />
-            <Field label="…requires approvals" value={String(ai.highThreshold)} onChangeText={(v) => setAi({ ...ai, highThreshold: Number(v) || 0 })} keyboardType="numeric" />
+            <Field label="...requires approvals" value={String(ai.highThreshold)} onChangeText={(v) => setAi({ ...ai, highThreshold: Number(v) || 0 })} keyboardType="numeric" />
             <Button title="Propose" kind="primary" disabled={ai.mode !== AIMode.OFF && !isAddress(ai.attester)} onPress={() => setPending({ title: "Change AI guard settings", calls: [admin.setAIConfig(ai)] })} />
           </>
         )}

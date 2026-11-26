@@ -120,7 +120,7 @@ const DESCRIPTIONS: Record<string, (a: Record<string, unknown>, ad: (v: unknown)
   AgentAssetLimitSet: (a, ad) => `Agent ${ad(a.agent)} limits for ${ad(a.asset)} set`,
   AgentRevoked: (a, ad) => `Agent ${ad(a.agent)} revoked`,
   AgentActivity: (a, ad) => `Agent ${ad(a.agent)} counted toward proposal #${a.proposalId}`,
-  HashApproved: (a) => `Vault ${a.approved ? "signed" : "withdrew signature of"} hash ${String(a.hash).slice(0, 10)}…`,
+  HashApproved: (a) => `Vault ${a.approved ? "signed" : "withdrew signature of"} hash ${String(a.hash).slice(0, 10)}...`,
   AIConfigSet: () => "AI guard settings changed",
   AIAssessmentRecorded: (a) => `AI assessment for proposal #${a.proposalId}: risk ${a.riskScore}`,
   RecoveryConfigured: () => "Recovery settings changed",

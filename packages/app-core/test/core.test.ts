@@ -337,6 +337,6 @@ describe("litho1 addresses", () => {
     expect(call.target).toBe(evm);
     const batch = parseCallBatch(JSON.stringify({ vault: A, calls: [{ target: litho, value: "1", data: "0x" }] }), A);
     expect(batch.drafts[0]).toMatchObject({ call: { target: evm } });
-    await expect(buildCall({ id: "2", kind: "native", to: "litho1notvalid", amount: "1" }, { vault: A, registry })).rejects.toThrow(/litho1… or 0x…/);
+    await expect(buildCall({ id: "2", kind: "native", to: "litho1notvalid", amount: "1" }, { vault: A, registry })).rejects.toThrow(/litho1... or 0x.../);
   });
 });

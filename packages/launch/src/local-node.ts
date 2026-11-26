@@ -12,6 +12,8 @@ export interface LocalNode {
 /** Starts a Hardhat node (chain 31337) for local rehearsals and tests. */
 export async function startLocalNode(port: number, timeoutMs = 60_000): Promise<LocalNode> {
   const child: ChildProcess = spawn("npx", ["hardhat", "node", "--hostname", "127.0.0.1", "--port", String(port)], {
+    // npx is npx.cmd on Windows, which spawn cannot resolve without a shell.
+    shell: process.platform === "win32",
     cwd: CONTRACTS_DIR,
     stdio: "ignore",
     detached: process.platform !== "win32",

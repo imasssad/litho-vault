@@ -78,7 +78,7 @@ function SignersBody({ snapshot }: { snapshot: VaultSnapshot }) {
             <Button title="Propose" kind="primary" disabled={!oldSigner || !isAnyAddress(newSigner)} onPress={() => setPending({ title: "Replace signer", calls: [admin.replaceSigner(oldSigner, newSigner.trim())] })} />
           </Card>
           <Card title="Change the threshold">
-            <Field label={`Threshold (1–${humans})`} value={threshold} onChangeText={setThreshold} keyboardType="numeric" />
+            <Field label={`Threshold (1-${humans})`} value={threshold} onChangeText={setThreshold} keyboardType="numeric" />
             <Field label="Minimum human approvals" value={minHuman} onChangeText={setMinHuman} keyboardType="numeric" />
             <Button
               title="Propose"

@@ -15,9 +15,10 @@ import {
   proposalIdFromReceipt,
   randomSalt,
   validateVaultConfig,
+  vaultCreationHold,
   type PresetId,
 } from "@litho-vault/sdk";
-import { AddressField, AddressText, Button, Card, Choice, ErrorText, Field, NotDeployedNotice, Screen, T, Toggle } from "../src/components/ui";
+import { AddressField, AddressText, Button, Card, Choice, ErrorText, CreationHeldNotice, Field, NotDeployedNotice, Screen, T, Toggle } from "../src/components/ui";
 import { openWalletApp } from "../src/wallet";
 
 const TYPES = [
@@ -60,6 +61,11 @@ export default function Create() {
   };
 
   if (!factory) return <Screen><NotDeployedNotice /></Screen>;
+  // Before the form, not on the submit button: the hold is on creating a vault
+  // at all, so refusing at the end would waste the user's time and read as a
+  // failure rather than a decision.
+  const hold = vaultCreationHold(config.chain.id, config.chain.contracts?.factory);
+  if (hold) return <Screen><CreationHeldNotice hold={hold} /></Screen>;
   return (
     <Screen>
       <Card title="Vault">
@@ -98,7 +104,7 @@ export default function Create() {
         )}
       </Card>
       <Card title="Approvals">
-        <Field label={`Threshold (1–${Math.max(1, humans)})`} value={threshold} onChangeText={setThreshold} keyboardType="numeric" />
+        <Field label={`Threshold (1-${Math.max(1, humans)})`} value={threshold} onChangeText={setThreshold} keyboardType="numeric" />
         <Field label="Minimum human approvals" value={minHuman} onChangeText={setMinHuman} keyboardType="numeric" />
         {predicted.data && (
           <View>

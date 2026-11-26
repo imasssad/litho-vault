@@ -16,7 +16,7 @@ export default function Home() {
       <Card title="Wallet" right={<Badge tone={config.chain.testnet ? "warning" : "info"}>{config.chain.name}</Badge>}>
         {session ? (
           <Row>
-            <T>{session.address ? `${session.name} · ${shortAccount(session.address)}` : "Watch only"}</T>
+            <T>{session.address ? `${session.name}, ${shortAccount(session.address)}` : "Watch only"}</T>
             <Button
               title="Disconnect"
               onPress={() => {
@@ -32,13 +32,13 @@ export default function Home() {
       </Card>
       {vaults.length > 0 && (
         <Card title="Overview">
-          <T bold style={{ fontSize: 27.5 }}>{dashboard.data ? `${formatAmount(dashboard.data.totalBalance, 18, 4)} LITHO` : "…"}</T>
-          <T muted>{`${vaults.length} vault${vaults.length === 1 ? "" : "s"} · ${dashboard.data ? dashboard.data.vaults.reduce((n, v) => n + v.open, 0) : "…"} open proposals`}</T>
+          <T bold style={{ fontSize: 27.5 }}>{dashboard.data ? `${formatAmount(dashboard.data.totalBalance, 18, 4)} LITHO` : "..."}</T>
+          <T muted>{`${vaults.length} vault${vaults.length === 1 ? "" : "s"}, ${dashboard.data ? dashboard.data.vaults.reduce((n, v) => n + v.open, 0) : "..."} open proposals`}</T>
           {me &&
             (dashboard.data?.waiting ?? []).map((w) => (
               <Row key={`${w.vault}-${w.id}`}>
                 <Identicon address={w.vault} size={22} />
-                <T style={{ flex: 1 }}>{`${w.name} · #${w.id} · ${w.approvals} of ${w.required}`}</T>
+                <T style={{ flex: 1 }}>{`${w.name}, #${w.id}, ${w.approvals} of ${w.required}`}</T>
                 <Button title="Review" kind="primary" onPress={() => router.push(`/vault/${w.vault}/proposal/${w.id}`)} />
               </Row>
             ))}

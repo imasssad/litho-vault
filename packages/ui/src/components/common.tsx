@@ -20,6 +20,7 @@ import {
   toLithoAddress,
   type SignerType,
   type Warning,
+  type CreationHold,
 } from "@litho-vault/sdk";
 
 /**
@@ -313,6 +314,27 @@ export function NotDeployedNotice() {
         The Litho Vault contracts (the factory that creates every vault) have not been deployed on this network (chain {config.chain.id}) yet, so no vault can be
         created, imported or found here. That one-time deployment follows the launch approval; after it this page works, with nothing to change on your side.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Shown in place of the create-vault form while new custody is withheld on
+ * this release (sdk: vaultCreationHold). Distinct from NotDeployedNotice on
+ * purpose: there the contracts are absent, here they are deployed and working
+ * and the pause is a decision — saying "not deployed" would be false, and
+ * saying nothing would leave a form that fails at the last step.
+ */
+export function CreationHeldNotice({ hold }: { hold: CreationHold }) {
+  const { config } = useApp();
+  return (
+    <div className="deploy-banner" role="status" data-testid="creation-held">
+      <strong>New vaults are paused on {config.chain.name}</strong>
+      <p>{hold.reason}</p>
+      <p>
+        <strong>When this lifts:</strong> {hold.lifts}
+      </p>
+      <p>Vaults you already have keep working: open, propose, approve and execute are all unaffected.</p>
     </div>
   );
 }

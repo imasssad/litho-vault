@@ -63,6 +63,9 @@ must match the mainnet deployment record (the key ceremony checks this).
   package carries the C-1 round: LVT-11 is fixed by removing `transferFrom` from the level-1
   agent set entirely (Autha's recommended fix), LVT-12 by reviewing upgrades against the chain's
   release registry or the vault's own pre-batch registry, never one the same batch installs.
+  Both fixes are answered per finding, with the test that holds each, in
+  [AUTHA_REVIEW_REPLY_LVT-R4.md](AUTHA_REVIEW_REPLY_LVT-R4.md) — which is also where the status of
+  each condition is stated, and where the work deliberately kept OUT of this package is listed.
   C-2 (reproducible-build record at the release commit), C-3 (agent scan and a separately
   reviewed migration plan before migration) and C-4 (focused review of any later account change)
   govern what follows; C-5 stands until a release Autha has verified exists.

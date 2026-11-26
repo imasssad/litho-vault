@@ -16,8 +16,9 @@ import {
   validateVaultConfig,
   type PresetId,
   type SignerInfo,
+  vaultCreationHold,
 } from "@litho-vault/sdk";
-import { AddressInput, AddressText, Button, Card, Checkbox, ErrorText, Field, NotDeployedNotice, Select, TextInput } from "../components/common";
+import { AddressInput, AddressText, Button, Card, Checkbox, ErrorText, Field, CreationHeldNotice, NotDeployedNotice, Select, TextInput } from "../components/common";
 import { navigate, vaultPath } from "../router";
 
 interface Row {
@@ -95,6 +96,11 @@ export function CreateVault() {
   };
 
   if (!factory) return <NotDeployedNotice />;
+  // Checked here rather than on the submit button: the hold is on creating a
+  // vault at all, so offering the whole form and refusing at the end would
+  // waste the user's time and read as a failure rather than a decision.
+  const hold = vaultCreationHold(config.chain.id, config.chain.contracts?.factory);
+  if (hold) return <CreationHeldNotice hold={hold} />;
 
   return (
     <div className="stack">

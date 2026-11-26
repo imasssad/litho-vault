@@ -109,7 +109,7 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
             <Row key={a.signer}>
               <AddressText address={a.signer} />
               <TypeBadge type={a.type} />
-              <T>{a.approved ? "✔" : "—"}</T>
+              <T>{a.approved ? "Yes" : "-"}</T>
             </Row>
           ))}
       </Card>
@@ -151,7 +151,7 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
               }}
             />
           )}
-          {tx.pending && <T muted>{tx.pending}… Confirm in your wallet app.</T>}
+          {tx.pending && <T muted>{tx.pending}... Confirm in your wallet app.</T>}
           <ErrorText error={tx.error} />
         </Card>
       )}
@@ -168,12 +168,12 @@ function Detail({ snapshot, id, approvalsParam }: { snapshot: VaultSnapshot; id:
           </View>
           {check?.valid.map((s) => (
             <Row key={s.signer}>
-              <T>✔</T>
+              <T>Yes</T>
               <AddressText address={s.signer} />
             </Row>
           ))}
           {check?.invalid.map((s) => (
-            <T key={s.signer} style={{ color: t.danger }}>{`✖ ${s.signer.slice(0, 10)}… ${s.reason}`}</T>
+            <T key={s.signer} style={{ color: t.danger }}>{`No ${s.signer.slice(0, 10)}... ${s.reason}`}</T>
           ))}
           <Field label="Paste approvals (file contents or link)" value={pasted} onChangeText={setPasted} multiline mono />
           <Row>

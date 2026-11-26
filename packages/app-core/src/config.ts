@@ -64,15 +64,33 @@ export function configFromEnv(env: Record<string, string | undefined>, prefix: s
   };
 }
 
-/** `address:SYMBOL:decimals,…` */
+/**
+ * `address:SYMBOL:decimals[:lithic],…`
+ *
+ * The optional fourth field marks a NATIVE LithoVM (Lithic) token. It matters because
+ * the two kinds are read in completely different ways: an ERC-20 by calling the address
+ * itself, a Lithic token through the gateway, since a Lithic token has no EVM code at
+ * its address at all. Read the wrong way round, an ERC-20 read of a Lithic token returns
+ * nothing and the balance silently reads as zero.
+ *
+ * Until this existed, the only source of a Lithic token was the built-in list for a chain
+ * that ships one — so no deployment could declare its own, and no local chain could carry
+ * one, which is why the balance row went untested through a browser.
+ */
 function parseKnownTokens(list: string | undefined, prefix: string): TokenInfo[] {
   if (!list) return [];
   return list.split(",").map((entry) => {
-    const [address, symbol, decimals] = entry.trim().split(":");
-    if (!address || !/^0x[0-9a-fA-F]{40}$/.test(address) || !symbol || !/^\d{1,2}$/.test(decimals ?? "")) {
+    const [address, symbol, decimals, kind] = entry.trim().split(":");
+    if (
+      !address ||
+      !/^0x[0-9a-fA-F]{40}$/.test(address) ||
+      !symbol ||
+      !/^\d{1,2}$/.test(decimals ?? "") ||
+      (kind !== undefined && kind !== "lithic")
+    ) {
       throw new Error(`Invalid entry in ${prefix}KNOWN_TOKENS: ${entry}`);
     }
-    return { address, kind: "erc20", symbol, name: symbol, decimals: Number(decimals) };
+    return { address, kind: kind === "lithic" ? "lithic-ft" : "erc20", symbol, name: symbol, decimals: Number(decimals) };
   });
 }
 

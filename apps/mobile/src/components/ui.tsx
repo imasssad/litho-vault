@@ -15,6 +15,7 @@ import {
   type ProposalState,
   type SignerType,
   type Warning,
+  type CreationHold,
 } from "@litho-vault/sdk";
 
 /** Every size is 1.254x the Thanos base (10% larger, 20% more, then 5% smaller), as in the web app's stylesheet. */
@@ -72,13 +73,35 @@ export function useTheme() {
   return useColorScheme() === "dark" ? DARK : LIGHT;
 }
 
-export function Screen({ children, testID }: { children: ReactNode; testID?: string }) {
+/**
+ * `floating` is drawn OVER the scroll view, pinned to the screen, for a
+ * element that must stay put while the content moves under it — the vault's
+ * bottom tab bar. Because it does not take layout space, a screen that uses
+ * it also passes `contentBottom`, the padding its last row needs to clear it;
+ * without that the final card sits under the bar and cannot be read or tapped.
+ */
+export function Screen({
+  children,
+  testID,
+  floating,
+  contentBottom,
+}: {
+  children: ReactNode;
+  testID?: string;
+  floating?: ReactNode;
+  contentBottom?: number;
+}) {
   const t = useTheme();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["bottom", "left", "right"]}>
-      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled" testID={testID}>
+      <ScrollView
+        contentContainerStyle={[styles.screen, contentBottom ? { paddingBottom: contentBottom } : null]}
+        keyboardShouldPersistTaps="handled"
+        testID={testID}
+      >
         {children}
       </ScrollView>
+      {floating}
     </SafeAreaView>
   );
 }
@@ -193,12 +216,12 @@ export function AddressField(props: { label: string; value: string; onChangeText
   const label = parsed ? registry.lookup(parsed)?.label : null;
   return (
     <View>
-      <Field {...props} mono placeholder="litho1… or 0x…" />
+      <Field {...props} mono placeholder="litho1... or 0x..." />
       {v !== "" && !parsed && <Text style={{ color: t.danger, fontSize: 15, marginTop: -7.5, marginBottom: 7.5 }}>Not a valid address</Text>}
       {other && (
         <Text style={[styles.mono, { color: t.muted, fontSize: 13.8, marginTop: -7.5, marginBottom: 7.5 }]}>
           {other}
-          {label ? ` · ${label}` : ""}
+          {label ? `, ${label}` : ""}
         </Text>
       )}
     </View>
@@ -341,6 +364,27 @@ export function Choice<V extends string | number>({ options, value, onChange }: 
 }
 
 /** Until the vault factory is deployed on this chain, nothing can be created or found: say so plainly. */
+/**
+ * Shown in place of the create-vault form while new custody is withheld on
+ * this release (sdk: vaultCreationHold). Separate from NotDeployedNotice: the
+ * contracts here are deployed and working, so saying "not deployed" would be
+ * false, and saying nothing would leave a form that fails at the last step.
+ */
+export function CreationHeldNotice({ hold }: { hold: CreationHold }) {
+  const { config } = useApp();
+  const t = useTheme();
+  return (
+    <View testID="creation-held" style={[styles.card, { backgroundColor: t.infoBg, borderColor: t.info }]}>
+      <Text style={{ color: t.info, fontWeight: "700", fontSize: 18.8, fontFamily: BRAND }}>New vaults are paused on {config.chain.name}</Text>
+      <Text style={{ color: t.text, fontSize: 17.6, fontFamily: BRAND }}>{hold.reason}</Text>
+      <Text style={{ color: t.text, fontSize: 17.6, fontFamily: BRAND }}>When this lifts: {hold.lifts}</Text>
+      <Text style={{ color: t.muted, fontSize: 17.6, fontFamily: BRAND }}>
+        Vaults you already have keep working: open, propose, approve and execute are all unaffected.
+      </Text>
+    </View>
+  );
+}
+
 export function NotDeployedNotice() {
   const { config, session } = useApp();
   const t = useTheme();
@@ -365,7 +409,7 @@ export function Loading({ what = "Loading" }: { what?: string }) {
   return (
     <View style={styles.row}>
       <ActivityIndicator />
-      <T muted> {what}…</T>
+      <T muted> {what}...</T>
     </View>
   );
 }

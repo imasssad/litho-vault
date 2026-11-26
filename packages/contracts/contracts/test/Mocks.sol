@@ -229,3 +229,82 @@ contract MockRouter {
         return amountIn;
     }
 }
+
+/**
+ * The LithoVM ("Lithic") gateway, enough of it to drive the browser tests.
+ *
+ * A Lithic token has no EVM code: the app reads it by `eth_call`ing the gateway
+ * precompile at 0x…f000 with `call(address,bytes32,bytes)`, where the selector is the
+ * FULL keccak of the signature and both arguments and return value are LVAL envelopes.
+ * No local chain has that precompile, so until now nothing below the SDK's unit tests
+ * ever exercised the path — the Lithic rows simply never rendered in an e2e run, which
+ * is how a balance row shipped showing a type caption where its price belongs.
+ *
+ * The e2e setup deploys this and copies its runtime code to the real gateway address
+ * with `hardhat_setCode`, so the app under test reaches it through its ordinary code
+ * path with nothing stubbed in the browser.
+ *
+ * It answers in real LVAL — `"LVAL" 0x01 | u16 count | tag | payload` — because the
+ * SDK decodes strictly (wrong version, trailing byte or a second value all throw). A
+ * mock that returned something looser would pass a test the real chain would fail.
+ *
+ * TEST ONLY. Never deployed; out of audit scope with the rest of this file.
+ */
+contract LithicGatewayMock {
+    bytes5 private constant LVAL_HEADER = 0x4c56414c01;
+
+    // The full keccak of each signature, not a 4-byte selector.
+    bytes32 private constant NAME = keccak256("name()");
+    bytes32 private constant SYMBOL = keccak256("symbol()");
+    bytes32 private constant DECIMALS = keccak256("decimals()");
+    bytes32 private constant TOTAL_SUPPLY = keccak256("total_supply()");
+    bytes32 private constant BALANCE_OF = keccak256("balance_of(address)");
+
+    mapping(address token => mapping(address holder => uint256)) public balanceOf;
+    mapping(address token => string) public nameOf;
+    mapping(address token => string) public symbolOf;
+
+    error UnknownLithicSelector(bytes32 selector);
+    error MalformedLvalArguments();
+
+    /// @dev Storage does not travel with `hardhat_setCode`, so the setup calls these
+    ///      AFTER planting the code, against the gateway address itself.
+    function setToken(address token, string calldata name_, string calldata symbol_) external {
+        nameOf[token] = name_;
+        symbolOf[token] = symbol_;
+    }
+
+    function setBalance(address token, address holder, uint256 amount) external {
+        balanceOf[token][holder] = amount;
+    }
+
+    /// @notice The gateway entry point: `call(address,bytes32,bytes)`.
+    function call(address token, bytes32 selector, bytes calldata args) external view returns (bytes memory) {
+        if (selector == NAME) return _string(nameOf[token]);
+        if (selector == SYMBOL) return _string(symbolOf[token]);
+        // decimals() answers a u64, not a u256 — the SDK checks the tag, so getting this
+        // wrong here would hide exactly the kind of mismatch the check exists to catch.
+        if (selector == DECIMALS) return _word(1, bytes32(uint256(18)));
+        if (selector == TOTAL_SUPPLY) return _word(2, bytes32(uint256(1_000_000 ether)));
+        if (selector == BALANCE_OF) return _word(2, bytes32(balanceOf[token][_address(args)]));
+        revert UnknownLithicSelector(selector);
+    }
+
+    /// @dev One LVAL value whose payload is a 32-byte word: u64 (1), u256 (2), address (4).
+    function _word(uint8 tag, bytes32 value) private pure returns (bytes memory) {
+        return abi.encodePacked(LVAL_HEADER, uint16(1), tag, value);
+    }
+
+    /// @dev A string's payload is a u16 byte length and then the UTF-8 itself.
+    function _string(string memory value) private pure returns (bytes memory) {
+        bytes memory utf8 = bytes(value);
+        return abi.encodePacked(LVAL_HEADER, uint16(1), uint8(6), uint16(utf8.length), utf8);
+    }
+
+    /// @dev The single address argument of `balance_of`: header (5) + count (2) + tag (1),
+    ///      then its 32-byte word, of which an address is the low 20 bytes.
+    function _address(bytes calldata args) private pure returns (address) {
+        if (args.length != 40) revert MalformedLvalArguments();
+        return address(uint160(uint256(bytes32(args[8:40]))));
+    }
+}

@@ -110,3 +110,51 @@ test("the bridge refuses tabs on other origins and impostor wallets", async () =
   await expect(page2.getByRole("alert")).toContainText("More than one extension claims to be Thanos Wallet");
   await spoof.context.close();
 });
+
+/**
+ * The three surfaces of src/layout.ts, from one built page.
+ *
+ * What would break without this: the side panel is registered in the manifest
+ * as `popup.html?sidepanel=1`, so a change that drops the query string, or the
+ * attribute it sets, leaves the panel rendering at the popup's fixed 780px and
+ * scrolling sideways inside a ~400px dock — which looks like a styling bug and
+ * is actually a lost entrypoint. Asserting the attribute and the measured width
+ * catches both.
+ */
+test("one page serves the popup, the dock and the full tab, each at its own width", async () => {
+  const { context, extensionId } = await launch({ account: account(0).address });
+
+  // The action popup: fixed width, and the only surface that offers to escape
+  // itself (Chrome closes it on any outside click).
+  const popup = await context.newPage();
+  await popup.setViewportSize({ width: 1000, height: 700 });
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.getByTestId("network-badge")).toHaveText("Local test chain");
+  await expect(popup.getByTestId("dock-side-panel")).toBeVisible();
+  await expect(popup.getByTestId("open-full-view")).toBeVisible();
+  expect(await popup.evaluate(() => document.documentElement.dataset.sidepanel ?? null)).toBeNull();
+  expect(await popup.evaluate(() => document.documentElement.dataset.expanded ?? null)).toBeNull();
+  expect(await popup.evaluate(() => document.body.clientWidth)).toBe(780);
+
+  // The side panel: same page, told to fill whatever width the dock has. The
+  // 780px clamp must NOT apply, or the content scrolls sideways in the dock.
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 400, height: 700 });
+  await panel.goto(`chrome-extension://${extensionId}/popup.html?sidepanel=1`);
+  await expect(panel.getByTestId("network-badge")).toHaveText("Local test chain");
+  expect(await panel.evaluate(() => document.documentElement.dataset.sidepanel)).toBe("1");
+  expect(await panel.evaluate(() => document.body.clientWidth)).toBe(400);
+  // Nothing to escape from: the dock already persists.
+  await expect(panel.getByTestId("dock-side-panel")).toHaveCount(0);
+
+  // The full tab, which is what app.html has always been.
+  const full = await context.newPage();
+  await full.setViewportSize({ width: 1200, height: 800 });
+  await full.goto(`chrome-extension://${extensionId}/app.html`);
+  await expect(full.getByTestId("network-badge")).toHaveText("Local test chain");
+  expect(await full.evaluate(() => document.documentElement.dataset.expanded)).toBe("1");
+  expect(await full.evaluate(() => document.body.clientWidth)).toBe(1200);
+  await expect(full.getByTestId("dock-side-panel")).toHaveCount(0);
+
+  await context.close();
+});

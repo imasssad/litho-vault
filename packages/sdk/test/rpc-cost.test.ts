@@ -73,14 +73,14 @@ describe("RPC cost of the app's read paths", () => {
     const coldTrips = snap.roundTrips;
     await vault.snapshot();
     const repeat = snap.calls - cold;
-    expect(repeat, `a repeat snapshot() on the same instance got more expensive — the epoch-keyed cache is not holding; worst offender ${snap.worst()}`).toBeLessThanOrEqual(25);
+    expect(repeat, `a repeat snapshot() on the same instance got more expensive - the epoch-keyed cache is not holding; worst offender ${snap.worst()}`).toBeLessThanOrEqual(25);
 
     // Round trips, not calls, are what the user waits for: ethers batches everything issued in one
     // tick, so a call awaited on its own is a whole trip to the endpoint by itself. snapshot() is
     // deliberately two batches — what needs nothing first, then what needs those answers — so a
     // regression here means someone reintroduced a sequential await, which no call count catches.
     const repeatTrips = snap.roundTrips - coldTrips;
-    expect(repeatTrips, `a repeat snapshot() now takes ${repeatTrips} round trips instead of 2 — something is awaited on its own again; batches were [${snap.batches}]`).toBeLessThanOrEqual(2);
+    expect(repeatTrips, `a repeat snapshot() now takes ${repeatTrips} round trips instead of 2 - something is awaited on its own again; batches were [${snap.batches}]`).toBeLessThanOrEqual(2);
     expect(coldTrips, `a first snapshot() now takes ${coldTrips} round trips; batches were [${snap.batches}]`).toBeLessThanOrEqual(4);
 
     const signer = new LithoVault(address, { provider }).withSigner(account(1));

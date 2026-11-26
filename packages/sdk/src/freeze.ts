@@ -44,7 +44,7 @@ export function describeFreeze(state: FreezeState, now: bigint): string {
   if (!state.config.enabled) return "Off";
   if (state.frozen) return `Frozen for ${formatDuration(state.frozenUntil > now ? state.frozenUntil - now : 0n)} more`;
   const rule = `${state.config.threshold} signer${state.config.threshold === 1 ? "" : "s"} can freeze for up to ${formatDuration(state.config.duration)}`;
-  return state.votes > 0n ? `${rule} · ${state.votes} of ${state.required} votes now` : rule;
+  return state.votes > 0n ? `${rule}, ${state.votes} of ${state.required} votes now` : rule;
 }
 
 /** Client for the shared FreezeGuard: human signers vote here directly. */

@@ -80,9 +80,9 @@ export function FreezeCard({ snapshot }: { snapshot: VaultSnapshot }) {
           <Toggle label="Signers can freeze this vault" value={enabled} onValueChange={setEnabled} />
           {enabled && (
             <>
-              <Field label={`Signers needed to freeze (1–${humans})`} value={threshold} onChangeText={setThreshold} keyboardType="numeric" hint="Each vote counts for 24 hours" />
-              <Field label="Freeze lasts (1 hour – 7 days)" value={duration} onChangeText={setDuration} hint="e.g. 2d or 12h" />
-              <Field label="Cooldown for the voters (0 – 30 days)" value={cooldown} onChangeText={setCooldown} />
+              <Field label={`Signers needed to freeze (1-${humans})`} value={threshold} onChangeText={setThreshold} keyboardType="numeric" hint="Each vote counts for 24 hours" />
+              <Field label="Freeze lasts (1 hour - 7 days)" value={duration} onChangeText={setDuration} hint="e.g. 2d or 12h" />
+              <Field label="Cooldown for the voters (0 - 30 days)" value={cooldown} onChangeText={setCooldown} />
             </>
           )}
           <Button
@@ -104,7 +104,7 @@ export function FreezeCard({ snapshot }: { snapshot: VaultSnapshot }) {
           />
         </>
       )}
-      {tx.pending && <T muted>{tx.pending}… Confirm in your wallet app.</T>}
+      {tx.pending && <T muted>{tx.pending}... Confirm in your wallet app.</T>}
       <ErrorText error={error ?? tx.error} />
       <ProposeSheet vault={snapshot.address} calls={pending?.calls ?? null} title={pending?.title ?? ""} onClose={() => setPending(null)} />
     </Card>

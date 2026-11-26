@@ -65,11 +65,11 @@ describe("litho1 addresses", () => {
     const [evm, litho] = VECTORS[3]!;
     expect(displayAccount(evm)).toBe(litho);
     expect(displayAccount(litho)).toBe(litho);
-    expect(shortAccount(evm)).toBe("litho1wzvh…n203");
-    expect(shortAccount(litho, 6)).toBe("litho1wzvhju…m9n203");
-    expect(shortAddress(evm)).toBe("litho1wzvh…n203");
+    expect(shortAccount(evm)).toBe("litho1wzvh...n203");
+    expect(shortAccount(litho, 6)).toBe("litho1wzvhju...m9n203");
+    expect(shortAddress(evm)).toBe("litho1wzvh...n203");
     expect(evmAddress(litho)).toBe(evm);
-    expect(shortEvmAddress(litho)).toBe("0x7099…79C8");
+    expect(shortEvmAddress(litho)).toBe("0x7099...79C8");
     expect(displayAccount("not an address")).toBe("not an address");
     expect(shortEvmAddress("not an address")).toBe("not an address");
   });
@@ -97,9 +97,9 @@ describe("litho1 in builders, vault creation and summaries", async () => {
     const registry = new Registry(provider);
     const vault = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
     const send = callBuilders.native(evm, 10n ** 18n);
-    expect((await decodeCall(send, 0, { vault, registry, chainId: 9005 })).summary).toBe("Send 1.0 LITHO to litho1wzvh…n203");
-    expect((await decodeCall(send, 0, { vault, registry, chainId: 31337 })).summary).toBe("Send 1.0 LITHO to litho1wzvh…n203");
+    expect((await decodeCall(send, 0, { vault, registry, chainId: 9005 })).summary).toBe("Send 1.0 LITHO to litho1wzvh...n203");
+    expect((await decodeCall(send, 0, { vault, registry, chainId: 31337 })).summary).toBe("Send 1.0 LITHO to litho1wzvh...n203");
     registry.label(evm, "Treasury desk", "eoa");
-    expect((await decodeCall(send, 0, { vault, registry, chainId: 9005 })).summary).toBe("Send 1.0 LITHO to Treasury desk (litho1wzvh…n203)");
+    expect((await decodeCall(send, 0, { vault, registry, chainId: 9005 })).summary).toBe("Send 1.0 LITHO to Treasury desk (litho1wzvh...n203)");
   });
 });

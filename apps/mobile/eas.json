@@ -1,10 +1,15 @@
 {
   "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
   "build": {
-    "development": { "developmentClient": true, "distribution": "internal", "android": { "buildType": "apk" }, "ios": { "simulator": false } },
-    "development-simulator": { "developmentClient": true, "distribution": "internal", "ios": { "simulator": true } },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
-    "production": { "autoIncrement": true }
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID": "6d05d9a84112ca2f7c1bb77a76a18c81"
+      }
+    },
+    "development": { "extends": "base", "developmentClient": true, "distribution": "internal", "android": { "buildType": "apk" }, "ios": { "simulator": false } },
+    "development-simulator": { "extends": "base", "developmentClient": true, "distribution": "internal", "ios": { "simulator": true } },
+    "preview": { "extends": "base", "distribution": "internal", "android": { "buildType": "apk" } },
+    "production": { "extends": "base", "autoIncrement": true }
   },
   "submit": { "production": {} }
 }

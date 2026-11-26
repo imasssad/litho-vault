@@ -91,7 +91,7 @@ describe("an agent signer, driven headlessly (no browser, no wallet extension)",
     expect(details.state).toBe(ProposalState.EXECUTED);
   });
 
-  it("is refused outside its envelope — a different recipient, a bound amount, and any admin self-call", async () => {
+  it("is refused outside its envelope - a different recipient, a bound amount, and any admin self-call", async () => {
     const recipient = randomWallet().address;
     const outsider = randomWallet().address;
     const maxPerTx = parseEther("1");
