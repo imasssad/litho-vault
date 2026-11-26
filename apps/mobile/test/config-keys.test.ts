@@ -107,3 +107,43 @@ describe("the mobile env list mirrors what app-core reads", () => {
     expect(config.indexerUrl).toBeUndefined();
   });
 });
+
+/**
+ * WalletConnect needs a project id at BUILD time, and an app built without one
+ * ships with the feature dead: the relay refuses the connection, restoreWallet
+ * returns null and the connect button is disabled reading "not configured for
+ * this build".
+ *
+ * That is exactly what happened. The production compose file defaults the web
+ * build's id (deploy/production/docker-compose.yml), but the workflow that
+ * builds the Android and iOS bundles passed the repository variable with no
+ * fallback — so with the variable unset, WalletConnect worked on the website
+ * and was dead in both apps. Nothing failed; the apps just quietly could not
+ * connect a wallet.
+ *
+ * A build-time default is invisible to every other test in this repo, because
+ * no test builds the app with CI's environment. This one reads the workflow.
+ */
+describe("the mobile build gets a WalletConnect project id", () => {
+  const workflow = readFileSync(`${new URL(".", import.meta.url).pathname}../../../.github/workflows/platform-builds.yml`, "utf8");
+
+  const line = (name: string): string => {
+    const found = workflow.split("\n").find((l) => l.trim().startsWith(`${name}:`));
+    expect(found, `${name} is not set in platform-builds.yml`).toBeDefined();
+    return found!;
+  };
+
+  it("supplies one to the Android and iOS bundles, not just to the web build", () => {
+    const expo = line("EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID");
+    // A bare `${{ vars.X }}` is the bug: empty when the variable is unset.
+    expect(
+      expo,
+      "the mobile bundles need a fallback project id, or an unset repository variable ships WalletConnect dead",
+    ).toMatch(/\|\|\s*'[0-9a-f]{32}'/);
+  });
+
+  it("gives the web and mobile builds the same id, so the two cannot drift apart", () => {
+    const idOf = (l: string) => l.match(/\|\|\s*'([0-9a-f]{32})'/)?.[1];
+    expect(idOf(line("EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID"))).toBe(idOf(line("VITE_WALLETCONNECT_PROJECT_ID")));
+  });
+});
