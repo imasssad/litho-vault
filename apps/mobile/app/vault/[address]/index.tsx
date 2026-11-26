@@ -1,21 +1,44 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { View } from "react-native";
 import { useHistory, useOpenProposals } from "@litho-vault/app-core";
-import { SignerType, AI_MODE_LABEL, describeFreeze, formatAmount, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { SignerType, AI_MODE_LABEL, HISTORY_BUDGET, describeFreeze, formatAmount, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { EventRow } from "../../../src/components/events";
-import { AddressText, Button, Card, Loading, Row, StateBadge, T, TypeBadge } from "../../../src/components/ui";
+import { AddressText, Button, Card, ErrorText, Loading, Row, StateBadge, T, TypeBadge } from "../../../src/components/ui";
 import { VaultScreen } from "../../../src/components/vault";
 
 function RecentActivity({ snapshot }: { snapshot: VaultSnapshot }) {
-  const history = useHistory(snapshot.address, snapshot);
-  const recent = (history.data ?? []).slice(0, 5);
+  // Nobody opens a vault to read its log history - they open it for the balance, the open
+  // proposals and the signers, all of which are `eth_call` and arrive in well under a second.
+  // Where there is an indexer this card fills itself from it; where there is not, a single
+  // 10,000-block window costs about seven seconds and usually answers "nothing in the last three
+  // hours", and this card was making every vault screen wait for that. So the chain scan is a
+  // tap, and the card says which it is.
+  const [blocks, setBlocks] = useState(0);
+  const history = useHistory(snapshot.address, snapshot, blocks);
+  const page = history.data;
+  const recent = (page?.events ?? []).slice(0, 5);
   return (
     <Card title="Recent activity" right={<Button title="All history" onPress={() => router.replace(`/vault/${snapshot.address}/history`)} />}>
-      {history.loading && !history.data && <Loading what="Reading events" />}
-      {history.data && recent.length === 0 && <T muted>No activity yet.</T>}
+      {history.loading && !page && <Loading what="Reading events" />}
+      <ErrorText error={history.error} />
       {recent.map((e, i) => (
         <EventRow key={`${e.transactionHash}-${e.logIndex}`} event={e} vault={snapshot.address} last={i === recent.length - 1} />
       ))}
+      {page?.source === "indexer" && recent.length === 0 && <T muted>No activity yet.</T>}
+      {page?.source === "none" && (
+        <>
+          <T muted>This build has no indexer, so events are read from the chain a window at a time.</T>
+          <Button title="Read recent events" icon="time-outline" onPress={() => setBlocks(HISTORY_BUDGET)} />
+        </>
+      )}
+      {page?.source === "chain" && (
+        <T muted>
+          {recent.length === 0
+            ? "Nothing in the last few hours of blocks. Open All history to read further back."
+            : "Recent blocks only. Open All history to read further back."}
+        </T>
+      )}
     </Card>
   );
 }

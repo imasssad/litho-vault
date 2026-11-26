@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { formatWeiAsFiat, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useLithicBalances, useOpenProposals } from "@litho-vault/app-core";
-import { AI_MODE_LABEL, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
+import { AI_MODE_LABEL, HISTORY_BUDGET, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, AssetLabel, Badge, Button, Card, CoinIcon, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
 import { Link, navigate, vaultPath } from "../router";
@@ -22,7 +23,11 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
   };
   const proposals = useOpenProposals(snapshot.address);
   const lithic = useLithicBalances(snapshot.address);
-  const history = useHistory(snapshot.address, snapshot);
+  // The chain fallback is a tap, not something opening a vault waits for: see the comment on
+  // `useHistory`. With an indexer this card still fills itself.
+  const [historyBlocks, setHistoryBlocks] = useState(0);
+  const history = useHistory(snapshot.address, snapshot, historyBlocks);
+  const recent = (history.data?.events ?? []).slice(0, 5);
   const open = proposals.data ?? [];
   const tokens = useAsync(
     async () =>
@@ -178,13 +183,28 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
         </Card>
         <Card title="Recent activity" actions={<Link to={`${base}/history`} className="btn btn-ghost btn-small">All history</Link>}>
           {history.loading && !history.data && <Loading what="Reading events" />}
-          {history.data && history.data.length === 0 && <Empty>No activity yet.</Empty>}
-          {history.data && history.data.length > 0 && (
+          {recent.length > 0 && (
             <ul className="event-list compact">
-              {history.data.slice(0, 5).map((e) => (
+              {recent.map((e) => (
                 <EventRow key={`${e.transactionHash}-${e.logIndex}`} event={e} vault={snapshot.address} />
               ))}
             </ul>
+          )}
+          {history.data?.source === "indexer" && recent.length === 0 && <Empty>No activity yet.</Empty>}
+          {history.data?.source === "none" && (
+            <p className="field-hint">
+              No indexer is configured, so events are read from the chain a window at a time.{" "}
+              <button type="button" className="btn btn-secondary btn-small" onClick={() => setHistoryBlocks(HISTORY_BUDGET)}>
+                Read recent events
+              </button>
+            </p>
+          )}
+          {history.data?.source === "chain" && (
+            <p className="field-hint">
+              {recent.length === 0
+                ? "Nothing in the last few hours of blocks. Open All history to read further back."
+                : "Recent blocks only. Open All history to read further back."}
+            </p>
           )}
         </Card>
       </div>

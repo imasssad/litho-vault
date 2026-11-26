@@ -24,58 +24,185 @@ function toArgs(iface: Interface, log: Log) {
   return { name: parsed.name, args };
 }
 
-async function chunked(provider: Provider, filter: { address: string; topics?: (string | null)[] }, fromBlock: number, toBlock: number, chunk: number) {
-  const logs: Log[] = [];
-  for (let start = fromBlock; start <= toBlock; start += chunk) {
-    logs.push(...(await provider.getLogs({ ...filter, fromBlock: start, toBlock: Math.min(toBlock, start + chunk - 1) })));
-  }
-  return logs;
+export interface GuardAddresses {
+  aiGuard: Address;
+  recoveryGuard: Address;
+  /** Emergency freeze guard. Absent on pre-freeze deployments. */
+  freezeGuard?: Address;
 }
 
 /**
- * Event history of a vault, straight from the chain: the vault's own events plus the shared
- * guards' events for this vault (indexed by account). For wide ranges use the indexer; this is
- * the fallback and works against any RPC node.
+ * Blocks per `eth_getLogs` request.
+ *
+ * Nodes cap the range they will scan in one request - Lithosphere's public endpoint refuses more
+ * than 10,000 blocks - and within that cap the time a request takes grows with the width, at
+ * roughly 0.36ms per block scanned plus about 450ms of fixed cost. So a wider window is cheaper
+ * per block, and 10,000 is both the cap and the best value per round trip.
+ */
+export const LOG_WINDOW = 10_000;
+
+/**
+ * How many blocks a screen scans before it stops and reports that there is more.
+ *
+ * Scanning is paid per block looked at, not per event found: a 10,000-block window on the endpoint
+ * above costs about four seconds whether it holds thirteen events or none. The range from the
+ * factory's deployment to the head was already 776,000 blocks after eleven days, which is minutes
+ * of scanning per screen and grows every day - so an unbounded scan is not a slow screen, it is a
+ * screen that never finishes, and that is what this was doing.
+ *
+ * The indexer is what answers a full history quickly (`useHistory` asks it first). This budget is
+ * what the chain fallback spends before handing the decision back to the person, who can ask for
+ * more.
+ */
+export const HISTORY_BUDGET = LOG_WINDOW;
+
+/** One page of a vault's history, newest first. */
+export interface HistoryPage {
+  events: VaultEvent[];
+  /** The oldest block looked at. */
+  scannedFrom: number;
+  /** The newest block looked at. */
+  scannedTo: number;
+  /**
+   * Blocks older than `scannedFrom` were not looked at, so there may be more. False means this is
+   * the whole history: the scan either reached the vault's own `AccountInitialized` or reached the
+   * floor it was given.
+   */
+  more: boolean;
+}
+
+/** The vault's first event. Seeing it means there is nothing older to find. */
+const FIRST_EVENT = "AccountInitialized";
+
+/**
+ * The logs of one block range, as two requests rather than four.
+ *
+ * The vault's own events carry no account topic and the guards' do, so they cannot share a filter
+ * - but the three guards can: their events all index the account in topic 1, and a log says which
+ * address emitted it, so one request over all three guard addresses answers what three did. At
+ * four seconds a request against a public endpoint, that is half the wait per window.
+ *
+ * The two are awaited together, so ethers sends them as one batch and this is one round trip. It
+ * stays at two deliberately: a batch of four of these measured 10 seconds, and the gateway in
+ * front of the endpoint gives up at 30.
+ */
+async function windowLogs(
+  provider: Provider,
+  vault: Address,
+  guards: GuardAddresses,
+  fromBlock: number,
+  toBlock: number,
+): Promise<{ own: Log[]; guard: Log[] }> {
+  const account = zeroPadValue(getAddress(vault), 32);
+  const guardAddresses = [guards.aiGuard, guards.recoveryGuard, ...(guards.freezeGuard ? [guards.freezeGuard] : [])];
+  const [own, guard] = await Promise.all([
+    provider.getLogs({ address: vault, fromBlock, toBlock }),
+    provider.getLogs({ address: guardAddresses, topics: [null, account], fromBlock, toBlock }),
+  ]);
+  return { own, guard };
+}
+
+/** Which interface reads a guard log, by the address that emitted it. */
+function guardReaders(guards: GuardAddresses): Map<string, [VaultEvent["source"], Interface]> {
+  const readers = new Map<string, [VaultEvent["source"], Interface]>();
+  readers.set(guards.aiGuard.toLowerCase(), ["ai-guard", aiGuardInterface]);
+  readers.set(guards.recoveryGuard.toLowerCase(), ["recovery-guard", recoveryGuardInterface]);
+  if (guards.freezeGuard) readers.set(guards.freezeGuard.toLowerCase(), ["freeze-guard", freezeGuardInterface]);
+  return readers;
+}
+
+function decode(source: VaultEvent["source"], iface: Interface, log: Log, into: VaultEvent[]) {
+  try {
+    const parsed = toArgs(iface, log);
+    if (!parsed) return;
+    const id = parsed.args.proposalId ?? parsed.args.requestId;
+    into.push({
+      source,
+      name: parsed.name,
+      args: parsed.args,
+      blockNumber: log.blockNumber,
+      logIndex: log.index,
+      transactionHash: log.transactionHash,
+      proposalId: typeof id === "bigint" ? id : null,
+    });
+  } catch {
+    // unknown event
+  }
+}
+
+const newestFirst = (a: VaultEvent, b: VaultEvent) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex;
+
+/**
+ * A vault's history from the chain, newest first, scanning backwards from `toBlock` and stopping
+ * at whichever comes first: the vault's own creation event, `fromBlock`, or `maxBlocks` scanned.
+ *
+ * Backwards, because the newest events are what a screen shows first, and because stopping early
+ * is only worth anything if what you already have is the part that was asked for. `more` says
+ * plainly whether blocks were left unscanned, so a screen can say so rather than present a
+ * partial history as the whole one.
+ */
+export async function vaultHistoryPage(
+  provider: Provider,
+  vault: Address,
+  guards: GuardAddresses,
+  options: { toBlock: number; fromBlock?: number; maxBlocks?: number; chunk?: number },
+): Promise<HistoryPage> {
+  const floor = Math.max(0, options.fromBlock ?? 0);
+  const chunk = Math.max(1, options.chunk ?? LOG_WINDOW);
+  const budget = Math.max(1, options.maxBlocks ?? Number.MAX_SAFE_INTEGER);
+  const readers = guardReaders(guards);
+  const events: VaultEvent[] = [];
+  let scanned = 0;
+  let cursor = options.toBlock;
+  let complete = false;
+  while (cursor >= floor && scanned < budget) {
+    const width = Math.min(chunk, budget - scanned, cursor - floor + 1);
+    const from = cursor - width + 1;
+    const before = events.length;
+    const { own, guard } = await windowLogs(provider, vault, guards, from, cursor);
+    for (const log of own) decode("vault", accountInterface, log, events);
+    for (const log of guard) {
+      const reader = readers.get(log.address.toLowerCase());
+      if (reader) decode(reader[0], reader[1], log, events);
+    }
+    scanned += width;
+    cursor = from - 1;
+    // A vault cannot have emitted anything before it was initialized, so this is the end of the
+    // history rather than merely the end of the budget. Only this window's events are checked, so
+    // a long history does not re-scan everything found so far once per window.
+    if (events.slice(before).some((e) => e.name === FIRST_EVENT)) {
+      complete = true;
+      break;
+    }
+  }
+  return {
+    events: events.sort(newestFirst),
+    scannedFrom: Math.max(floor, cursor + 1),
+    scannedTo: options.toBlock,
+    more: !complete && cursor >= floor,
+  };
+}
+
+/**
+ * Every event of a vault between `fromBlock` and `toBlock`, newest first.
+ *
+ * Exhaustive, and priced accordingly: use it where completeness is the point and the range is
+ * known to be small (`readPolicyLists` rebuilds the allow and deny lists from it, where a missed
+ * event is a wrong answer and not merely a short list). Screens use `vaultHistoryPage`.
  */
 export async function vaultHistory(
   provider: Provider,
   vault: Address,
-  guards: { aiGuard: Address; recoveryGuard: Address; freezeGuard?: Address },
+  guards: GuardAddresses,
   options: { fromBlock: number; toBlock?: number; chunk?: number },
 ): Promise<VaultEvent[]> {
   const toBlock = options.toBlock ?? (await provider.getBlockNumber());
-  const chunk = options.chunk ?? 5_000;
-  const account = zeroPadValue(getAddress(vault), 32);
-  const [own, ai, recovery, freeze] = await Promise.all([
-    chunked(provider, { address: vault }, options.fromBlock, toBlock, chunk),
-    chunked(provider, { address: guards.aiGuard, topics: [null, account] }, options.fromBlock, toBlock, chunk),
-    chunked(provider, { address: guards.recoveryGuard, topics: [null, account] }, options.fromBlock, toBlock, chunk),
-    guards.freezeGuard ? chunked(provider, { address: guards.freezeGuard, topics: [null, account] }, options.fromBlock, toBlock, chunk) : Promise.resolve([]),
-  ]);
-  const events: VaultEvent[] = [];
-  const push = (source: VaultEvent["source"], iface: Interface, log: Log) => {
-    try {
-      const parsed = toArgs(iface, log);
-      if (!parsed) return;
-      const id = parsed.args.proposalId ?? parsed.args.requestId;
-      events.push({
-        source,
-        name: parsed.name,
-        args: parsed.args,
-        blockNumber: log.blockNumber,
-        logIndex: log.index,
-        transactionHash: log.transactionHash,
-        proposalId: typeof id === "bigint" ? id : null,
-      });
-    } catch {
-      // unknown event
-    }
-  };
-  for (const log of own) push("vault", accountInterface, log);
-  for (const log of ai) push("ai-guard", aiGuardInterface, log);
-  for (const log of recovery) push("recovery-guard", recoveryGuardInterface, log);
-  for (const log of freeze) push("freeze-guard", freezeGuardInterface, log);
-  return events.sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex);
+  const page = await vaultHistoryPage(provider, vault, guards, {
+    toBlock,
+    fromBlock: options.fromBlock,
+    chunk: options.chunk ?? LOG_WINDOW,
+  });
+  return page.events;
 }
 
 function litho(value: unknown): string {
