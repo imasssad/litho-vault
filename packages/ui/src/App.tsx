@@ -319,6 +319,9 @@ function Shell({ platform }: { platform: PlatformOptions }) {
               <a href="/privacy" target="_blank" rel="noreferrer noopener" data-testid="privacy-link">
                 Privacy
               </a>
+              <a href="/terms" target="_blank" rel="noreferrer noopener" data-testid="terms-link">
+                Terms
+              </a>
             </nav>
           )}
         </div>

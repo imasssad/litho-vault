@@ -47,9 +47,32 @@ test("the policy renders with JavaScript disabled", async ({ browser }) => {
   await context.close();
 });
 
-test("the site links to the policy from the sidebar", async ({ page }) => {
+test("the terms are served the same way, and the two pages point at each other", async ({ page }) => {
+  const response = await page.goto("/terms");
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()["content-type"] ?? "").toContain("text/html");
+  await expect(page).toHaveTitle(/Terms of Use/i);
+  await expect(page.locator("#root")).toHaveCount(0);
+
+  // The commitments that make this a self-custodial product rather than a service
+  // holding funds. If any of these ever stops being true, the page has to change
+  // before the code does.
+  const body = page.locator("body");
+  await expect(body).toContainText("never hold your keys");
+  await expect(body).toContainText("irreversible");
+  await expect(body).toContainText("Apache License 2.0");
+
+  // Each page reaches the other, so a reader who lands on one finds both.
+  await page.getByRole("link", { name: "Privacy Policy" }).first().click();
+  await expect(page).toHaveTitle(/Privacy Policy/i);
+  await page.getByRole("link", { name: "Terms of Use" }).first().click();
+  await expect(page).toHaveTitle(/Terms of Use/i);
+});
+
+test("the site links to both documents from the sidebar", async ({ page }) => {
   await page.goto("/");
-  const link = page.getByTestId("privacy-link");
-  await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute("href", "/privacy");
+  await expect(page.getByTestId("privacy-link")).toBeVisible();
+  await expect(page.getByTestId("privacy-link")).toHaveAttribute("href", "/privacy");
+  await expect(page.getByTestId("terms-link")).toBeVisible();
+  await expect(page.getByTestId("terms-link")).toHaveAttribute("href", "/terms");
 });
