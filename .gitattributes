@@ -1,0 +1,28 @@
+# Line endings are LF in the working tree on every platform.
+#
+# Without this, a Windows checkout gets CRLF (core.autocrlf), while the tools
+# that WRITE this repo's generated artifacts emit LF. Several of those artifacts
+# are compared byte for byte, so the mismatch shows up as a failing test or a
+# spurious diff that exists only on Windows and only in the working tree:
+#
+#   - packages/contracts/conformance/lep100-15.signing-vectors.json, published
+#     for other LEP100-15 implementations and asserted identical to what the
+#     generator produces;
+#   - packages/sdk/src/generated/deployments.ts and docs/ADDRESSES.md, which CI
+#     regenerates and then checks with `git diff --exit-code`.
+#
+# The blobs in git are already LF, so this changes no committed content; it only
+# stops a checkout from rewriting them on the way to disk.
+* text=auto eol=lf
+
+# Left exactly as stored.
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.tgz binary
+*.hbc binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

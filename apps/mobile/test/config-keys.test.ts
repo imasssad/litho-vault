@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { configFromEnv } from "@litho-vault/app-core";
 
@@ -25,9 +27,14 @@ import { configFromEnv } from "@litho-vault/app-core";
  * env object that records every lookup.
  */
 
-// `.pathname` rather than fileURLToPath: this package compiles with the DOM
-// lib, so the global URL is the DOM one and node:url's helpers reject it.
-const source = readFileSync(`${new URL(".", import.meta.url).pathname}../src/config.ts`, "utf8");
+// fileURLToPath on the URL STRING, not on a URL object. Passing `new URL(...)`
+// trips this package's DOM lib — its global URL is not node's, so node:url
+// rejects it — and the obvious way round that, taking `.pathname`, is wrong on
+// Windows: it yields "/D:/My%20Projects/...", leading slash and percent-escapes
+// intact, which resolved to "D:\D:\My%20Projects\..." and failed with ENOENT.
+// The string overload has neither problem, and decodes the escapes itself.
+const here = path.dirname(fileURLToPath(import.meta.url));
+const source = readFileSync(path.join(here, "..", "src", "config.ts"), "utf8");
 
 /** Every EXPO_PUBLIC_* name src/config.ts actually mentions. */
 function declaredKeys(): Set<string> {

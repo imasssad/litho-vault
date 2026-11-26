@@ -36,7 +36,10 @@ function artifact(file: string) {
 
 export default async function globalSetup() {
   const rpcUrl = `http://127.0.0.1:${RPC_PORT}`;
-  const node = spawn("npx", ["hardhat", "node", "--port", String(RPC_PORT)], { cwd: contractsDir, stdio: "ignore", detached: false });
+  // `shell` on Windows: npx is npx.cmd, and since the CVE-2024-27980 fix Node
+  // refuses to spawn a .cmd without a shell. Every argument below is a literal,
+  // so concatenation by the shell carries nothing a caller could influence.
+  const node = spawn("npx", ["hardhat", "node", "--port", String(RPC_PORT)], { shell: process.platform === "win32", cwd: contractsDir, stdio: "ignore", detached: false });
   await waitFor(rpcUrl, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }));
 
   const provider = new JsonRpcProvider(rpcUrl, undefined, { staticNetwork: true, cacheTimeout: -1 });
@@ -114,8 +117,8 @@ export default async function globalSetup() {
       ),
     ].join(","),
   };
-  execFileSync("npx", ["vite", "build", "--outDir", "dist-e2e", "--emptyOutDir"], { cwd: webDir, env, stdio: "inherit" });
-  const preview = spawn("npx", ["vite", "preview", "--outDir", "dist-e2e", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], { cwd: webDir, env, stdio: "ignore" });
+  execFileSync("npx", ["vite", "build", "--outDir", "dist-e2e", "--emptyOutDir"], { shell: process.platform === "win32", cwd: webDir, env, stdio: "inherit" });
+  const preview = spawn("npx", ["vite", "preview", "--outDir", "dist-e2e", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], { shell: process.platform === "win32", cwd: webDir, env, stdio: "ignore" });
   await waitFor("http://127.0.0.1:4173/");
 
   writeFileSync(STATE_FILE, JSON.stringify({ rpcUrl, factory, lens, aiGuard, recoveryGuard, token, recorder, lithicGateway: LITHIC_GATEWAY, lax: LAX_E2E }, null, 2));
