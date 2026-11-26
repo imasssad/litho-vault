@@ -42,6 +42,18 @@ export default function Layout() {
           <Stack.Screen name="import" options={{ title: "Import or watch" }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
           <Stack.Screen name="contacts" options={{ title: "Address book" }} />
+          {/* The vault screens had no titles, so expo-router fell back to the route
+              itself and the header read "vault/[address]/index" on the device. */}
+          <Stack.Screen name="vault/[address]/index" options={{ title: "Vault" }} />
+          <Stack.Screen name="vault/[address]/proposals" options={{ title: "Proposals" }} />
+          <Stack.Screen name="vault/[address]/new" options={{ title: "New transaction" }} />
+          <Stack.Screen name="vault/[address]/signers" options={{ title: "Signers" }} />
+          <Stack.Screen name="vault/[address]/policies" options={{ title: "Policies" }} />
+          <Stack.Screen name="vault/[address]/recovery" options={{ title: "Recovery" }} />
+          <Stack.Screen name="vault/[address]/agents" options={{ title: "Agents & AI" }} />
+          <Stack.Screen name="vault/[address]/history" options={{ title: "History" }} />
+          <Stack.Screen name="vault/[address]/more" options={{ title: "More" }} />
+          <Stack.Screen name="vault/[address]/proposal/[id]" options={{ title: "Proposal" }} />
         </Stack>
       </VaultAppProvider>
     </SafeAreaProvider>
