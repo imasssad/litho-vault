@@ -8,7 +8,6 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
-    "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "fi.thanos.multisig",
       "supportsTablet": true,
