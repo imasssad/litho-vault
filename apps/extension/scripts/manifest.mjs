@@ -25,7 +25,13 @@ const origin = (url) => {
 // scripts at the app origin can alter any request the bridge carries).
 const appOrigin = origin(env.VITE_THANOS_APP_ORIGIN) ?? "https://lithovault.ai";
 const rpc = origin(env.VITE_RPC_URL) ?? "https://rpc-mainnet.litho.ai";
-const indexer = origin(env.VITE_INDEXER_URL);
+// The SAME rule as src/indexer.ts: a path-shaped indexer URL ("/indexer") lives on the app
+// origin, because an extension page has no origin of its own to resolve it against. Reading it
+// with origin() alone threw on a path and left `indexer` null, so the production build granted
+// no host permission and emitted no connect-src entry for the indexer -- every indexer call
+// failed. test/indexer.test.ts runs this script and checks the two rules still agree.
+const indexerUrl = env.VITE_INDEXER_URL?.trim();
+const indexer = indexerUrl?.startsWith("/") ? appOrigin : origin(indexerUrl);
 const walletConnect = env.VITE_WALLETCONNECT_PROJECT_ID ? ["https://*.walletconnect.com", "https://*.walletconnect.org", "wss://relay.walletconnect.com", "wss://relay.walletconnect.org"] : [];
 const connect = ["'self'", rpc, indexer, ...walletConnect].filter(Boolean).join(" ");
 
@@ -61,5 +67,9 @@ const manifest = {
     extension_pages: `script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; connect-src ${connect}`,
   },
 };
-await writeFile(new URL("../dist/manifest.json", import.meta.url), `${JSON.stringify(manifest, null, 2)}\n`);
+// MANIFEST_OUT lets the test render a manifest without clobbering a real build's dist/.
+const out = process.env.MANIFEST_OUT
+  ? new URL(process.env.MANIFEST_OUT, `file://${process.cwd()}/`)
+  : new URL("../dist/manifest.json", import.meta.url);
+await writeFile(out, `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`manifest.json written (app origin ${appOrigin})`);

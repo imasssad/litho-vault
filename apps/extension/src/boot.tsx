@@ -7,6 +7,7 @@ import "./extension.css";
 import { chromeStore } from "./storage";
 import { connectThanosTab } from "./thanos-bridge";
 import { applySurface, canDock, dockToSidePanel, openFullView, surfaceOf } from "./layout";
+import { resolveIndexerUrl } from "./indexer";
 
 export function boot(view: "popup" | "app") {
   // Before the first paint, so the popup does not render at one size and
@@ -43,7 +44,9 @@ export function boot(view: "popup" | "app") {
           </div>
         )}
         <LithoVaultApp
-          config={config}
+          // A path-shaped indexer URL lives on the app origin: an extension page has no origin
+          // of its own to resolve it against (src/indexer.ts).
+          config={{ ...config, indexerUrl: resolveIndexerUrl(config.indexerUrl, origin) }}
           store={chromeStore}
           platform={{
             name: "extension",
