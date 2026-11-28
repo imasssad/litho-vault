@@ -65,7 +65,7 @@ export const TOKEN_LISTS: Readonly<Record<number, TokenListFile>> = {
 
 /** Lithosphere contracts that are not tokens (bridges, naming), per chain. */
 export const ECOSYSTEM_CONTRACTS: Readonly<Record<number, readonly EcosystemContract[]>> = {
-  700777: [{ address: "0xD8b64FE917EB63f4e4c68B0d97d0aAC07c65B98E", label: "MultX bridge (Makalu → Kamet)", category: "bridge" }],
+  700777: [{ address: "0xD8b64FE917EB63f4e4c68B0d97d0aAC07c65B98E", label: "MultX bridge (Makalu -> Kamet)", category: "bridge" }],
   900523: [
     { address: "0x90614DF29E37a6136CC2c1fbDf7B25907654464D", label: "MultX bridge (Kamet)", category: "bridge" },
     { address: "0x316dc15bF377F7187e5BE38BA19e673Ca823d1ab", label: "DNNS registry", category: "naming" },

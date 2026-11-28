@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useColorScheme, type TextStyle, type ViewStyle } from "react-native";
@@ -112,8 +113,15 @@ export function Card({ title, children, right }: { title?: string; children: Rea
     <View style={[styles.card, { backgroundColor: t.panel, borderColor: t.border }]}>
       {(title || right) && (
         <View style={styles.row}>
-          {title ? <Text style={[styles.h2, { color: t.text }]}>{title}</Text> : null}
-          {right}
+          {/* Both sides shrink. Without this the title takes its natural width
+              and a wide action button on the right simply overflowed the card:
+              "New transaction" ran off the screen edge. */}
+          {title ? (
+            <Text style={[styles.h2, { color: t.text, flexShrink: 1 }]} numberOfLines={2}>
+              {title}
+            </Text>
+          ) : null}
+          {right ? <View style={{ flexShrink: 1 }}>{right}</View> : null}
         </View>
       )}
       {children}
@@ -136,12 +144,18 @@ export function Button({
   kind = "secondary",
   disabled,
   testID,
+  icon,
+  style,
 }: {
   title: string;
   onPress: () => void;
   kind?: "primary" | "secondary" | "danger";
   disabled?: boolean;
   testID?: string;
+  /** Ionicons name, drawn before the label. */
+  icon?: keyof typeof Ionicons.glyphMap;
+  /** Layout only - callers use it to size a button inside a grid. */
+  style?: ViewStyle;
 }) {
   const t = useTheme();
   const bg = kind === "primary" ? t.primary : "transparent";
@@ -152,9 +166,14 @@ export function Button({
       accessibilityRole="button"
       testID={testID}
       onPress={disabled ? undefined : onPress}
-      style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }, style]}
     >
-      <Text style={{ color, fontWeight: "600", fontSize: 17.6, fontFamily: BRAND }}>{title}</Text>
+      {icon ? <Ionicons name={icon} size={18} color={color} /> : null}
+      {/* shrink + one line: a long label compresses instead of widening the
+          button past whatever contains it. */}
+      <Text numberOfLines={1} style={{ color, fontWeight: "600", fontSize: 17.6, fontFamily: BRAND, flexShrink: 1 }}>
+        {title}
+      </Text>
     </Pressable>
   );
 }
@@ -247,7 +266,19 @@ export function Identicon({ address, size: base = 18 }: { address: string; size?
  * the secondary form: a second line in full views; tap a compact address to switch it to 0x….
  * Long-press copies the form shown.
  */
-export function AddressText({ address, full, noIcon }: { address: string; full?: boolean; noIcon?: boolean }) {
+export function AddressText({
+  address,
+  full,
+  noIcon,
+  noLabel,
+}: {
+  address: string;
+  full?: boolean;
+  noIcon?: boolean;
+  /** Drop the address-book name. For places that already show it as a heading,
+   *  where repeating it reads as "asad   asad litho1...". */
+  noLabel?: boolean;
+}) {
   const { registry } = useApp();
   const t = useTheme();
   const [showEvm, setShowEvm] = useState(false);
@@ -262,7 +293,7 @@ export function AddressText({ address, full, noIcon }: { address: string; full?:
         <View style={{ flexShrink: 1 }}>
           <Pressable onLongPress={() => void Clipboard.setStringAsync(litho)} accessibilityHint="Long-press to copy the litho1 address">
             <Text style={{ color: t.text }}>
-              {known?.label ? <Text style={{ fontWeight: "600" }}>{known.label} </Text> : null}
+              {known?.label && !noLabel ? <Text style={{ fontWeight: "600" }}>{known.label} </Text> : null}
               <Text style={styles.mono}>{litho}</Text>
             </Text>
           </Pressable>
@@ -283,7 +314,7 @@ export function AddressText({ address, full, noIcon }: { address: string; full?:
     >
       {noIcon ? null : <Identicon address={a} />}
       <Text style={{ color: t.text, flexShrink: 1 }}>
-        {known?.label ? <Text style={{ fontWeight: "600" }}>{known.label} </Text> : null}
+        {known?.label && !noLabel ? <Text style={{ fontWeight: "600" }}>{known.label} </Text> : null}
         <Text style={styles.mono}>{showEvm ? shortEvmAddress(a, 6) : shortAccount(a, 6)}</Text>
       </Text>
     </Pressable>
@@ -432,7 +463,16 @@ const styles = StyleSheet.create({
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 10.1, alignItems: "center" },
   h2: { fontSize: 20, fontWeight: "700", fontFamily: BRAND },
   mono: { fontFamily: "monospace", fontSize: 16.3 },
-  button: { borderWidth: 1, borderRadius: 15, minHeight: 50.2, paddingHorizontal: 22.6, alignItems: "center", justifyContent: "center" },
+  button: {
+    borderWidth: 1,
+    borderRadius: 15,
+    minHeight: 50.2,
+    paddingHorizontal: 18,
+    flexDirection: "row",
+    gap: 7.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   field: { gap: 5, marginBottom: 10.1 },
   label: { fontWeight: "600", fontSize: 16.3, fontFamily: BRAND },
   input: { borderWidth: 1, borderRadius: 15, paddingHorizontal: 15, paddingVertical: 12.5, fontSize: 18.8, fontFamily: BRAND },

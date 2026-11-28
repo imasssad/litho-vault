@@ -50,7 +50,7 @@ describe("configuration", () => {
     );
     expect(cfg.knownTokens.length).toBe(10);
     expect(cfg.knownTokens.find((t) => t.address === wlitho)?.symbol).toBe("WL"); // configuration wins over the built-in list
-    expect(cfg.knownContracts).toContainEqual({ address: bridge, label: "MultX bridge (Makalu → Kamet)", kind: "contract", source: "ecosystem" });
+    expect(cfg.knownContracts).toContainEqual({ address: bridge, label: "MultX bridge (Makalu -> Kamet)", kind: "contract", source: "ecosystem" });
     expect(cfg.knownContracts).toContainEqual({ address: B, label: "Payroll router", kind: "contract", source: "configured" });
     // A configured label never renames a Litho Vault system contract.
     expect(cfg.knownContracts.filter((c) => c.address === A)).toEqual([{ address: A, label: "Litho Vault factory", kind: "system", source: "system" }]);

@@ -208,7 +208,7 @@ describe("transaction review", () => {
     const review = await buildReview({ snapshot, calls, registry: registry(), targets: new Map() });
     expect(review.contracts).toHaveLength(1);
     expect(review.functions).toHaveLength(calls.length);
-    expect(reviewFields(review).find((f) => f.key === "function")!.value).toMatch(/^setSelfCallDelay\(bytes4,uint64\) ×\d+, setDefaultDelay\(uint64\)$/);
+    expect(reviewFields(review).find((f) => f.key === "function")!.value).toMatch(/^setSelfCallDelay\(bytes4,uint64\) x\d+, setDefaultDelay\(uint64\)$/);
     const codes = review.warnings.map((w) => w.code);
     expect(codes.filter((c) => c === "configuration-change")).toHaveLength(1);
     // The new vault's default delay is already none: setting it to none removes nothing.

@@ -15,7 +15,8 @@ export default function Connect() {
     <Screen>
       <Card title="Thanos Wallet">
         <T muted>
-          Litho Vault signs in with Thanos Wallet only. This opens Thanos Wallet to approve the connection for {config.chain.name}.
+          Litho Vault signs in with Thanos Wallet only. This opens the Thanos Wallet app to approve the connection for {config.chain.name}; if the
+          app is not installed it opens thanos.fi instead, which can carry the same connection.
         </T>
         <Button
           title="Connect"

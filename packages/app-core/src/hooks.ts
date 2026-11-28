@@ -12,8 +12,10 @@ import {
   reviewProposal,
   lithicBalanceOf,
   lithicTransferBlockers,
-  vaultHistory,
+  vaultHistoryPage,
+  HISTORY_BUDGET,
   type Call,
+  type HistoryPage,
   type ProposalDetails,
   type RecoveryRequest,
   type TokenInfo,
@@ -65,7 +67,13 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], pollMs?: 
   useEffect(() => {
     if (!pollMs) return;
     let timer: ReturnType<typeof setInterval> | undefined;
-    const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+    // `typeof document`, never a bare `document?.`: optional chaining guards a
+    // null VALUE, not an undeclared BINDING. React Native declares no `document`
+    // at all, so evaluating the identifier throws ReferenceError before `?.` is
+    // ever reached — which is what crashed the Android app on first render, from
+    // inside this effect. Resolved once here so there is one guarded reference.
+    const doc: Document | undefined = typeof document === "undefined" ? undefined : document;
+    const hidden = () => doc?.visibilityState === "hidden";
     const start = () => {
       if (timer === undefined && !hidden()) timer = setInterval(reload, pollMs);
     };
@@ -83,10 +91,10 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], pollMs?: 
       }
     };
     start();
-    document?.addEventListener?.("visibilitychange", onVisibility);
+    doc?.addEventListener("visibilitychange", onVisibility);
     return () => {
       stop();
-      document?.removeEventListener?.("visibilitychange", onVisibility);
+      doc?.removeEventListener("visibilitychange", onVisibility);
     };
   }, [pollMs, reload]);
 
@@ -163,25 +171,62 @@ export function useDraftReview(address: string | undefined, calls: Call[] | null
   return { ...state, current: Boolean(state.data) && callsKey(state.data?.rawCalls) === key };
 }
 
-export function useHistory(address: string | undefined, snapshot: VaultSnapshot | null | undefined) {
+export interface History extends HistoryPage {
+  /**
+   * Where the events came from. The indexer answers the whole history at once; a chain scan
+   * answers a window of it; `none` means this build has no indexer and nothing was scanned,
+   * because the caller asked for no blocks.
+   */
+  source: "indexer" | "chain" | "none";
+}
+
+const EMPTY_HISTORY: History = { events: [], scannedFrom: 0, scannedTo: 0, more: false, source: "none" };
+
+/**
+ * A vault's events, from the indexer when the build has one and from the chain otherwise.
+ *
+ * `maxBlocks` bounds the chain fallback. It has to be bounded by something: reading logs costs
+ * time per block looked at rather than per event found, so the old scan - the whole range from the
+ * factory's deployment to the head, in 5,000-block windows, four requests each - was 624 requests
+ * and tens of minutes against the public endpoint, and it got worse every day the chain grew. It
+ * ran on every vault Overview, which is why opening a vault felt like the app had hung.
+ *
+ * Zero means do not scan the chain at all: ask the indexer, and otherwise return nothing with
+ * `source: "none"`. That is what a screen passes when history is not the reason the person opened
+ * it - even one window costs about seven seconds on the public endpoint and usually answers "no
+ * events in the last three hours", which is not worth making every vault screen wait for.
+ *
+ * Asking for more re-scans from the head rather than continuing where the last scan stopped. That
+ * repeats work, but it keeps the window a pure function of the arguments: a cursor carried between
+ * runs would have to survive a reload, a changed vault and a poll, and getting that wrong shows up
+ * as missing events, which is worse than a slow button the person chose to press.
+ */
+export function useHistory(address: string | undefined, snapshot: VaultSnapshot | null | undefined, maxBlocks = HISTORY_BUDGET) {
   const { readProvider, config } = useApp();
-  return useAsync<VaultEvent[]>(async () => {
-    if (!address || !snapshot) return [];
+  return useAsync<History>(async () => {
+    if (!address || !snapshot) return EMPTY_HISTORY;
     if (config.indexerUrl) {
       try {
         const res = await fetch(`${config.indexerUrl.replace(/\/$/, "")}/v1/vaults/${address}/events?limit=200`);
         if (res.ok) {
           const body = (await res.json()) as { events: (Omit<VaultEvent, "proposalId"> & { proposalId: string | null })[] };
-          return body.events.map((e) => ({ ...e, proposalId: e.proposalId === null ? null : BigInt(e.proposalId) }));
+          const events = body.events.map((e) => ({ ...e, proposalId: e.proposalId === null ? null : BigInt(e.proposalId) }));
+          return { events, scannedFrom: 0, scannedTo: snapshot.blockNumber, more: false, source: "indexer" };
         }
       } catch {
         // fall back to the chain
       }
     }
+    if (maxBlocks <= 0) return EMPTY_HISTORY;
     const latest = await readProvider.getBlockNumber();
-    const from = config.chain.contracts?.deployBlock ?? Math.max(0, latest - 50_000);
-    return vaultHistory(readProvider, address, { aiGuard: snapshot.aiGuard, recoveryGuard: snapshot.recoveryGuard, freezeGuard: snapshot.freezeGuard }, { fromBlock: from, toBlock: latest });
-  }, [address, snapshot?.aiGuard, snapshot?.configEpoch, snapshot?.proposalCount, config.indexerUrl]);
+    const page = await vaultHistoryPage(
+      readProvider,
+      address,
+      { aiGuard: snapshot.aiGuard, recoveryGuard: snapshot.recoveryGuard, freezeGuard: snapshot.freezeGuard },
+      { toBlock: latest, fromBlock: config.chain.contracts?.deployBlock ?? 0, maxBlocks },
+    );
+    return { ...page, source: "chain" };
+  }, [address, snapshot?.aiGuard, snapshot?.configEpoch, snapshot?.proposalCount, config.indexerUrl, maxBlocks]);
 }
 
 export function useRecoveryRequests(snapshot: VaultSnapshot | null | undefined) {

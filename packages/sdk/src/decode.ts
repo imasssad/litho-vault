@@ -578,7 +578,7 @@ function decodeTokenCall(token: TokenInfo, data: Hex, ctx: DecodeContext) {
     }
     return {
       fields: { ...fields, kind: "nft-transfer" as const, recipient: to, tokenId, amount },
-      summary: `Send ${token.kind === "erc1155" ? `${amount} × ` : ""}${token.symbol} #${tokenId} to ${label(ctx, to)}`,
+      summary: `Send ${token.kind === "erc1155" ? `${amount} x ` : ""}${token.symbol} #${tokenId} to ${label(ctx, to)}`,
       warnings,
     };
   }

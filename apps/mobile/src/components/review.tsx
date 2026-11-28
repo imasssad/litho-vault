@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Modal, View } from "react-native";
@@ -14,9 +15,12 @@ export function ReviewView({ review }: { review: TransactionReview }) {
     <View style={{ gap: 10.1 }} testID="review">
       {review.unknownContractCall && (
         <View style={{ borderWidth: 2, borderColor: t.danger, backgroundColor: t.dangerBg, borderRadius: 12.5, padding: 12.5 }} testID="unknown-call-warning">
-          <T bold style={{ color: t.danger }}>
-            ⚠ Unknown contract call
-          </T>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Ionicons name="warning" size={18} color={t.danger} />
+            <T bold style={{ color: t.danger }}>
+              Unknown contract call
+            </T>
+          </View>
           <T style={{ color: t.danger }}>{review.warnings.find((w) => w.code === "unknown-contract-call")?.message ?? ""}</T>
         </View>
       )}

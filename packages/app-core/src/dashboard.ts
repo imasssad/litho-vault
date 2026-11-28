@@ -51,11 +51,38 @@ function waitingFor(open: ProposalDetails[], me: string | null, role: VaultSumma
     .map((d) => ({ id: d.proposal.id, createdAt: d.proposal.createdAt, approvals: d.status.humanApprovals + d.status.agentApprovals, required: d.status.requiredApprovals }));
 }
 
+/**
+ * The `LithoVault` used for a given provider and address, reused across reads.
+ *
+ * A vault instance caches what cannot change without the configuration epoch changing: the three
+ * guard addresses (two sequential round trips to discover, since the freeze guard is reachable
+ * only through the AI guard) and the nineteen `selfCallDelay` answers. A fresh instance throws all
+ * of that away, and this screen polls every 30 seconds - so it was paying the cold price, per
+ * vault, forever. Keyed by provider so a changed chain or endpoint starts clean, and weakly so the
+ * entries go when the provider does.
+ */
+const instances = new WeakMap<Provider, Map<string, LithoVault>>();
+
+function vaultFor(provider: Provider, address: string): LithoVault {
+  let byAddress = instances.get(provider);
+  if (!byAddress) {
+    byAddress = new Map();
+    instances.set(provider, byAddress);
+  }
+  const key = address.toLowerCase();
+  let vault = byAddress.get(key);
+  if (!vault) {
+    vault = new LithoVault(address, { provider });
+    byAddress.set(key, vault);
+  }
+  return vault;
+}
+
 /** Reads one vault for the dashboard. Never throws: a failure is reported in `error`. */
 export async function summarizeVault(provider: Provider, saved: SavedVault, me: string | null): Promise<VaultSummary> {
   const base: VaultSummary = { address: saved.address, name: saved.name, balance: 0n, threshold: 0n, humans: 0n, open: 0, ready: 0, frozen: false, role: "watcher", waiting: [], error: null };
   try {
-    const vault = new LithoVault(saved.address, { provider });
+    const vault = vaultFor(provider, saved.address);
     const [snapshot, open] = await Promise.all([vault.snapshot(), vault.openProposals({ maxScan: 100 })]);
     const mine = me ? snapshot.signers.find((s) => s.address.toLowerCase() === me.toLowerCase()) : undefined;
     const role: VaultSummary["role"] = !mine ? "watcher" : mine.type === SignerType.AGENT ? "agent" : mine.type === SignerType.RECOVERY ? "guardian" : "signer";

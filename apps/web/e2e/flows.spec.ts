@@ -248,7 +248,7 @@ test.describe("Litho Vault main flows", () => {
     // Six self-calls, atomically: add the signer, its permission, the router at level 2, the
     // selector, the account-wide limit and the agent's own cap. The count is asserted because
     // dropping any one of them is how this configuration goes wrong.
-    await expect(alice.getByTestId("review-action")).toHaveText("Batch of 6 × Configuration change");
+    await expect(alice.getByTestId("review-action")).toHaveText("Batch of 6 x Configuration change");
     // Granting level 2 is dangerous enough that the review refuses to proceed on a warning alone:
     // the signer has to tick the acknowledgement, which is the behaviour we want here.
     await expect(alice.getByTestId("confirm-propose")).toBeDisabled();

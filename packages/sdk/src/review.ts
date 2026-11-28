@@ -83,7 +83,7 @@ function amountOf(call: DecodedCall): string | null {
     return call.tokenId !== null && call.asset ? `${call.asset.symbol} #${call.tokenId}` : null;
   }
   if (call.kind === "nft-transfer" && call.tokenId !== null) {
-    return `${call.amount > 1n ? `${call.amount} × ` : ""}${call.asset.symbol} #${call.tokenId}`;
+    return `${call.amount > 1n ? `${call.amount} x ` : ""}${call.asset.symbol} #${call.tokenId}`;
   }
   const max = 2n ** 255n;
   if (call.amount >= max) return `unlimited ${call.asset.symbol}`;
@@ -105,7 +105,7 @@ function actionTypeOf(decoded: DecodedCall[]): string {
     "empty-call": "Empty call",
   };
   if (decoded.length === 1) return label[decoded[0]!.kind] ?? "Contract call";
-  if (kinds.size === 1) return `Batch of ${decoded.length} × ${label[[...kinds][0]!] ?? "calls"}`;
+  if (kinds.size === 1) return `Batch of ${decoded.length} x ${label[[...kinds][0]!] ?? "calls"}`;
   return `Batch of ${decoded.length} calls (${[...kinds].map((k) => label[k] ?? k).join(", ")})`;
 }
 
@@ -163,7 +163,7 @@ function delayAlreadyZero(w: Warning, calls: readonly Call[], snapshot: VaultSna
 export function groupRepeats(labels: readonly string[]): string[] {
   const counts = new Map<string, number>();
   for (const l of labels) counts.set(l, (counts.get(l) ?? 0) + 1);
-  return [...counts].map(([l, n]) => (n > 1 ? `${l} ×${n}` : l));
+  return [...counts].map(([l, n]) => (n > 1 ? `${l} x${n}` : l));
 }
 
 /** Builds the pre-approval review of a batch or proposal (Tasklist §6). */

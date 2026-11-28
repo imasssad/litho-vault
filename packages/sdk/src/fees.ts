@@ -32,7 +32,7 @@ function toEstimate(gasLimit: bigint, price: bigint, approximate: boolean): FeeE
   const maxFee = gasLimit * price;
   // Shown to 8 decimals: a fee below that is "< 0.00000001", not "0" (which would read as free).
   const amount = maxFee > 0n && maxFee < 10n ** 10n ? "< 0.00000001" : formatAmount(maxFee, 18, 8);
-  return { gasLimit, pricePerGas: price, maxFee, formatted: `${approximate ? "≈ " : ""}${amount} LITHO`, approximate };
+  return { gasLimit, pricePerGas: price, maxFee, formatted: `${approximate ? "~ " : ""}${amount} LITHO`, approximate };
 }
 
 /**
