@@ -1,0 +1,75 @@
+name: lithic-scan
+
+# Finds real Lithic (native LithoVM) token events on a chain and prints them with their
+# transaction hashes, so a claim about Lithic can be checked against a public explorer rather
+# than against our own indexer's database.
+#
+# Read-only: no secrets, it sends no transaction and writes nothing to the repository. It exists
+# because a Lithic token has no EVM code and so emits no ERC-20 Transfer log: the only filter a
+# node accepts is the gateway address plus the single LithoNativeLab topic, and the caller decodes
+# the raw UTF-8 JSON itself. That is the same path services/indexer takes.
+on:
+  workflow_dispatch:
+    inputs:
+      network:
+        description: "mainnet, or a label for a testnet (then set chain_id and rpc_url)"
+        default: mainnet
+      token:
+        description: "Lithic token address (default: LAX on mainnet)"
+        default: ""
+      name:
+        description: "Event name to match, e.g. Transfer (blank: any event on that token)"
+        default: Transfer
+      limit:
+        description: "How many examples to print"
+        default: "5"
+      windows:
+        description: "How many 10,000-block windows to scan back from the head"
+        default: "60"
+      chain_id:
+        description: "Chain ID (testnets only)"
+        default: ""
+      rpc_url:
+        description: "RPC URL (testnets only; mainnet uses https://rpc-mainnet.litho.ai)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NETWORK: ${{ inputs.network }}
+      CHAIN_ID: ${{ inputs.chain_id }}
+      RPC_URL: ${{ inputs.rpc_url }}
+      TOKEN: ${{ inputs.token }}
+      NAME: ${{ inputs.name }}
+      LIMIT: ${{ inputs.limit }}
+      WINDOWS: ${{ inputs.windows }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - name: Scan the gateway's logs
+        id: scan
+        run: npm run lithic-scan -w @litho-vault/launch -- 2>&1 | tee scan.log
+      - name: Summary
+        if: always()
+        env:
+          SCAN: ${{ steps.scan.outcome }}
+        run: |
+          {
+            if [ "$SCAN" = success ]; then
+              echo "## Lithic events found on chain"
+              echo "Each entry below names a transaction hash that can be opened on the explorer."
+            else
+              echo "## No matching event, or the scan failed ($SCAN)"
+              echo "Absence here is not proof: a failed gateway call emits no log at all, and the scan covers only the windows it was given."
+            fi
+            echo '```'
+            cat scan.log 2>/dev/null || echo "(no output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
