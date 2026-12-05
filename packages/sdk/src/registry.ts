@@ -1,6 +1,7 @@
 import { Contract, getAddress, type Provider } from "ethers";
 import { ERC165_ABI, ERC20_ABI, INTERFACE_ID } from "./abi";
 import { NATIVE_ASSET, STANDARD } from "./constants";
+import { isChainAnswer } from "./errors";
 import { lithicTokenInfo as readLithicToken } from "./lithic";
 import type { Address } from "./types";
 
@@ -118,7 +119,10 @@ export class Registry {
           .getFunction("standard")
           .staticCall();
         result = standard === STANDARD;
-      } catch {
+      } catch (error) {
+        // Never CACHE a failure to reach the chain as "not a vault": the entry would outlive the
+        // outage and keep answering a question this registry never got an answer to.
+        if (!isChainAnswer(error)) throw error;
         result = false;
       }
     }

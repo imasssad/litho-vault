@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useApp } from "@litho-vault/app-core";
-import { isAnyAddress, parseAddress, LithoVault, describeError } from "@litho-vault/sdk";
+import { isAnyAddress, parseAddress, LithoVault, describeError, type VaultCheck } from "@litho-vault/sdk";
 import { AddressField, Button, Card, ErrorText, Field, NotDeployedNotice, Screen, T, Warnings } from "../src/components/ui";
 
 export default function Import() {
@@ -27,7 +27,15 @@ export default function Import() {
     const a = typed;
     setBusy(true);
     try {
-      if (!(await new LithoVault(a, { provider: readProvider }).isVault())) return setError("This address is not a Litho Vault on this network");
+      // Same three cases as the web screen: a network that never answered is not a verdict.
+      let found: VaultCheck;
+      try {
+        found = await new LithoVault(a, { provider: readProvider }).checkIsVault();
+      } catch (e) {
+        return setError(`Could not check this address on ${config.chain.name} — the network did not answer (${describeError(e)}). Check your connection and try again.`);
+      }
+      if (found === "not-a-contract") return setError(`Nothing is deployed at this address on ${config.chain.name}`);
+      if (found !== "vault") return setError(`There is a contract at this address on ${config.chain.name}, but it is not a Litho Vault`);
       if (!confirming && factory && !(await factory.isAccount(a))) {
         setUnofficial(a);
         return setWarning("This vault was not created by this network's official factory. Its code may differ from the audited vault; only add it if you know where it came from.");

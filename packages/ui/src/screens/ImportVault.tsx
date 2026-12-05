@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApp } from "@litho-vault/app-core";
-import { isAnyAddress, parseAddress, LithoVault, creatingFactory, describeError } from "@litho-vault/sdk";
+import { isAnyAddress, parseAddress, LithoVault, creatingFactory, describeError, type VaultCheck } from "@litho-vault/sdk";
 import { AddressInput, Button, Card, ErrorText, Field, NotDeployedNotice, TextInput } from "../components/common";
 import { currentPath, navigate, vaultPath } from "../router";
 
@@ -32,7 +32,17 @@ export function ImportVault() {
     setBusy(true);
     try {
       const vault = new LithoVault(a, { provider: readProvider });
-      if (!(await vault.isVault())) return setError("This address is not a Litho Vault on this network");
+      // Three different things, which the one old message ran together. Saying "not a Litho Vault
+      // on this network" when the RPC never answered is the app stating a fact it does not have,
+      // beside a network badge that is only build-time configuration.
+      let found: VaultCheck;
+      try {
+        found = await vault.checkIsVault();
+      } catch (e) {
+        return setError(`Could not check this address on ${config.chain.name} — the network did not answer (${describeError(e)}). Check your connection and try again.`);
+      }
+      if (found === "not-a-contract") return setError(`Nothing is deployed at this address on ${config.chain.name}`);
+      if (found !== "vault") return setError(`There is a contract at this address on ${config.chain.name}, but it is not a Litho Vault`);
       // The factory this app is configured with, then every other one published for the chain. The
       // configured one has to come first: a chain with no published deployment (a local chain, or
       // one configured by hand) has an empty history, and asking only the history would call every

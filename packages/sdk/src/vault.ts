@@ -16,11 +16,13 @@ import {
   ProposalState,
   ProposalStatus,
   SignerType,
+  STANDARD,
   ZERO_HASH,
   type AIFailMode,
   type AIMode,
   type AIRecommendation,
 } from "./constants";
+import { isChainAnswer } from "./errors";
 import { approvalDeviceHashes, approvalDigest, approvalTypedData, hashCalls, typedDataJson } from "./typed-data";
 import type {
   AgentInfo,
@@ -41,6 +43,12 @@ import type {
   Spend,
   VaultSnapshot,
 } from "./types";
+
+/**
+ * What is at an address, as far as being a Litho Vault goes. There is deliberately no
+ * "unknown" member: not reaching the chain is an error, not a third answer.
+ */
+export type VaultCheck = "vault" | "not-a-contract" | "contract-not-a-vault";
 
 export interface VaultOptions {
   /** Read provider (a JSON-RPC provider to a trusted node, not the wallet). */
@@ -199,12 +207,28 @@ export class LithoVault {
   // Reads
   // -------------------------------------------------------------------------------------------
 
-  async isVault(): Promise<boolean> {
+  /**
+   * What is at this address, when it is not a vault — because "nothing is deployed here" and
+   * "this is some other contract" need different advice, and neither is "we could not find out".
+   *
+   * A failure to REACH the chain is thrown, never returned as a verdict. Reporting a timeout as
+   * "not a Litho Vault on this network" is the app asserting something about the chain it never
+   * managed to ask. Same rule as `guards()` below: a failed read must not be remembered as the
+   * answer.
+   */
+  async checkIsVault(): Promise<VaultCheck> {
     try {
-      return (await this.fn("standard").staticCall()) === "LEP100-15";
-    } catch {
-      return false;
+      return (await this.fn("standard").staticCall()) === STANDARD ? "vault" : "contract-not-a-vault";
+    } catch (error) {
+      if (!isChainAnswer(error)) throw error;
     }
+    // The chain did answer, and the answer was not this standard. One more read tells an empty
+    // address from a contract that is simply something else; a transport failure here throws too.
+    return (await this.provider.getCode(this.address)) === "0x" ? "not-a-contract" : "contract-not-a-vault";
+  }
+
+  async isVault(): Promise<boolean> {
+    return (await this.checkIsVault()) === "vault";
   }
 
   async signers(): Promise<SignerInfo[]> {

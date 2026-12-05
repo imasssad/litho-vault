@@ -178,6 +178,22 @@ export function revertDataOf(error: unknown): string | null {
 }
 
 /** A message for users from any error thrown by a wallet, the RPC or the contracts. */
+/**
+ * Whether a failed read is the chain's ANSWER, or a failure to reach the chain at all.
+ *
+ * A revert, or a return the ABI cannot decode (which is what an address with no code gives back),
+ * is an answer: the node ran the call and this is the result. A timeout, a refused or dropped
+ * connection, a rate limit or a gateway error is not an answer about anything.
+ *
+ * The difference matters because a predicate that returns `false` for the second kind states a
+ * fact about the chain that nobody established — and the app then prints that invented fact to a
+ * user as if it had been checked.
+ */
+export function isChainAnswer(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  return code === "CALL_EXCEPTION" || code === "BAD_DATA";
+}
+
 export function describeError(error: unknown): string {
   const decoded = decodeError(revertDataOf(error));
   if (decoded) return decoded.message;
