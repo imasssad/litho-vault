@@ -1,106 +1,10 @@
 {
-  "comment": "High/critical advisories accepted for a limited time because no fixed version exists. Each entry needs an owner, a reason, the dependency paths it is reachable by, and an expiry; after the expiry CI fails again. `paths` is derived from package-lock.json and checked by scripts/audit-reachability.mjs — one chain per workspace and immediate dependent, so a new path into shipped code fails CI rather than sitting behind an out-of-date sentence — run it with --print to refresh them. Remove an entry as soon as a fixed release is available.",
+  "comment": "High/critical advisories accepted for a limited time because no fixed version exists. Each entry needs an owner, a reason, the dependency paths it is reachable by, and an expiry; after the expiry CI fails again. `paths` is derived from package-lock.json and checked by scripts/audit-reachability.mjs \u2014 one chain per workspace and immediate dependent, so a new path into shipped code fails CI rather than sitting behind an out-of-date sentence \u2014 run it with --print to refresh them. Remove an entry as soon as a fixed release is available.",
   "exceptions": [
-    {
-      "advisory": "GHSA-86w9-cpqp-85rv",
-      "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/mobile > expo > @expo/cli > @expo/code-signing-certificates > node-forge",
-        "@litho-vault/mobile > expo > @expo/cli > node-forge"
-      ],
-      "verified": "2026-11-15"
-    },
-    {
-      "advisory": "GHSA-7wch-p9px-956x",
-      "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/mobile > expo > @expo/cli > @expo/code-signing-certificates > node-forge",
-        "@litho-vault/mobile > expo > @expo/cli > node-forge"
-      ],
-      "verified": "2026-11-15"
-    },
-    {
-      "advisory": "GHSA-jc66-7q78-782g",
-      "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/mobile > expo > @expo/cli > @expo/code-signing-certificates > node-forge",
-        "@litho-vault/mobile > expo > @expo/cli > node-forge"
-      ],
-      "verified": "2026-11-15"
-    },
-    {
-      "advisory": "GHSA-8hrf-8g6f-7xwp",
-      "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/mobile > expo > @expo/cli > @expo/code-signing-certificates > node-forge",
-        "@litho-vault/mobile > expo > @expo/cli > node-forge"
-      ],
-      "verified": "2026-11-15"
-    },
-    {
-      "advisory": "GHSA-hqq3-7jhf-c5jx",
-      "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/mobile > expo > @expo/cli > @expo/code-signing-certificates > node-forge",
-        "@litho-vault/mobile > expo > @expo/cli > node-forge"
-      ],
-      "verified": "2026-11-15"
-    },
-    {
-      "advisory": "GHSA-5x38-2vff-x55p",
-      "package": "node-forge",
-      "reason": "No app, extension, desktop or service code imports node-forge; reached only through Expo CLI tooling for the mobile app (code-signing certificates, dev server), pinned at 1.4.0 by @expo/cli. Fixed in 1.4.3. Re-verified 2026-11-13: a root npm override to 1.4.3 is still not applied by npm in this workspace, even after deleting package-lock.json and resolving from scratch, so the upgrade stays blocked on Expo's own pins rather than on a missing release.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/mobile > expo > @expo/cli > @expo/code-signing-certificates > node-forge",
-        "@litho-vault/mobile > expo > @expo/cli > node-forge"
-      ],
-      "verified": "2026-11-15"
-    },
-    {
-      "advisory": "GHSA-rhr8-3pm8-cq29",
-      "package": "node-forge",
-      "reason": "New on 2026-11-13 (no previous entry; it was failing CI unaccepted). ASN.1 resource exhaustion via BIT STRING decoding in asn1.fromDer, affecting <=1.4.0. Same reachability as the other node-forge entries: build-time Expo CLI tooling only, pinned at 1.4.0, no app, extension, desktop or service code imports it, and it is not in the vault's signing path (that is ethers/secp256k1). Fixed in 1.4.3, which the workspace cannot resolve to; see the override note above.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/mobile > expo > @expo/cli > @expo/code-signing-certificates > node-forge",
-        "@litho-vault/mobile > expo > @expo/cli > node-forge"
-      ],
-      "verified": "2026-11-15"
-    },
-    {
-      "advisory": "GHSA-6qrw-m8cv-hcxf",
-      "package": "node-forge",
-      "reason": "New on 2026-11-13 (no previous entry; it was failing CI unaccepted). RSA PKCS#1 v1.5 signature forgery via non-canonical DigestInfo encoding, affecting <=1.4.0. It does not touch vault custody: no app, extension, desktop or service code imports node-forge, proposal and approval signatures are secp256k1/EIP-712 through ethers, and node-forge is reached only by build-time Expo CLI tooling (code-signing certificates, dev server). Fixed in 1.4.3, which the workspace cannot resolve to; see the override note above. Worth re-checking first when Expo's pins move.",
-      "expires": "2026-12-11",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/mobile > expo > @expo/cli > @expo/code-signing-certificates > node-forge",
-        "@litho-vault/mobile > expo > @expo/cli > node-forge"
-      ],
-      "verified": "2026-11-15"
-    },
     {
       "advisory": "GHSA-qr28-fpjm-wq7f",
       "package": "decode-uri-component",
-      "reason": "Denial of service via quadratic replacement of percent-encoded runs. Reached through expo-router's query-string dependency, pinned at 0.2.2; fixed in 0.5.1, and a root npm override is still not applied by npm in this workspace even from a clean lockfile, so it stays blocked on expo-router's own pin. RUNTIME-REACHABLE IN THE MOBILE APP: corrected after Autha LVT-06. expo-router parses incoming URLs with it, so it is in the mobile bundle and on the path that handles thanosmultisig:// deep links — not build-time tooling, which is what the earlier reason implied. A crafted deep link is therefore a denial-of-service input against the mobile app: it cannot move funds or forge a signature, and every transaction still goes through the review screen and the wallet, but a long enough percent-encoded run can hang the parse. Not in the web, extension or desktop artifacts, which do not use expo-router.",
+      "reason": "Denial of service via quadratic replacement of percent-encoded runs. Reached through expo-router's query-string dependency, pinned at 0.2.2; fixed in 0.5.1, and a root npm override is still not applied by npm in this workspace even from a clean lockfile, so it stays blocked on expo-router's own pin. RUNTIME-REACHABLE IN THE MOBILE APP: corrected after Autha LVT-06. expo-router parses incoming URLs with it, so it is in the mobile bundle and on the path that handles thanosmultisig:// deep links \u2014 not build-time tooling, which is what the earlier reason implied. A crafted deep link is therefore a denial-of-service input against the mobile app: it cannot move funds or forge a signature, and every transaction still goes through the review screen and the wallet, but a long enough percent-encoded run can hang the parse. Not in the web, extension or desktop artifacts, which do not use expo-router.",
       "expires": "2026-12-11",
       "owner": "imasssad",
       "paths": [
