@@ -2180,15 +2180,44 @@ a.btn {
   /* At this width the sidebar IS the top bar, and anything added to it makes the
      bar taller — e2e holds it under 80px. So the About links follow the main nav:
      out of the bar, and shown when the menu is opened. Hiding them outright would
-     put the store-required privacy link out of reach of anyone on a phone. */
+     put the store-required privacy link out of reach of anyone on a phone.
+
+     "Follow the main nav" was the intent and not the behaviour. The links live inside
+     .sidebar-footer, which here is the header row's box around the network badge, so
+     opening the menu put them in that row — squeezed into a ~70px column beside the
+     badge, one link per line. A box cannot be in the header row and after the nav at
+     once, so on the website (.has-links) the footer stops being a box at this width and
+     its children take part in the sidebar's own layout: the badge keeps its place in the
+     header row, and the links take a row of their own at order 5, after the nav at 4. */
+  .sidebar-footer.has-links {
+    display: contents;
+  }
+
+  /* A zero basis, as the footer had: with the badge's own text width as its basis, a narrow phone
+     wraps the menu button onto a second row (a 58px bar became 102px at 320px). max-content stops
+     the pill growing past its text, and the auto margin keeps it against the menu button. */
+  .sidebar-footer.has-links .badge {
+    order: 2;
+    flex: 1 1 0;
+    max-width: max-content;
+    margin-left: auto;
+  }
+
   .sidebar-links {
     display: none;
+    order: 5;
+    flex: 1 0 100%;
     margin-top: 4px;
     padding-top: 8px;
   }
 
   .sidebar.menu-open .sidebar-links {
     display: flex;
+  }
+
+  /* A touch target of roughly 25px, not the 15px a 12.5px line of text gives. */
+  .sidebar-links a {
+    padding: 5px 0;
   }
 
   .brand,
