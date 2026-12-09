@@ -32,6 +32,9 @@ on:
       rpc_url:
         description: "RPC URL (testnets only; mainnet uses https://rpc-mainnet.litho.ai)"
         default: ""
+      tx:
+        description: "Diagnostic: one transaction hash to inspect instead of scanning"
+        default: ""
 
 permissions:
   contents: read
@@ -50,6 +53,7 @@ jobs:
       NAME: ${{ inputs.name }}
       LIMIT: ${{ inputs.limit }}
       WINDOWS: ${{ inputs.windows }}
+      TX: ${{ inputs.tx }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
