@@ -64,6 +64,23 @@ test.describe("the front page", () => {
     expect(links).toBe(codes);
   });
 
+  test("the hero illustration shows the product, not a portfolio", async ({ page }) => {
+    await page.goto("/");
+    // The phone is drawn in HTML because the real screens need a connected wallet and a funded
+    // vault. Its coin mark is the one the app bundles: a wrong path would leave a blank box
+    // rather than fail anything, so it is checked for having actually decoded.
+    const coin = page.locator(".scr-coin");
+    await expect(coin).toHaveCount(1);
+    expect(await coin.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+
+    // Litho Vault holds assets for people who already own them; it is not a portfolio tracker and
+    // it makes nobody money. A mock screen carrying fiat balances or a daily return would promise
+    // something the product does not do, which is why this illustration carries neither.
+    const hero = await page.locator(".hero").innerText();
+    expect(hero).not.toMatch(/\$\s?\d/);
+    expect(hero).not.toMatch(/[+\u2212-]\d+(\.\d+)?\s?%/);
+  });
+
   test("does not call the contracts audited, because they are not", async ({ page }) => {
     // The security review is accepted-with-conditions and still open. Overclaiming on the front
     // page of a custody product is the kind of thing that ages badly, so it is held here.

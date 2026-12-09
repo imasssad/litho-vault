@@ -205,6 +205,76 @@ h1 {
 .hero-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 30px; color: var(--text-muted); font-size: 13.5px; }
 .hero-meta .sep { color: var(--border-strong); }
 
+/* ---- Hero: copy beside an illustration of the app -------------------------------------------
+   The phone is drawn in HTML, not photographed. Everything in it is a real behaviour of the app
+   -- a payment held at its approval threshold -- and nothing in it is a price or a return. */
+.hero-split { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 56px; align-items: center; }
+.hero-art { display: flex; justify-content: center; }
+
+.phone {
+  position: relative;
+  width: 100%;
+  max-width: 310px;
+  border-radius: 42px;
+  padding: 11px;
+  background: linear-gradient(170deg, #2a2a34, #121216 46%, #202028);
+  box-shadow: 0 2px 0 rgba(255, 255, 255, 0.07) inset, 0 40px 90px -30px rgba(0, 0, 0, 0.9), 0 0 70px -20px rgba(59, 122, 247, 0.4);
+}
+/* The speaker cutout, so the frame reads as a device rather than a rounded box. */
+.phone::before {
+  content: "";
+  position: absolute;
+  top: 20px; left: 50%;
+  width: 88px; height: 20px;
+  transform: translateX(-50%);
+  background: #050507;
+  border-radius: 12px;
+  z-index: 2;
+}
+.phone-screen {
+  border-radius: 32px;
+  background: linear-gradient(180deg, #0b0b0f, #101016);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 42px 18px 14px;
+  overflow: hidden;
+}
+
+.scr-status { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-secondary); letter-spacing: 0.02em; margin-bottom: 20px; }
+.scr-label { font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 5px; }
+.scr-amount { font-size: 27px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; }
+.scr-unit { font-size: 15px; font-weight: 500; color: var(--text-secondary); }
+.scr-rule { margin-top: 9px; font-size: 11.5px; color: var(--text-secondary); padding-bottom: 15px; border-bottom: 1px solid var(--border-subtle); }
+
+.scr-card { margin-top: 13px; padding: 13px; border: 1px solid var(--border-default); border-radius: 13px; background: var(--bg-card); }
+.scr-card-done { opacity: 0.5; }
+.scr-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.scr-tag { font-size: 9.5px; letter-spacing: 0.07em; text-transform: uppercase; padding: 3px 7px; border-radius: 999px; }
+.scr-tag-wait { color: #7fb0ff; background: rgba(59, 122, 247, 0.14); border: 1px solid rgba(59, 122, 247, 0.3); }
+.scr-tag-done { color: var(--text-muted); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-default); }
+.scr-count { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.scr-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.scr-coin { border-radius: 50%; flex: none; }
+.scr-sub { margin-top: 3px; font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+
+.scr-signers { display: flex; align-items: center; gap: 6px; margin-top: 11px; }
+.sg { width: 19px; height: 19px; border-radius: 50%; border: 1px dashed var(--border-strong); flex: none; }
+/* Approved signers carry a tick rather than a face: the signers are keys, not stock portraits. */
+.sg-ok {
+  border: 0;
+  background:
+    url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    linear-gradient(140deg, var(--blue), #06b6d4);
+}
+.sg-more { font-size: 10.5px; color: var(--text-muted); margin-left: 2px; }
+
+.scr-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 11px; border-top: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-muted); }
+.scr-nav .on { color: var(--text-primary); font-weight: 600; }
+
+@media (max-width: 980px) {
+  .hero-split { grid-template-columns: minmax(0, 1fr); gap: 52px; }
+  .lede { max-width: none; }
+}
+
 /* ── sections: 120px breathing room, ALL CAPS opener, one idea each ── */
 section { padding: 120px 0; position: relative; }
 section + section { border-top: 1px solid var(--border-subtle); }
@@ -282,6 +352,9 @@ a { color: var(--text-primary); }
   .site-header nav { gap: 16px; }
   .site-header nav a.hide-sm { display: none; }
   .cta { padding: 40px 22px; }
+  /* Two buttons of different widths read as ragged in a single column. */
+  .actions { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .actions .btn { justify-content: center; }
   /* Two columns leave the addresses a sliver to wrap into; stack them instead. */
   .facts, .facts tbody, .facts tr, .facts th, .facts td { display: block; width: auto; }
   .facts tr { padding: 14px 16px; border-bottom: 1px solid var(--border-subtle); }

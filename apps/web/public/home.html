@@ -37,7 +37,8 @@
           <div class="hero-glow"></div>
           <div class="hero-grid"></div>
         </div>
-        <div class="wrap">
+        <div class="wrap hero-split">
+         <div class="hero-copy">
           <p class="eyebrow"><span class="dot"></span> Lithosphere Mainnet · LEP100-15</p>
           <h1>Many signers. <span class="accent">One vault.</span></h1>
           <p class="lede">
@@ -53,9 +54,49 @@
             <span>Web · Extension · Desktop · iOS · Android</span>
             <span class="sep">·</span>
             <span>Self-custodial</span>
-            <span class="sep">·</span>
-            <span>Contracts verified on chain</span>
           </p>
+         </div>
+
+         <!--
+           An illustration of the app, drawn in HTML rather than photographed: the product's own
+           screens need a connected wallet and a funded vault, and neither exists to shoot yet.
+           What it shows is what the app does -- a payment held until its threshold of signers
+           approve it -- with no invented prices, balances in fiat, or performance figures. The
+           coin mark is the real one the app bundles, not a drawn-up substitute.
+         -->
+         <div class="hero-art">
+          <div class="phone" role="img" aria-label="Illustration of the app on a phone: a vault payment of 25,000 LITHO held with two of the three required approvals collected, above a signer rotation that has already executed.">
+           <div class="phone-screen">
+            <div class="scr-status" aria-hidden="true"><span>9:41</span><span>5G&nbsp;&nbsp;100%</span></div>
+            <p class="scr-label">Treasury vault</p>
+            <p class="scr-amount">50,000 <span class="scr-unit">LITHO</span></p>
+            <p class="scr-rule">3 of 5 signers must approve</p>
+
+            <div class="scr-card">
+              <div class="scr-card-top">
+                <span class="scr-tag scr-tag-wait">Awaiting approval</span>
+                <span class="scr-count">2 of 3</span>
+              </div>
+              <p class="scr-title"><img class="scr-coin" src="/coin-litho.png" alt="" width="20" height="20" /> Send 25,000 LITHO</p>
+              <p class="scr-sub">to litho1qf2…8k3d</p>
+              <div class="scr-signers" aria-hidden="true">
+                <span class="sg sg-ok"></span><span class="sg sg-ok"></span><span class="sg"></span>
+                <span class="sg-more">+2 signers</span>
+              </div>
+            </div>
+
+            <div class="scr-card scr-card-done">
+              <div class="scr-card-top">
+                <span class="scr-tag scr-tag-done">Executed</span>
+                <span class="scr-count">3 of 3</span>
+              </div>
+              <p class="scr-title">Rotate signer key</p>
+            </div>
+
+            <div class="scr-nav" aria-hidden="true"><span class="on">Vaults</span><span>Activity</span><span>Settings</span></div>
+           </div>
+          </div>
+         </div>
         </div>
       </div>
 
