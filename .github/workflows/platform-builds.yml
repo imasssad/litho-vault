@@ -134,8 +134,21 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run build -w @litho-vault/extension
-      - run: npm run package -w @litho-vault/extension
+      # The same configuration ci.yml builds its artifact with, and for a stronger reason: on a
+      # v* tag this artifact is kept for 90 days and is the zip that goes to the Chrome Web Store.
+      # Built bare, VITE_INDEXER_URL is unset and there is no default, so the extension ships with
+      # no indexer: vault discovery, history, the signature relay and the AI receipts are all
+      # absent, with nothing on screen to say so. scripts/package.mjs refuses such a build.
+      #
+      # The values mirror deploy/production/docker-compose.yml, which is the source of truth; the
+      # WalletConnect id is a public client identifier and already committed there as its default.
+      - name: Build and package with the deployment's configuration
+        env:
+          VITE_INDEXER_URL: ${{ vars.PUBLIC_INDEXER_URL || '/indexer' }}
+          VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID || '6d05d9a84112ca2f7c1bb77a76a18c81' }}
+        run: |
+          npm run build -w @litho-vault/extension
+          npm run package -w @litho-vault/extension
       - uses: actions/upload-artifact@v4
         continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
