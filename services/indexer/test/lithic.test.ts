@@ -25,7 +25,7 @@ function transferValues(from: string, to: string, amount: bigint): string {
   return encodeLval(values);
 }
 
-function gatewayLog(events: { contract: string; name: string; values: string }[], block: number, logIndex = 0): Log {
+function gatewayLog(events: { contract: string; name: string; values: string }[], block: number, logIndex = 0, tx = `0x${"ab".repeat(32)}`): Log {
   const json = JSON.stringify({ Events: events.map((e) => ({ contract: e.contract.toLowerCase(), name: e.name, values: e.values })) });
   let data = "0x";
   for (const byte of new TextEncoder().encode(json)) data += byte.toString(16).padStart(2, "0");
@@ -35,26 +35,34 @@ function gatewayLog(events: { contract: string; name: string; values: string }[]
     data,
     blockNumber: block,
     index: logIndex,
-    transactionHash: `0x${"ab".repeat(32)}`,
+    transactionHash: tx,
   } as unknown as Log;
 }
 
 /** Only what Lithic ingestion touches: gateway logs, and a block for its timestamp. */
-function stubProvider(logs: Log[]) {
+function stubProvider(logs: Log[], receipts = new Map<string, number>()) {
   const asked: { address?: unknown; fromBlock?: unknown; topics?: unknown }[] = [];
+  const receiptsAsked: string[] = [];
   return {
     asked,
+    receiptsAsked,
     provider: {
       getLogs: async (filter: { address?: unknown; fromBlock?: unknown; topics?: unknown }) => {
         asked.push(filter);
         return logs;
       },
       getBlock: async (block: number) => ({ timestamp: 1_700_000_000 + block }),
+      // Mainnet returns gateway logs with blockNumber 0, so the indexer asks the receipt instead.
+      getTransactionReceipt: async (tx: string) => {
+        receiptsAsked.push(tx);
+        const block = receipts.get(tx);
+        return block === undefined ? null : { blockNumber: block };
+      },
     } as unknown as JsonRpcProvider,
   };
 }
 
-function indexerWith(logs: Log[]) {
+function indexerWith(logs: Log[], receipts = new Map<string, number>()) {
   const store = new Store();
   for (const vault of [VAULT_A, VAULT_B]) {
     store.run(
@@ -69,7 +77,7 @@ function indexerWith(logs: Log[]) {
       1,
     );
   }
-  const { provider, asked } = stubProvider(logs);
+  const { provider, asked, receiptsAsked } = stubProvider(logs, receipts);
   const indexer = new Indexer({
     provider,
     store,
@@ -86,7 +94,7 @@ function indexerWith(logs: Log[]) {
       to,
       new Set([VAULT_A.toLowerCase(), VAULT_B.toLowerCase()]),
     );
-  return { store, run, asked };
+  return { store, run, asked, receiptsAsked };
 }
 
 const rows = (store: Store, vault: string) =>
@@ -176,5 +184,96 @@ describe("Lithic ingestion", () => {
     const { store, run } = indexerWith([gatewayLog([{ contract: LAX_MAINNET, name: "Transfer", values: "0xdeadbeef" }], block)]);
     expect(await run(block, block)).toBe(0);
     expect(rows(store, VAULT_A)).toEqual([]);
+  });
+});
+
+/**
+ * What mainnet actually returns.
+ *
+ * Checked on chain 2026-12-09 (workflow run 48297305842): transaction
+ * 0x5302a2eac78c4fd3a0938556c63f505640fefe4be510c3ea659d8d096126a510 sits in block 15,234,679 by
+ * its own receipt, and the gateway log inside it reports `blockNumber` 0x0 and `logIndex` 0x0 —
+ * through `eth_getLogs` and `eth_getTransactionReceipt` alike, so it is what the node records
+ * rather than a quirk of one call.
+ *
+ * Every Lithic row therefore used to land on the same key, (vault, 0, 0, 0), and `INSERT OR
+ * IGNORE` discarded everything after the first. These cases are written with blockNumber 0 and
+ * logIndex 0 because that is the real shape; the tests above keep real numbers so both paths stay
+ * covered.
+ */
+describe("gateway logs that report block 0, as LithoVM returns them", () => {
+  const TX_1 = `0x${"11".repeat(32)}`;
+  const TX_2 = `0x${"22".repeat(32)}`;
+  const BLOCK_1 = LITHIC_ACTIVE_BLOCK + 288_152;
+  const BLOCK_2 = BLOCK_1 + 3;
+  const receipts = () =>
+    new Map([
+      [TX_1, BLOCK_1],
+      [TX_2, BLOCK_2],
+    ]);
+  const lithicRows = (store: Store, vault: string) =>
+    store.all<{ tx: string; block: number; amount: string; timestamp: number }>(
+      "SELECT tx, block, amount, timestamp FROM lithic_transfers WHERE vault = ? ORDER BY block",
+      vault,
+    );
+
+  it("keeps BOTH transfers to one vault, where the old key kept only the first", async () => {
+    const { store, run } = indexerWith(
+      [
+        gatewayLog([{ contract: LAX_MAINNET, name: "Transfer", values: transferValues(OUTSIDER, VAULT_A, 10n ** 18n) }], 0, 0, TX_1),
+        gatewayLog([{ contract: LAX_MAINNET, name: "Transfer", values: transferValues(OUTSIDER, VAULT_A, 2n * 10n ** 18n) }], 0, 0, TX_2),
+      ],
+      receipts(),
+    );
+    expect(await run(BLOCK_1, BLOCK_2)).toBe(2);
+    const got = lithicRows(store, VAULT_A);
+    expect(got.map((r) => r.tx)).toEqual([TX_1, TX_2]);
+    expect(got.map((r) => r.amount)).toEqual(["1000000000000000000", "2000000000000000000"]);
+  });
+
+  it("stores the block from the receipt, not the 0 the log carries", async () => {
+    const { store, run, receiptsAsked } = indexerWith(
+      [gatewayLog([{ contract: LAX_MAINNET, name: "Transfer", values: transferValues(OUTSIDER, VAULT_A, 5n) }], 0, 0, TX_1)],
+      receipts(),
+    );
+    await run(BLOCK_1, BLOCK_1);
+    const [row] = lithicRows(store, VAULT_A);
+    expect(row?.block).toBe(BLOCK_1);
+    // A block of 0 would also have taken the genesis timestamp, which is wrong for every row.
+    expect(row?.timestamp).toBe(1_700_000_000 + BLOCK_1);
+    expect(receiptsAsked).toEqual([TX_1]);
+  });
+
+  it("asks for a transaction's receipt once, however many logs it carries", async () => {
+    const { run, receiptsAsked } = indexerWith(
+      [
+        gatewayLog([{ contract: LAX_MAINNET, name: "Transfer", values: transferValues(OUTSIDER, VAULT_A, 1n) }], 0, 0, TX_1),
+        gatewayLog([{ contract: LAX_MAINNET, name: "Transfer", values: transferValues(VAULT_A, OUTSIDER, 1n) }], 0, 1, TX_1),
+      ],
+      receipts(),
+    );
+    await run(BLOCK_1, BLOCK_1);
+    expect(receiptsAsked).toEqual([TX_1]);
+  });
+
+  it("skips a log whose receipt cannot be read rather than writing it at block 0", async () => {
+    // A row at block 0 sorts to the bottom for ever and takes the genesis timestamp. Leaving it
+    // out lets the next pass over this range write it properly.
+    const { store, run } = indexerWith(
+      [gatewayLog([{ contract: LAX_MAINNET, name: "Transfer", values: transferValues(OUTSIDER, VAULT_A, 7n) }], 0, 0, TX_1)],
+      new Map(),
+    );
+    expect(await run(BLOCK_1, BLOCK_1)).toBe(0);
+    expect(lithicRows(store, VAULT_A)).toEqual([]);
+  });
+
+  it("re-indexing the same range still adds nothing", async () => {
+    const { store, run } = indexerWith(
+      [gatewayLog([{ contract: LAX_MAINNET, name: "Transfer", values: transferValues(OUTSIDER, VAULT_A, 3n) }], 0, 0, TX_1)],
+      receipts(),
+    );
+    expect(await run(BLOCK_1, BLOCK_1)).toBe(1);
+    expect(await run(BLOCK_1, BLOCK_1)).toBe(0);
+    expect(lithicRows(store, VAULT_A)).toHaveLength(1);
   });
 });

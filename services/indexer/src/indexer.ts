@@ -134,6 +134,7 @@ export class Indexer {
   private readonly batchSize: number;
   private readonly failedTxWindow: number;
   private readonly timestamps = new Map<number, number>();
+  private readonly lithicBlocks = new Map<string, number>();
   /** Each followed factory's implementation, read once and kept: they never change. */
   private readonly implementations = new Map<string, string>();
 
@@ -238,6 +239,27 @@ export class Indexer {
     });
   }
 
+  /**
+   * The block a gateway log is really in.
+   *
+   * Mainnet returns gateway logs with `blockNumber` 0 (checked 2026-12-09: tx 0x5302a2ea… sits in
+   * block 15,234,679 by its receipt, and its log says 0 through both eth_getLogs and
+   * eth_getTransactionReceipt). Anything ordering or keying on the log's own number is therefore
+   * wrong for every Lithic row, so the receipt is the source. If the receipt cannot be read the
+   * log is skipped rather than written at block 0, because a wrong block is worse than a row that
+   * the next pass over this range will write correctly.
+   */
+  private async lithicBlock(log: Log): Promise<number> {
+    if (log.blockNumber > 0) return log.blockNumber;
+    const cached = this.lithicBlocks.get(log.transactionHash);
+    if (cached !== undefined) return cached;
+    const receipt = await this.opts.provider.getTransactionReceipt(log.transactionHash);
+    const block = receipt?.blockNumber ?? 0;
+    this.lithicBlocks.set(log.transactionHash, block);
+    if (this.lithicBlocks.size > 10_000) this.lithicBlocks.clear();
+    return block;
+  }
+
   private async timestamp(block: number): Promise<number> {
     const cached = this.timestamps.get(block);
     if (cached !== undefined) return cached;
@@ -310,7 +332,13 @@ export class Indexer {
     for (const log of logs) {
       const contents = parseGatewayLog(log);
       if (!contents) continue;
-      const ts = await this.timestamp(log.blockNumber);
+      // NOT log.blockNumber: LithoVM returns gateway logs with blockNumber 0 and logIndex 0, even
+      // when the filter that matched them was bounded to the real block. The transaction's own
+      // receipt carries it, so ask for that instead; one call per gateway log, and gateway logs
+      // are rare. A block of 0 here would also mean timestamp(0), the genesis time.
+      const block = await this.lithicBlock(log);
+      if (!block) continue; // the receipt could not be read: the next pass over this range writes it
+      const ts = await this.timestamp(block);
       // The index of the event inside its log is part of the key, so one log holding several
       // transfers records all of them rather than silently keeping the first.
       for (const [eventIndex, event] of contents.events.entries()) {
@@ -332,7 +360,7 @@ export class Indexer {
             recipientAddress,
             (amount.value as bigint).toString(),
             direction,
-            log.blockNumber,
+            block,
             log.index,
             eventIndex,
             log.transactionHash,
