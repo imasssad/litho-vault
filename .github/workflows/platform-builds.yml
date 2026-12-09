@@ -65,7 +65,11 @@ env:
   EXPO_PUBLIC_KNOWN_TOKENS: ${{ vars.KNOWN_TOKENS }}
   EXPO_PUBLIC_KNOWN_CONTRACTS: ${{ vars.KNOWN_CONTRACTS }}
   EXPO_PUBLIC_DEPLOY_BLOCK: ${{ vars.DEPLOY_BLOCK }}
-  EXPO_PUBLIC_INDEXER_URL: ${{ vars.INDEXER_URL }}
+  # Absolute, not the "/indexer" the web and the extension take: React Native has no origin to
+  # resolve a path against. apps/mobile/src/indexer.ts resolves one anyway rather than failing
+  # silently, but a build should not depend on that. Built from SITE_DOMAIN, the same variable
+  # deploy-production uses for the site this app talks to.
+  EXPO_PUBLIC_INDEXER_URL: ${{ vars.INDEXER_URL || format('https://{0}/indexer', vars.SITE_DOMAIN || 'lithovault.ai') }}
   # The Android and iOS bundles had NO fallback while the web build did, so an
   # unset repository variable left WalletConnect working on the site and dead
   # in both apps — the connect button disabled, reading "not configured for

@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { configFromEnv, type AppConfig, type KeyValueStore } from "@litho-vault/app-core";
+import { resolveIndexerUrl } from "./indexer";
 
 // Expo inlines EXPO_PUBLIC_* only for static `process.env.NAME` reads, so list them explicitly.
 const env: Record<string, string | undefined> = {
@@ -21,7 +22,9 @@ const env: Record<string, string | undefined> = {
 };
 
 export function loadConfig(): AppConfig {
-  return configFromEnv(env, "EXPO_PUBLIC_");
+  const config = configFromEnv(env, "EXPO_PUBLIC_");
+  // A path-shaped indexer URL cannot work on native; see ./indexer.ts.
+  return { ...config, indexerUrl: resolveIndexerUrl(config.indexerUrl) };
 }
 
 export const asyncStore: KeyValueStore = {
