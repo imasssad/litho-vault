@@ -81,6 +81,27 @@ test.describe("the front page", () => {
     expect(hero).not.toMatch(/[+\u2212-]\d+(\.\d+)?\s?%/);
   });
 
+  test("claims a platform is available only where it actually is", async ({ page }) => {
+    await page.goto("/");
+    // Only the web app can be used by a stranger today. The extension, desktop and mobile builds come
+    // out of every release as CI artifacts (platform-builds.yml uploads them with upload-artifact and
+    // attaches nothing to a release), so there is no store page and no download to link. Saying
+    // otherwise on the front page of a custody product would be a promise the project cannot keep.
+    await expect(page.locator(".plat")).toHaveCount(4);
+    await expect(page.locator(".tag-live")).toHaveCount(1);
+    await expect(page.locator(".plat-live h3")).toHaveText("Web app");
+    await expect(page.locator(".plat-live .plat-link")).toHaveAttribute("href", "/app");
+
+    // The three unpublished platforms must say so, and must not link anywhere: a link here would
+    // read as a download.
+    const unpublished = page.locator(".plat:not(.plat-live)");
+    await expect(unpublished).toHaveCount(3);
+    await expect(unpublished.locator("a")).toHaveCount(0);
+    for (const tag of await unpublished.locator(".tag").allInnerTexts()) {
+      expect(tag.toLowerCase()).toContain("not yet published");
+    }
+  });
+
   test("does not call the contracts audited, because they are not", async ({ page }) => {
     // The security review is accepted-with-conditions and still open. Overclaiming on the front
     // page of a custody product is the kind of thing that ages badly, so it is held here.
