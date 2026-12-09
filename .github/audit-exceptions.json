@@ -2,17 +2,6 @@
   "comment": "High/critical advisories accepted for a limited time because no fixed version exists. Each entry needs an owner, a reason, the dependency paths it is reachable by, and an expiry; after the expiry CI fails again. `paths` is derived from package-lock.json and checked by scripts/audit-reachability.mjs \u2014 one chain per workspace and immediate dependent, so a new path into shipped code fails CI rather than sitting behind an out-of-date sentence \u2014 run it with --print to refresh them. Remove an entry as soon as a fixed release is available.",
   "exceptions": [
     {
-      "advisory": "GHSA-qr28-fpjm-wq7f",
-      "package": "decode-uri-component",
-      "reason": "Denial of service via quadratic replacement of percent-encoded runs; the advisory covers decode-uri-component <= 0.5.0 and is fixed in 0.5.1. RE-ACCEPTED 2026-12-09 at the owner's instruction, after establishing that neither way out is available yet. NO REACHABLE FIXED VERSION: expo-router 57 depends on query-string ^7.1.3, 7.1.3 is the latest 7.x and it pins decode-uri-component ^0.2.2, which caps below 0.3 and so cannot reach 0.5.1. NPM OVERRIDES DO NOT WORK IN THIS WORKSPACE, tested three ways on 2026-12-09 and not assumed: with --package-lock-only, with no lockfile and no node_modules/.package-lock.json, and with a full clean install after deleting node_modules (1465 packages reinstalled). In every case npm recorded no `overrides` in the lockfile and left the version at 0.2.2, while `npm pkg get overrides` showed it reading the field. No inert override is committed, because config that looks like protection and is not is worse than none. THE REAL FIX is Expo SDK 57 -> 58: expo-router 58 drops query-string as a dependency entirely, which removes this chain. That is a major upgrade of 12 expo-* packages pinned in apps/mobile and of a production app's native stack, so it is scheduled as its own work with device testing rather than rushed to beat this expiry; a green Metro bundle in CI proves it compiles, not that it runs. RUNTIME-REACHABLE IN THE MOBILE APP, unchanged since the last review and restated because it is the reason the expiry is short: expo-router parses incoming URLs with it, so it is in the mobile bundle and on the path handling thanosmultisig:// deep links. A crafted deep link is a denial-of-service input against the app; it cannot move funds or forge a signature, and every transaction still goes through the review screen and the wallet, but a long enough percent-encoded run can hang the parse. Not in the web, extension or desktop artifacts, which do not use expo-router. Expiry deliberately set to the same date as the ws entry so that one re-check covers both, and clear of the holiday period, when a lapse would turn the gate red on main and break the deploy chain with nobody there to see it.",
-      "expires": "2027-01-09",
-      "owner": "imasssad",
-      "paths": [
-        "@litho-vault/mobile > expo-router > query-string > decode-uri-component"
-      ],
-      "verified": "2026-12-09"
-    },
-    {
       "advisory": "GHSA-37g9-w4hg-h9qr",
       "package": "ws",
       "reason": "Memory exhaustion denial of service via unbounded automatic pong responses. Accepted ONLY for the ws 8.x half of this advisory (>=8.0.0 <8.23.0); the 7.x half was fixed by upgrading, not accepted. NO FIXED VERSION IS REACHABLE: ethers 6.17.0 is the latest release and pins ws to exactly 8.21.0, so there is nothing to upgrade to, and npm overrides do not apply in this workspace -- tried as a bare key, a name@range key and the documented per-parent nested form, with --package-lock-only, a full install and a regenerated lockfile; npm records no overrides and changes no version. WHICH COPIES ARE AFFECTED: only node_modules/ethers/node_modules/ws (8.21.0, shipped) and node_modules/viem/node_modules/ws (8.21.0, DEV ONLY, via hardhat-gas-reporter). The hoisted node_modules/ws is 7.5.14 and expo's is 8.23.1, both fixed -- so most of the paths listed below, including @walletconnect/jsonrpc-ws-connection (the real WalletConnect transport), resolve to a FIXED copy. `paths` is per package name, not per version. NOT RUNTIME-REACHABLE IN ANY SHIPPED ARTIFACT, measured on the built output rather than argued: ethers constructs ws only in WebSocketProvider, and this repository never constructs one (no WebSocketProvider anywhere in packages/, apps/ or services/). The built web bundle has 0 of 25 chunks referencing WebSocketProvider and 0 importing ws; the indexer and monitor bundles contain neither. The advisory is against a peer answering automatic pongs, which needs a websocket connection this code never opens. Re-check at expiry: remove this entry the moment ethers ships a release pinning ws >= 8.23.0.",
@@ -29,15 +18,20 @@
         "@litho-vault/extension > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/keyvaluestorage > @react-native-async-storage/async-storage > react-native > ws",
         "@litho-vault/indexer > ethers > ws",
         "@litho-vault/launch > ethers > ws",
+        "@litho-vault/mobile > @expo/vector-icons > react-native > @react-native/community-cli-plugin > @react-native/dev-middleware > ws",
+        "@litho-vault/mobile > @expo/vector-icons > react-native > @react-native/community-cli-plugin > metro > ws",
+        "@litho-vault/mobile > @expo/vector-icons > react-native > ws",
         "@litho-vault/mobile > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/jsonrpc-ws-connection > ws",
         "@litho-vault/mobile > ethers > ws",
         "@litho-vault/mobile > expo > @expo/cli > @expo/ws-tunnel > ws",
         "@litho-vault/mobile > expo > @expo/cli > @react-native/dev-middleware > ws",
         "@litho-vault/mobile > expo > @expo/cli > ws",
         "@litho-vault/mobile > expo > @expo/metro > metro > ws",
-        "@litho-vault/mobile > react-native > @react-native/community-cli-plugin > metro-config > metro > ws",
+        "@litho-vault/mobile > react-native > @react-native/community-cli-plugin > @react-native/dev-middleware > ws",
+        "@litho-vault/mobile > react-native > @react-native/community-cli-plugin > metro > ws",
         "@litho-vault/mobile > react-native > react-devtools-core > ws",
         "@litho-vault/mobile > react-native > ws",
+        "@litho-vault/mobile > react-native-worklets > @react-native/metro-config > metro-config > metro > ws",
         "@litho-vault/monitor > ethers > ws",
         "@litho-vault/sdk > ethers > ws",
         "@litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > @walletconnect/jsonrpc-ws-connection > ws",

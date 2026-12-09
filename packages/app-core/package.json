@@ -18,11 +18,11 @@
     "ethers": "6.17.0"
   },
   "peerDependencies": {
-    "react": "19.2.3"
+    "react": "19.3.0"
   },
   "devDependencies": {
     "@types/react": "19.2.18",
-    "react": "19.2.3",
+    "react": "19.3.0",
     "typescript": "5.9.3",
     "vitest": "5.0.2"
   }
