@@ -7,6 +7,22 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
  * history; apps read security-critical state (approvals, readiness, balances, configuration)
  * from the contracts themselves.
  */
+/** Declared separately because the rebuild below needs the exact same DDL. */
+const LITHIC_TRANSFERS = `CREATE TABLE IF NOT EXISTS lithic_transfers (
+  vault TEXT NOT NULL,
+  token TEXT NOT NULL,
+  sender TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  amount TEXT NOT NULL, -- base units; a u256 does not fit a SQLite integer
+  direction TEXT NOT NULL, -- 'in' or 'out', from this vault's point of view
+  block INTEGER NOT NULL,
+  log_index INTEGER NOT NULL,
+  event_index INTEGER NOT NULL,
+  tx TEXT NOT NULL,
+  timestamp INTEGER NOT NULL,
+  PRIMARY KEY (vault, tx, event_index)
+);`;
+
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -147,22 +163,16 @@ CREATE INDEX IF NOT EXISTS events_by_vault ON events(vault, block DESC, log_inde
 --
 -- Not rows in "events": that table is UNIQUE (block, log_index), and one gateway log carries a
 -- whole JSON document that can hold several Lithic events — including a transfer between two
--- vaults we index, which has to appear for both. Keyed by the position of the event inside its
--- log, plus the vault it concerns, so re-indexing a range is idempotent without dropping any.
-CREATE TABLE IF NOT EXISTS lithic_transfers (
-  vault TEXT NOT NULL,
-  token TEXT NOT NULL,
-  sender TEXT NOT NULL,
-  recipient TEXT NOT NULL,
-  amount TEXT NOT NULL, -- base units; a u256 does not fit a SQLite integer
-  direction TEXT NOT NULL, -- 'in' or 'out', from this vault's point of view
-  block INTEGER NOT NULL,
-  log_index INTEGER NOT NULL,
-  event_index INTEGER NOT NULL,
-  tx TEXT NOT NULL,
-  timestamp INTEGER NOT NULL,
-  PRIMARY KEY (vault, block, log_index, event_index)
-);
+-- vaults we index, which has to appear for both.
+--
+-- Keyed on (vault, tx, event_index) and NOT on the block. LithoVM returns gateway logs with
+-- blockNumber 0 and logIndex 0, while the transaction's own receipt carries the real block
+-- (checked on mainnet: tx 0x5302a2ea… has receipt.blockNumber 0xe87677 = 15,234,679 and
+-- log.blockNumber 0x0, through eth_getLogs and eth_getTransactionReceipt alike). Under the old
+-- key every Lithic row landed on (vault, 0, 0, 0), so the second transfer a vault ever made or
+-- received collided with the first and INSERT OR IGNORE discarded it, silently. A transaction
+-- hash is unique, so this key holds whatever the node reports for the block.
+${LITHIC_TRANSFERS}
 CREATE INDEX IF NOT EXISTS lithic_by_vault ON lithic_transfers(vault, block DESC, log_index DESC);
 
 CREATE TABLE IF NOT EXISTS failed_executions (
@@ -219,6 +229,23 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
 /** Columns added after tables were first created (CREATE TABLE IF NOT EXISTS keeps old tables as they are). */
 const ADDED_COLUMNS: [table: string, column: string, type: string][] = [["alerts", "attempted_at", "INTEGER"]];
 
+/**
+ * Tables whose PRIMARY KEY changed after they were first created. `CREATE TABLE IF NOT EXISTS`
+ * leaves an existing table alone, and SQLite cannot alter a primary key, so the table is rebuilt.
+ *
+ * lithic_transfers: keyed on (vault, block, log_index, event_index) until the chain was observed
+ * returning gateway logs with blockNumber 0 and logIndex 0, which made that key constant per
+ * vault. Rows already written under it are kept — a database that lost transfers to the old key
+ * cannot recover them here, and re-indexing that range is what brings them back.
+ */
+const REKEYED: { table: string; oldKey: string; create: string }[] = [
+  {
+    table: "lithic_transfers",
+    oldKey: "PRIMARY KEY (vault, block, log_index, event_index)",
+    create: LITHIC_TRANSFERS,
+  },
+];
+
 export type Row = Record<string, SQLInputValue>;
 
 export class Store {
@@ -228,6 +255,22 @@ export class Store {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
+    for (const { table, oldKey, create } of REKEYED) {
+      const existing = this.all<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", table)[0];
+      if (!existing || !existing.sql.replace(/\s+/g, " ").includes(oldKey)) continue;
+      // One transaction: another process opening the same file sees the old table or the new one.
+      this.db.exec("BEGIN");
+      try {
+        this.db.exec(`ALTER TABLE ${table} RENAME TO ${table}_old`);
+        this.db.exec(create.replace(`CREATE TABLE IF NOT EXISTS ${table}`, `CREATE TABLE ${table}`));
+        this.db.exec(`INSERT OR IGNORE INTO ${table} SELECT * FROM ${table}_old`);
+        this.db.exec(`DROP TABLE ${table}_old`);
+        this.db.exec("COMMIT");
+      } catch (error) {
+        this.db.exec("ROLLBACK");
+        throw error;
+      }
+    }
     for (const [table, column, type] of ADDED_COLUMNS) {
       if (this.all<{ name: string }>(`PRAGMA table_info(${table})`).some((c) => c.name === column)) continue;
       try {

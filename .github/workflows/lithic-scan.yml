@@ -32,6 +32,9 @@ on:
       rpc_url:
         description: "RPC URL (testnets only; mainnet uses https://rpc-mainnet.litho.ai)"
         default: ""
+      tx:
+        description: "Diagnostic: one transaction hash to inspect instead of scanning"
+        default: ""
 
 permissions:
   contents: read
@@ -39,7 +42,9 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 10,000-block windows at roughly 7s each: covering the whole range since the gateway
+    # went live (about 135 windows and growing) needs more than the default 20.
+    timeout-minutes: 45
     env:
       NETWORK: ${{ inputs.network }}
       CHAIN_ID: ${{ inputs.chain_id }}
@@ -48,6 +53,7 @@ jobs:
       NAME: ${{ inputs.name }}
       LIMIT: ${{ inputs.limit }}
       WINDOWS: ${{ inputs.windows }}
+      TX: ${{ inputs.tx }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,6 +61,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Scan the gateway's logs
         id: scan
+        # `shell: bash` for pipefail. GitHub's default is `bash -e`, where a pipeline's exit code
+        # is the LAST command's, so `| tee` reported tee's 0 and a run that found nothing was
+        # announced as "Lithic events found on chain". The scanner exits 1 on no match precisely
+        # so that absence is visible.
+        shell: bash
         run: npm run lithic-scan -w @litho-vault/launch -- 2>&1 | tee scan.log
       - name: Summary
         if: always()
