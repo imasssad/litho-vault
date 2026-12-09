@@ -19,6 +19,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test:sdk": "npm test -w @litho-vault/sdk",
     "docs": "node scripts/build-docs.mjs",
-    "docs:check": "node scripts/build-docs.mjs --check"
+    "docs:check": "node scripts/build-docs.mjs --check",
+    "check:live": "node scripts/check-live-pages.mjs"
   }
 }

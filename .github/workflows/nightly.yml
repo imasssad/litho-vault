@@ -37,3 +37,19 @@ jobs:
         with: { node-version: 22 }
       - name: Report (does not fail; shipped dependencies are gated in ci.yml)
         run: npm audit --audit-level=critical || true
+
+  live-pages:
+    name: The deployed pages carry no HTML this repository did not produce
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # Fails here rather than in ci.yml: the CDN in front of the site rewrites HTML at the edge
+      # (analytics beacon, email obfuscation), which a run against a locally built copy cannot see.
+      # Nothing ships on this job being green, so it can fail honestly until the CDN is changed.
+      - name: Check https://lithovault.ai
+        run: npm run check:live
+        env:
+          SITE_URL: https://${{ vars.SITE_DOMAIN || 'lithovault.ai' }}
