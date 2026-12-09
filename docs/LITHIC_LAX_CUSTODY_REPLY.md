@@ -149,7 +149,7 @@ Its table, so you can see what it does and does not promise
 | `direction` | `in` or `out`, from that vault's point of view |
 | `block`, `log_index`, `event_index`, `tx`, `timestamp` | `event_index` is the position *inside* the log, because one gateway log can carry several Lithic events — including a transfer between two vaults we index, which has to appear for both |
 
-**Read the `block` column with §2's anomaly attached:** every gateway log we have seen reports `blockNumber` 0, and this table keys rows on it. Until that is explained, treat `block`, `timestamp` and the ordering as unverified for Lithic rows. `tx`, the addresses and the amount do not depend on it.
+**On the `block` column:** the chain returns gateway logs with `blockNumber` 0 (§2), so it is read from the transaction's receipt rather than from the log. Rows written before that fix carry 0 and sort to the bottom; re-indexing the range corrects them. The key is `(vault, tx, event_index)` and does not depend on the block.
 
 Deposits are the half of this that works cleanly: the event names the recipient, so crediting an
 incoming LAX transfer to a vault is straightforward. It is bounding **outgoing** value that we
@@ -190,23 +190,33 @@ deposits, and it is worth more than the prose in §1b:
 `"LVAL" 0x01`, count 3, then tag `0x04` address, tag `0x04` address, tag `0x02` u256 — the sender,
 the recipient and the amount, positional, because LVAL carries no field names.
 
-### The anomaly: every one of these logs reports `blockNumber` 0
+### Gateway logs report `blockNumber` 0 — confirmed, and it had cost us deposits
 
-Five distinct transactions cannot share block 0, and the filter that found them was bounded to
-blocks 15,232,357–16,292,356, so the node matched them on real block numbers and then returned 0
-in the log. We are reporting this rather than quietly discarding it, and we have **not** established
-which of these it is:
+All five logs came back with `blockNumber` 0, which five distinct transactions cannot share. We
+asked the node directly rather than guess (run **48297305842**, `eth_getTransactionReceipt` and
+`eth_getLogs` on transaction 1 above):
 
-- the node returns `blockNumber: 0` on gateway logs, or
-- both of our readers mis-read the same field — our scanner and `services/indexer` take the same
-  `eth_getLogs` path, so one fault would show in both.
+```
+receipt.blockNumber                      0xe87677   = 15,234,679
+receipt.logs[0].blockNumber              0x0
+eth_getLogs over block 15,234,679 only:  blockNumber=0x0  logIndex=0x0
+```
 
-**If it is the first, it is a problem for anyone indexing Lithic deposits, us included.** Our
-`lithic_transfers` table keys rows on `(vault, block, log_index, event_index)` and orders by
-`block DESC`. With every row at block 0 the key collides, and an `INSERT OR IGNORE` keeps the first
-transfer for a vault and silently drops the rest. We are treating that as open and unverified until
-your answer to question 7 in §4, and §1b's description of our endpoint should be read with this
-caveat attached.
+So the transaction is in a real block, the filter matches it on that real block — and the log
+object the node hands back carries `blockNumber` 0 and `logIndex` 0. This is what LithoVM records,
+not a quirk of one call and not our client library: the receipt path and the filter path agree.
+
+**Please treat this as a defect report, because it had a consequence on our side.** Our
+`lithic_transfers` table was keyed on `(vault, block, log_index, event_index)`. With both of those
+fields always 0, that key is constant per vault, so the second Lithic transfer a vault ever sent or
+received collided with the first and was discarded by `INSERT OR IGNORE` — silently, with no error
+and no log line. A deposit simply would not appear.
+
+Fixed on our side: the key is now `(vault, tx, event_index)`, since a transaction hash is unique
+whatever the node says about the block, and the block itself is read from the transaction's receipt
+instead of the log. **Anyone else indexing Lithic deposits has the same trap**, and it is invisible
+until someone counts. That is why it is question 5 in §4 rather than a footnote: if the zero is
+deliberate, the behaviour should be documented; if it is not, it is worth fixing at the node.
 
 So: the format in §1a is confirmed against real traffic, the decoder reads real logs, and the
 question of **what a vault can do** is still §4's, because none of these five has a contract as its
@@ -300,11 +310,12 @@ In their words, not ours, because each answer changes what we build:
    `view`-safe gateway entry point, anything — by which an EVM `view` function could read a Lithic
    balance inside a transaction? This one question decides whether asset limits and agent caps can
    ever bound Lithic, or whether quorum and timelock are the permanent ceiling.
-5. **Why do gateway logs report `blockNumber` 0?** See §2. Five transfers found inside a filter
-   bounded to blocks 15,232,357–16,292,356 all came back with block 0. If that is what the node
-   returns, every indexer of Lithic deposits needs to get the block from somewhere else, and ours
-   currently keys rows on it. This is the most immediately actionable question here, because it is
-   a live defect for anyone reading deposits today.
+5. **Is `blockNumber` 0 on gateway logs deliberate?** §2 shows the receipt carrying 15,234,679
+   while the log carries 0, through both `eth_getLogs` and `eth_getTransactionReceipt`. We have
+   worked around it by reading the block from the receipt, but we would like to know whether to
+   keep doing so: whether the zero is intended and should be documented, or is a defect that will
+   be fixed at the node — and whether `logIndex` 0 is the same story. This is the most immediately
+   actionable question here, because the trap it set for us is invisible to anyone it catches.
 6. **Is the `LithoNativeLab` log shape stable**, and will the JSON field names (`Deployments`,
    `Events`, `contract`, `name`, `values`) be versioned if they change? Our indexer filters on one
    topic and then parses JSON; a silent rename stops deposit detection without any error.
