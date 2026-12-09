@@ -41,7 +41,14 @@ env:
   VITE_KNOWN_TOKENS: ${{ vars.KNOWN_TOKENS }}
   VITE_KNOWN_CONTRACTS: ${{ vars.KNOWN_CONTRACTS }}
   VITE_DEPLOY_BLOCK: ${{ vars.DEPLOY_BLOCK }}
-  VITE_INDEXER_URL: ${{ vars.INDEXER_URL }}
+  # Defaulted, because the web artifacts are built from these and an empty value ships a site with
+  # no vault discovery, history, signature relay or AI receipts -- the same defect the extension
+  # had. A path is right HERE and only here: the browser resolves it against the origin serving the
+  # page, which is where the proxy puts the indexer. EXPO_PUBLIC_INDEXER_URL below is deliberately
+  # NOT given this default: a React Native fetch has no origin to resolve a path against, and
+  # apps/mobile passes the value straight through with no resolution, so "/indexer" would be a
+  # worse failure than none. Giving mobile a working default needs an absolute URL.
+  VITE_INDEXER_URL: ${{ vars.INDEXER_URL || '/indexer' }}
   # Falls back to the same project the production compose file defaults to
   # (deploy/production/docker-compose.yml). Without a project id the relay
   # refuses the connection, so a build with none ships with WalletConnect dead.
@@ -58,7 +65,11 @@ env:
   EXPO_PUBLIC_KNOWN_TOKENS: ${{ vars.KNOWN_TOKENS }}
   EXPO_PUBLIC_KNOWN_CONTRACTS: ${{ vars.KNOWN_CONTRACTS }}
   EXPO_PUBLIC_DEPLOY_BLOCK: ${{ vars.DEPLOY_BLOCK }}
-  EXPO_PUBLIC_INDEXER_URL: ${{ vars.INDEXER_URL }}
+  # Absolute, not the "/indexer" the web and the extension take: React Native has no origin to
+  # resolve a path against. apps/mobile/src/indexer.ts resolves one anyway rather than failing
+  # silently, but a build should not depend on that. Built from SITE_DOMAIN, the same variable
+  # deploy-production uses for the site this app talks to.
+  EXPO_PUBLIC_INDEXER_URL: ${{ vars.INDEXER_URL || format('https://{0}/indexer', vars.SITE_DOMAIN || 'lithovault.ai') }}
   # The Android and iOS bundles had NO fallback while the web build did, so an
   # unset repository variable left WalletConnect working on the site and dead
   # in both apps — the connect button disabled, reading "not configured for
@@ -134,18 +145,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      # The same configuration ci.yml builds its artifact with, and for a stronger reason: on a
-      # v* tag this artifact is kept for 90 days and is the zip that goes to the Chrome Web Store.
-      # Built bare, VITE_INDEXER_URL is unset and there is no default, so the extension ships with
-      # no indexer: vault discovery, history, the signature relay and the AI receipts are all
-      # absent, with nothing on screen to say so. scripts/package.mjs refuses such a build.
+      # On a v* tag this artifact is kept for 90 days and is the zip that goes to the Chrome Web
+      # Store, so it is built with the deployment's configuration rather than with none. An
+      # extension with no indexer loads and signs, but vault discovery, history, the signature
+      # relay and the AI receipts are all absent with nothing on screen to say so; that is what
+      # this job used to upload, and what scripts/package.mjs now refuses to package.
       #
-      # The values mirror deploy/production/docker-compose.yml, which is the source of truth; the
-      # WalletConnect id is a public client identifier and already committed there as its default.
+      # It needs no env block of its own: the workflow-level VITE_INDEXER_URL and
+      # VITE_WALLETCONNECT_PROJECT_ID already carry both the repository variables and the defaults,
+      # which mirror deploy/production/docker-compose.yml. The path form works here because
+      # apps/extension/src/indexer.ts resolves it against the app origin, an extension page having
+      # no origin of its own to resolve it against.
       - name: Build and package with the deployment's configuration
-        env:
-          VITE_INDEXER_URL: ${{ vars.PUBLIC_INDEXER_URL || '/indexer' }}
-          VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID || '6d05d9a84112ca2f7c1bb77a76a18c81' }}
         run: |
           npm run build -w @litho-vault/extension
           npm run package -w @litho-vault/extension
