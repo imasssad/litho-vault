@@ -4,20 +4,26 @@ import type { Address } from "./types";
 /**
  * Factories that exist on chain but must not create vaults yet.
  *
- * A deployed factory is normally the signal that a release is usable. Autha's
- * LVT-R4 disposition separates those two things: it accepted the build with
- * conditions, and condition **C-5** says the v1.2.0 factory creates no vaults
- * until a release carrying the C-1 fixes has been verified. The contracts are
- * live and verified; what is withheld is new custody.
+ * A deployed factory is normally the signal that a release is usable. These two
+ * things can come apart: a release may be live and verified while new custody is
+ * deliberately withheld from it.
  *
- * Nothing on chain enforces this — the factory has no owner and no pause, which
- * is deliberate — so the hold lives in the clients. That makes this list the one
- * place that decides it: the web, desktop and extension screens and the mobile
- * one all read it, rather than each hard-coding a disabled button that someone
- * would later have to find and remove.
+ * Nothing on chain enforces such a hold — the chain-9005 factory has no owner and
+ * no pause, which is deliberate — so it lives in the clients. That makes this list
+ * the one place that decides it: the web, desktop and extension screens and the
+ * mobile one all read it, rather than each hard-coding a disabled button that
+ * someone would later have to find and remove.
  *
- * To lift a hold, delete its entry. Do that only once the release it names has
- * been verified: this is an audit condition, not a feature flag.
+ * **The list is currently empty, and that is a decision, not an oversight.** It
+ * held the chain-9005 v1.2.0 factory for Autha LVT-R4 condition C-5 — "the v1.2.0
+ * factory creates no vaults" until a release carrying the C-1 fixes had been
+ * verified. That hold was lifted on 2026-12-09 at the owner's instruction, before
+ * the reviewer verified such a release. docs/AUTHA_REVIEW_REPLY_LVT-R4.md records
+ * the decision and who took it.
+ *
+ * To add a hold, add its entry; to lift one, delete it. Lifting a hold that stands
+ * for an audit condition is the owner's call to make explicitly, not a routine
+ * change: it is not a feature flag.
  */
 export interface CreationHold {
   chainId: number;
@@ -29,15 +35,15 @@ export interface CreationHold {
   lifts: string;
 }
 
-const HOLDS: readonly CreationHold[] = [
-  {
-    chainId: 9005,
-    factory: "0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7",
-    reason:
-      "New vaults are paused on this release while its security review finishes. The contracts are deployed and verified, and vaults that already exist are unaffected - this withholds new custody, nothing else.",
-    lifts: "The next release, once the reviewer has verified the fixes it carries.",
-  },
-];
+// Empty: no factory is held. The chain-9005 v1.2.0 hold that stood for Autha LVT-R4 condition C-5
+// was lifted on 2026-12-09 at the owner's instruction, before the reviewer verified a release
+// carrying the C-1 fixes, so new custody on that factory is now the owner's accepted risk rather
+// than something these clients withhold. docs/AUTHA_REVIEW_REPLY_LVT-R4.md records the decision.
+//
+// The mechanism stays. It is how a future hold is applied, and emptying the list is what lifting
+// one looks like -- deleting the entry rather than the machinery means the next hold is one object
+// away and the four clients need no change at all.
+const HOLDS: readonly CreationHold[] = [];
 
 /**
  * The hold on creating a vault with `factory` on `chainId`, or null when there

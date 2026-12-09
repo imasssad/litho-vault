@@ -48,9 +48,11 @@ must match the mainnet deployment record (the key ceremony checks this).
   agent scan at head block 14,946,527 (2026-11-20) found seven vaults, all seven created by the
   v1.0.1 factory and none by v1.2.0's. The seven that exist still run the
   v1.0.1 implementation and still carry LV-01 to LV-03 and LVT-01 to LVT-03, because moving an
-  existing vault needs its signers to act — and per Autha LVT-R4 condition C-5, the v1.2.0
-  factory is not to create vaults either: new custody waits for a release that carries this
-  round's fixes. **Both deployed builds are therefore in
+  existing vault needs its signers to act. Autha LVT-R4 condition C-5 said the v1.2.0 factory was
+  to create no vaults until a release carrying this round's fixes had been verified; **that hold
+  was lifted by the owner on 2026-12-09, before such verification, and the clients now create
+  vaults on the v1.2.0 factory** (see AUTHA_REVIEW_REPLY_LVT-R4.md §3.1). The scan figures above
+  are therefore a snapshot up to that date, not a standing property. **Both deployed builds are therefore in
   scope**: v1.0.1, which is what holds funds today, and the fixed one in `source/`, which is
   what a migration would move them to. `results/changes-since-fbc5bae5c680.txt` is the full diff; the fixes
   themselves are in [AUTHA_SOURCE_REVIEW_RESPONSE.md](AUTHA_SOURCE_REVIEW_RESPONSE.md) and
@@ -68,7 +70,9 @@ must match the mainnet deployment record (the key ceremony checks this).
   each condition is stated, and where the work deliberately kept OUT of this package is listed.
   C-2 (reproducible-build record at the release commit), C-3 (agent scan and a separately
   reviewed migration plan before migration) and C-4 (focused review of any later account change)
-  govern what follows; C-5 stands until a release Autha has verified exists.
+  govern what follows. **C-5 no longer holds**: it was lifted by the owner on 2026-12-09 before a
+  release Autha had verified existed, which is a departure from the condition as written rather
+  than its satisfaction — AUTHA_REVIEW_REPLY_LVT-R4.md §3.1 records what was accepted and by whom.
   [ISSUE_LOG.md](ISSUE_LOG.md), each with a regression test that fails on the previous code.
 - The system contracts have no owner, admin, pause or upgrade path. A contract finding is fixed in a
   new account version and factory; existing vaults move with the migration tooling

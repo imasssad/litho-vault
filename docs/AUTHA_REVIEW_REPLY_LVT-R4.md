@@ -104,7 +104,29 @@ the very file this fix depends on.
 | **C-2** | Reproducible-build record at the release commit | **Not yet due.** No release commit exists; nothing is deployed. `build/fingerprint.txt` in this package is the record for this commit (50 sources, `7a8c9168…ef8293c`, solc 0.8.36, EVM Paris, optimizer 200, viaIR) and is the format we will produce at the release commit |
 | **C-3** | Agent scan plus a separately reviewed migration plan before migration | **Not yet due.** `agent-scan.json` is in this package at head block 14,946,527. `docs/MIGRATION_PLAN.md` now records two holds: no batch moves without your C-3 review, and the **LAX admin vault is never migrated as part of a batch** — it comes to you on its own first, at its owner's instruction |
 | **C-4** | Focused review plus mutation testing of any later account change | **Accepted as governing.** Two such changes are already queued and deliberately **not** in this package — see §5 |
-| **C-5** | The v1.2.0 factory creates no vaults | **Holding.** The chain-9005 scan at head 14,946,527 found seven vaults, all seven created by the v1.0.1 factory and none by v1.2.0's. v1.2.0 holds nothing. New custody waits for a release you have verified |
+| **C-5** | The v1.2.0 factory creates no vaults | **NO LONGER HELD — lifted 2026-12-09 by the owner, before you verified a release carrying the C-1 fixes.** It held until then: the chain-9005 scan at head 14,946,527 found seven vaults, all seven created by the v1.0.1 factory and none by v1.2.0's. The clients enforced it, since the factory has no owner and no pause; that entry has been removed from `packages/sdk/src/holds.ts`, so the web, desktop, extension and mobile apps now create vaults on the v1.2.0 factory. **This is a departure from the condition as written, taken knowingly.** See §3.1 |
+
+### 3.1 C-5 lifted before verification
+
+On 2026-12-09 the owner instructed that new vault creation be enabled on all clients, without
+waiting for a release that Autha has verified. The hold entry has been removed from
+`packages/sdk/src/holds.ts` and the four clients create vaults on the chain-9005 v1.2.0 factory
+`0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7` from that date.
+
+Stated plainly, because the record should not be ambiguous about it:
+
+- **Autha did not agree to this and was not asked.** C-5 is departed from, not satisfied. Nothing
+  here should be read as the condition having been met or waived by the reviewer.
+- **What changed is new custody only.** The contracts were already deployed and verified; the
+  seven existing vaults still run v1.0.1 and are unaffected either way.
+- **The risk accepted** is that vaults created from this date sit on a factory whose C-1 round
+  (LVT-11 and LVT-12 fixes, answered in §1 and §2 of this document) the reviewer has not verified
+  in a released build.
+- **Nothing on chain enforced the hold.** The factory has no owner and no pause, by design, so the
+  hold was only ever a client-side undertaking. Removing it is immediately effective for every
+  user on an updated client, and vaults created in the meantime cannot be un-created.
+
+C-1 to C-4 are unaffected by this and stand as stated above.
 
 ## 4. Observations from R4
 
