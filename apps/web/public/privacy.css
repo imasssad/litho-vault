@@ -129,3 +129,51 @@ code {
   font-size: 0.92em;
   overflow-wrap: anywhere;
 }
+
+/*
+ * Added for the user guide (docs.html), which shares this stylesheet: a contents list, an
+ * indented code block for the sample link, and a way back to the app. The legal pages use none
+ * of them, so nothing here changes how they render.
+ */
+.back {
+  margin: 0 0 22px;
+  font-size: 14px;
+}
+
+.toc {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 16px;
+  margin: 22px 0 8px;
+}
+
+.toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  columns: 2 220px;
+}
+
+.toc li {
+  padding: 3px 0;
+}
+
+pre {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-size: 14px;
+}
+
+pre code {
+  overflow-wrap: normal;
+}
+
+/* A heading reached from the contents list must not hide under the viewport's top edge. */
+h2[id],
+h3[id] {
+  scroll-margin-top: 16px;
+}

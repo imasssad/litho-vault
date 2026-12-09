@@ -17,6 +17,8 @@
     "test": "npm test -w @litho-vault/contracts",
     "coverage": "npm run coverage -w @litho-vault/contracts",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test:sdk": "npm test -w @litho-vault/sdk"
+    "test:sdk": "npm test -w @litho-vault/sdk",
+    "docs": "node scripts/build-docs.mjs",
+    "docs:check": "node scripts/build-docs.mjs --check"
   }
 }

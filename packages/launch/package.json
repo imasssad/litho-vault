@@ -18,7 +18,8 @@
     "fingerprint": "tsx bin/fingerprint.ts",
     "migrate": "tsx bin/migrate.ts",
     "token-list": "tsx bin/token-list.ts",
-    "inventory": "tsx bin/inventory.ts"
+    "inventory": "tsx bin/inventory.ts",
+    "lithic-scan": "tsx bin/lithic-scan.ts"
   },
   "dependencies": {
     "@litho-vault/sdk": "2.0.0",

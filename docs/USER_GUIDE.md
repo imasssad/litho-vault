@@ -13,7 +13,11 @@ extension, on Windows and macOS, and on iOS and Android.
 - **Settings are proposals too.** Adding a signer, changing the threshold or a limit is a proposal the
   vault makes to itself, approved like a payment. Every settings change cancels all pending
   proposals, so nobody can reuse approvals given under the old rules.
-- **Nobody holds a master key.** Not Thanos, not the deployer. There is no admin and no upgrade.
+- **Nobody holds a master key.** Not Thanos, not the deployer. There is no admin. The vaults on mainnet
+  today cannot be upgraded at all. A vault created from a later release can move to a new version in
+  place, keeping its address, but only through a proposal its own signers approve like any settings
+  change: it waits out the vault's timelock, it is shown in the review, and it cancels every pending
+  proposal. It cannot happen while the vault is frozen.
 
 ## 1. Connect a wallet
 

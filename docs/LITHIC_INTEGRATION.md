@@ -68,7 +68,7 @@ That is now closed:
 
 Every `danger` makes the review require explicit acknowledgement before a signer can approve.
 
-## Token identification, and why LAX is not loaded yet
+## Token identification, and how LAX came to be loaded
 
 A Lithic token is a separate `TokenKind` (`lithic-ft`), never another `erc20`: code that built an
 ERC-20 `transfer` for one would send calldata to an address that cannot receive it. Token lists
@@ -79,11 +79,20 @@ Identification is by **gateway reads**, never by "the address has code": `name()
 `decimals()` → **u64** (not a `uint8`), `total_supply()` → u256, `balance_of(address)` → u256, with
 the *return type* of each answer checked, because a Lithic selector does not carry it.
 
-`packages/sdk/src/token-lists/9005.json` lists LAX with `verified: false`. The mainnet RPC is not
-reachable from the development container, and this project's rule is that a list entry is a claim
-until a chain read makes it a fact — so the apps do not load it yet. `npm run token-list -w
-@litho-vault/launch -- verify` (the **token-list** workflow, which does have chain access) verifies
-`lithic-ft` entries through the gateway and flips the flag.
+`packages/sdk/src/token-lists/9005.json` now lists LAX as `verified: true, type: "lithic-ft"`, and
+the apps load it. The mainnet RPC is not reachable from the development container, and this
+project's rule is that a list entry is a claim until a chain read makes it a fact, so the flag was
+flipped by `npm run token-list -w @litho-vault/launch -- verify` (the **token-list** workflow,
+which does have chain access): run 45528670852 on 2026-11-25, re-confirmed by run 46090590998 on
+2026-11-28. A fetch resets every `lithic-ft` entry to `verified: false` before verifying, so the
+flag can never be inherited from the file — only a gateway read can set it.
+
+What that run establishes is reads, and only reads: `name()`, `symbol()`, `decimals()` as a u64,
+`total_supply()` and `balance_of(address)`, each with its documented return type. **No LAX transfer
+has been observed by us, and no Litho Vault holds LAX.** `docs/LITHIC_LAX_CUSTODY_REPLY.md` sets
+out what that leaves open and what we have asked KaJ Labs to confirm — foremost whether the runtime
+resolves the Lithic sender to a *calling contract's* address, which is the assumption all vault
+custody of LAX rests on.
 
 ## Pitfalls the protocol imposes on every caller
 
@@ -104,12 +113,18 @@ until a chain read makes it a fact — so the apps do not load it yet. `npm run 
 - Gas: a LAX transfer estimates around 326,600, and the chain charges at least **50% of the gas
   limit** — so estimate with the real sender and add a margin rather than setting a large limit.
 
+## Done since this note was first written
+
+- **The app's own screens**: the balance row (with the Lithic badge, the real amount, "No price
+  feed" and the unbounded note), the send path and the review decoding.
+- **Indexer**: `indexLithic` ingests gateway logs in 10,000-block windows from 14,946,527 into
+  `lithic_transfers`, served at `GET /v1/vaults/{address}/lithic`.
+- **A way to cite a real event**: `npm run lithic-scan -w @litho-vault/launch` walks the gateway's
+  logs and prints matching events with their transaction hashes, by the same path the indexer
+  takes.
+
 ## Not done yet
 
-- **The app's own screens**: balances, a send flow and history for Lithic tokens (the SDK pieces
-  they need — `lithicBalanceOf`, `lithicTransferBlockers`, `callBuilders.lithicTransfer`,
-  `parseGatewayLogs` — are in place).
-- **Indexer and monitor**: ingesting gateway logs in 10,000-block windows from 14,946,527.
 - **Thanos Wallet**: its own repository; `02_WALLETS.md` is written for it, and it can consume this
   same SDK module and token-list format.
 - **Bounding Lithic spends in the contracts.** `SpendOracle` has the room to decode a gateway

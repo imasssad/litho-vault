@@ -304,7 +304,7 @@ function Shell({ platform }: { platform: PlatformOptions }) {
             </Link>
           ))}
         </nav>
-        <div className="sidebar-footer">
+        <div className={platform.name === "web" ? "sidebar-footer has-links" : "sidebar-footer"}>
           <span className={`badge ${config.chain.testnet ? "badge-warning" : "badge-info"}`} data-testid="network-badge" title={config.chain.name}>
             <span className="dot" aria-hidden="true" /> {chainFamily && <span className="chain-family">{chainFamily}</span>}
             {config.chain.name.slice(chainFamily.length)}
@@ -321,6 +321,9 @@ function Shell({ platform }: { platform: PlatformOptions }) {
               </a>
               <a href="/terms" target="_blank" rel="noreferrer noopener" data-testid="terms-link">
                 Terms
+              </a>
+              <a href="/docs" target="_blank" rel="noreferrer noopener" data-testid="docs-link">
+                Docs
               </a>
             </nav>
           )}
