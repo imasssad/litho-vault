@@ -26,10 +26,11 @@ its documented return type. Most recently by the `token-list` workflow run **460
 
 - that a deployed Litho Vault holds LAX — none does, and we have not put any there;
 - that a Litho Vault has executed a LAX transfer — it has not;
-- any LAX transfer at all, observed by us on-chain. Our encoders and decoders are tested against
-  **KaJ Labs' own published vectors** (the LVAL test vector, the 32-byte selectors, and the worked
-  mainnet `balance_of` calldata, reproduced byte for byte in `packages/sdk/test/lithic.test.ts`) —
-  not against live transfer traffic.
+- that a LAX transfer can be made **by a contract**. We have now observed five real LAX transfers
+  on mainnet (§2), which confirms the wire format against live traffic rather than only against
+  KaJ Labs' published vectors — but every one of them was sent by an ordinary account. A transfer
+  whose sender is a contract is the thing we still have not seen, and it is the only evidence that
+  settles custody.
 
 So "a vault can hold and move LAX" is, on our side, a reading of the protocol plus tested encoding
 work. It is not an on-chain demonstration. That is precisely why asking Lithic to confirm it is the
@@ -148,40 +149,68 @@ Its table, so you can see what it does and does not promise
 | `direction` | `in` or `out`, from that vault's point of view |
 | `block`, `log_index`, `event_index`, `tx`, `timestamp` | `event_index` is the position *inside* the log, because one gateway log can carry several Lithic events — including a transfer between two vaults we index, which has to appear for both |
 
+**Read the `block` column with §2's anomaly attached:** every gateway log we have seen reports `blockNumber` 0, and this table keys rows on it. Until that is explained, treat `block`, `timestamp` and the ordering as unverified for Lithic rows. `tx`, the addresses and the amount do not depend on it.
+
 Deposits are the half of this that works cleanly: the event names the recipient, so crediting an
 incoming LAX transfer to a vault is straightforward. It is bounding **outgoing** value that we
 cannot do, and §3 is blunt about that.
 
-## 2. An example LAX transfer (transaction hash) — we do not have one
+## 2. An example LAX transfer — five, with one anomaly you should see
 
-We cannot answer this from what we hold, and we would rather say so than hand you something we
-built ourselves and called evidence.
+Found by scanning the gateway's own logs on mainnet, by the same path our indexer takes:
+`eth_getLogs` on `0x…f000` filtered to the single `LithoNativeLab` topic, 10,000-block windows
+walked backwards from the head, each log's raw UTF-8 JSON decoded here rather than by a node.
+Workflow run **48287124749**, 2026-12-09, `rpc-mainnet.litho.ai`, head 16,292,356; **106 windows,
+blocks 15,232,357 to 16,292,356**; 5 matching `Transfer` events.
 
-What we have is *reads*: the gateway answering `balance_of` and the rest for LAX, in a CI run whose
-log you are welcome to. What we do not have is a **transfer**. KaJ Labs' integration docs of
-2026-11-21 gave a worked `balance_of` calldata, the LVAL vector and the selectors — no transfer
-transaction hash — and our development environment cannot reach `rpc-mainnet.litho.ai` or
-`lithoscan.ai` at all, by deliberate network policy, so we have never observed one.
+| | Transaction | To | Amount (LAX) |
+|---|---|---|---|
+| 1 | `0x5302a2eac78c4fd3a0938556c63f505640fefe4be510c3ea659d8d096126a510` | `0xc2C32EB0…` → `0x903AA7a6fc37F1947B6e4fC3832139A8D4152149` | 3,000,000,000 |
+| 2 | `0x9104b273b29509764400248613867fbe15e321941e0fcaa5662b658750eb871c` | → `0x8A21FeDfB1782F446C3b6D3062dd31E3b5392d4c` | 2,000,000,000 |
+| 3 | `0xbeed1f798bb6d8739f7ea77c41b8c5a21214a9a8624bfe221fbbb2d002840e38` | → `0x4E7d740Af889EADcC902F9304315677E479aB3b6` | 1,800,000,000 |
+| 4 | `0x52587ed22685e9960893cce238520782ccfd45c83d7951683895f89c7f26b26c` | → `0xF10f9C6Dd40bF34B6d9c02811dC5653dDc278D4b` | 1,500,000,000 |
+| 5 | `0x0da3e6a8d244e4a06641857cfe5ea8da98956d2dc697108da5238053ec49d945` | → `0x8819B1BdcD7727118014003b701982d9F11A50a1` | 1,200,000,000 |
 
-Two ways to close it, and the first is faster for you than for us:
+All five send from `0xc2C32EB0601E01BD3C9573bf2f865aeEcb38C73b` in descending amounts, which reads
+like one distribution rather than ordinary circulation. **We could not open these on the explorer:
+our build environment cannot reach `lithoscan.ai` or `rpc-mainnet.litho.ai`, by deliberate network
+policy. They come from the chain, through a CI job that can.** Please check one.
 
-1. **Lithic names one.** Any successful LAX transfer on mainnet, by anyone, from block 14,946,527
-   onward. It is their chain and their token; one hash costs them a minute.
-2. **We find one ourselves.** We have written the scanner for it —
-   `npm run lithic-scan -w @litho-vault/launch`, and a `lithic-scan` workflow to run it where
-   there *is* chain access. It walks the gateway's logs backwards from the head in 10,000-block
-   windows and prints each matching event with its transaction hash, block, token and decoded
-   values, plus the raw log it decoded the first one from. It takes the same path our indexer
-   takes, so a disagreement between the two would be a bug in one of them rather than two
-   unrelated readings. It is read-only: no key, no transaction, nothing written.
+The first entry's log, exactly as the node returned it — this is the wire format for reading
+deposits, and it is worth more than the prose in §1b:
 
-   It is committed but not yet runnable: a `workflow_dispatch` workflow has to exist on the
-   default branch before it can be dispatched, and this one is still on our development branch.
+```json
+{"Deployments":[],"Events":[{"contract":"0x29147bebb1c49c3a54aa464137611fe708886df3",
+ "name":"Transfer","values":"0x4c56414c010003040000000000000000000000
+ 00c2c32eb0601e01bd3c9573bf2f865aeecb38c73b04000000000000000000000000
+ 903aa7a6fc37f1947b6e4fc3832139a8d415214902000000000000000000000000000
+ 0000000000000000009b18ab5df7180b6b8000000"}]}
+```
 
-Either way, note what such a hash would and would not prove. A LAX transfer between two ordinary
-accounts shows the wire format is right and our decoder reads it. It does **not** show that a
-*contract* can hold LAX. Only a transfer whose sender is a contract account does that — which is
-the confirmation in §4, and the reason we are asking for it rather than inferring it.
+`"LVAL" 0x01`, count 3, then tag `0x04` address, tag `0x04` address, tag `0x02` u256 — the sender,
+the recipient and the amount, positional, because LVAL carries no field names.
+
+### The anomaly: every one of these logs reports `blockNumber` 0
+
+Five distinct transactions cannot share block 0, and the filter that found them was bounded to
+blocks 15,232,357–16,292,356, so the node matched them on real block numbers and then returned 0
+in the log. We are reporting this rather than quietly discarding it, and we have **not** established
+which of these it is:
+
+- the node returns `blockNumber: 0` on gateway logs, or
+- both of our readers mis-read the same field — our scanner and `services/indexer` take the same
+  `eth_getLogs` path, so one fault would show in both.
+
+**If it is the first, it is a problem for anyone indexing Lithic deposits, us included.** Our
+`lithic_transfers` table keys rows on `(vault, block, log_index, event_index)` and orders by
+`block DESC`. With every row at block 0 the key collides, and an `INSERT OR IGNORE` keeps the first
+transfer for a vault and silently drops the rest. We are treating that as open and unverified until
+your answer to question 7 in §4, and §1b's description of our endpoint should be read with this
+caveat attached.
+
+So: the format in §1a is confirmed against real traffic, the decoder reads real logs, and the
+question of **what a vault can do** is still §4's, because none of these five has a contract as its
+sender. That is question 3 below, and it is the one that settles custody.
 
 ## 3. How agent signers work — keys and limits
 
@@ -262,16 +291,24 @@ In their words, not ours, because each answer changes what we build:
    vault cannot custody LAX and we stop here.
 2. **Is there any caller restriction** — a check that the calling EVM account has no code, an
    allowlist, a registration step — that would refuse a smart account where it accepts an EOA?
-3. **One mainnet transaction hash** of a successful LAX transfer, and if one exists, one **whose
-   sender is a contract**. The second is the only thing that settles question 1 empirically.
+3. **One LAX transfer whose sender is a CONTRACT.** We no longer need a transfer hash in general
+   — §2 has five — but all five were sent by ordinary accounts, which proves the wire format and
+   nothing about custody. One example with a contract sender would settle question 1 empirically.
+   If none exists anywhere on the chain, saying so is just as useful an answer, because it tells us
+   the path has never been exercised by anyone.
 4. **Is `STATICCALL` rejection permanent?** Is there any planned read path — a precompile, a
    `view`-safe gateway entry point, anything — by which an EVM `view` function could read a Lithic
    balance inside a transaction? This one question decides whether asset limits and agent caps can
    ever bound Lithic, or whether quorum and timelock are the permanent ceiling.
-5. **Is the `LithoNativeLab` log shape stable**, and will the JSON field names (`Deployments`,
+5. **Why do gateway logs report `blockNumber` 0?** See §2. Five transfers found inside a filter
+   bounded to blocks 15,232,357–16,292,356 all came back with block 0. If that is what the node
+   returns, every indexer of Lithic deposits needs to get the block from somewhere else, and ours
+   currently keys rows on it. This is the most immediately actionable question here, because it is
+   a live defect for anyone reading deposits today.
+6. **Is the `LithoNativeLab` log shape stable**, and will the JSON field names (`Deployments`,
    `Events`, `contract`, `name`, `values`) be versioned if they change? Our indexer filters on one
    topic and then parses JSON; a silent rename stops deposit detection without any error.
-6. **Does LAX have a freeze or pause authority**, and who holds it? `paused()` and
+7. **Does LAX have a freeze or pause authority**, and who holds it? `paused()` and
    `is_frozen(address)` exist and we read them before sending — we would like to know who can set
    them, since a frozen vault address would strand custody.
 
