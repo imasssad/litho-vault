@@ -119,6 +119,34 @@ jobs:
           }
           cors "https://thanos.fi"
           cors "null"
+      # The CDN in front of the site can rewrite HTML after it leaves the server: it injects an
+      # analytics beacon and, on the legal pages, an email-obfuscation script that replaces the
+      # mailto: link this repository ships. The end-to-end tests run against a locally built copy
+      # and cannot see any of it, so this checks the real public URLs.
+      #
+      # Reported, not enforced: the deploy has already happened by this point, and a setting in the
+      # CDN dashboard is not a reason to mark it failed. nightly.yml fails on the same check.
+      - name: Check the deployed pages for CDN-injected HTML
+        if: steps.cfg.outputs.skip != 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          SITE_URL: https://${{ vars.SITE_DOMAIN || 'lithovault.ai' }}
+        run: |
+          set +e
+          out="$(npm run --silent check:live)"
+          status=$?
+          set -e
+          printf '%s\n' "$out"
+          {
+            echo "### Deployed pages"
+            echo '```'
+            printf '%s\n' "$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning::The deployed pages carry HTML this repository does not produce; see the job summary."
+          fi
       - name: Summary
         if: steps.cfg.outputs.skip != 'true'
         run: echo "Production updated to ${{ github.event.workflow_run.head_sha || github.sha }} → https://${{ vars.SITE_DOMAIN || 'lithovault.ai' }}/ and http://${{ vars.PRODUCTION_HOST || vars.STAGING_HOST }}/" >> "$GITHUB_STEP_SUMMARY"
