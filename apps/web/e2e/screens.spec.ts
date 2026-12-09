@@ -20,14 +20,14 @@ test("screenshots of every screen", async ({ browser }) => {
     await alice.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
   };
   await shot("01-vaults-empty");
-  await alice.goto("/#/create");
+  await alice.goto("/app#/create");
   await shot("02-create-vault");
   const vault = await createVaultViaUi(alice, [1, 2, 3], 2, "Treasury");
   await fund(vault, "25");
-  await alice.goto(`/#/v/${vault}`);
+  await alice.goto(`/app#/v/${vault}`);
   await alice.reload();
   await shot("03-overview");
-  await alice.goto(`/#/v/${vault}/new`);
+  await alice.goto(`/app#/v/${vault}/new`);
   await alice.getByTestId("draft-to").fill(Wallet.createRandom().address);
   await alice.getByTestId("draft-amount").fill("1.5");
   await expect(alice.getByTestId("review-simulation")).toContainText("succeeded");
@@ -52,34 +52,34 @@ test("screenshots of every screen", async ({ browser }) => {
   await bob.screenshot({ path: `${OUT}/05c-executed.png`, fullPage: true });
   await bob.close();
   for (const [n, p] of [["06-proposals", "proposals"], ["07-signers", "signers"], ["08-policies", "policies"], ["09-recovery", "recovery"], ["10-agents-ai", "agents"], ["11-history", "history"]]) {
-    await alice.goto(`/#/v/${vault}/${p}`);
+    await alice.goto(`/app#/v/${vault}/${p}`);
     await shot(n!);
   }
-  await alice.goto("/#/");
+  await alice.goto("/app#/");
   await shot("12-vaults");
-  await alice.goto("/#/import");
+  await alice.goto("/app#/import");
   await shot("13-import");
-  await alice.goto("/#/settings");
+  await alice.goto("/app#/settings");
   await shot("14-settings");
 
   // Connect dialog over a long page, without a wallet.
   const guest = await browser.newPage({ viewport: { width: 1360, height: 900 }, colorScheme: "dark" });
-  await guest.goto("/#/create");
+  await guest.goto("/app#/create");
   await guest.getByRole("button", { name: "Connect wallet" }).first().click();
   await guest.waitForTimeout(800);
   await guest.screenshot({ path: `${OUT}/17-connect-dialog.png` });
   await guest.close();
 
   // The theme switch, now in Settings → Appearance: explicit light, then back to the system.
-  await alice.goto("/#/settings");
+  await alice.goto("/app#/settings");
   await alice.getByTestId("theme-light").click();
   await shot("18-theme-light-chosen");
   await alice.getByTestId("theme-system").click();
 
   // Light theme and phone width.
   await alice.emulateMedia({ colorScheme: "light" });
-  await alice.goto(`/#/v/${vault}/proposals`);
-  await alice.goto(`/#/v/${vault}`);
+  await alice.goto(`/app#/v/${vault}/proposals`);
+  await alice.goto(`/app#/v/${vault}`);
   await shot("15-overview-light");
   await alice.setViewportSize({ width: 390, height: 844 });
   await alice.emulateMedia({ colorScheme: "dark" });

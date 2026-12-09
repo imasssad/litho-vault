@@ -1,6 +1,6 @@
 // Drives scripts/check-live-pages.mjs against a local server that serves this repository's real
-// privacy, terms and docs pages, then against the same pages rewritten the way the production CDN
-// rewrites them.
+// front, privacy, terms and docs pages, then against the same pages rewritten the way the
+// production CDN rewrites them.
 //
 // Why this exists: the guard runs only against the deployed site, where it currently reports
 // findings. A check that is red everywhere it can run is indistinguishable from a check that is
@@ -25,8 +25,15 @@ const INDEX = `<!doctype html><html><head><meta charset="utf-8"><title>Litho Vau
 <script type="module" crossorigin src="/assets/index-B3o18yDJ.js"></script>
 </head><body><div id="root"></div></body></html>`;
 
-const page = (p: string) =>
-  p === "/" ? INDEX : readFileSync(path.join(PUBLIC_DIR, p === "/privacy" ? "privacy.html" : p === "/terms" ? "terms.html" : "docs.html"), "utf8");
+// "/" is the committed front page; the built app is at "/app", matching nginx.conf.
+const FILES: Record<string, string> = {
+  "/": "home.html",
+  "/privacy": "privacy.html",
+  "/terms": "terms.html",
+  "/docs.html": "docs.html",
+};
+
+const page = (p: string) => (p === "/app" ? INDEX : readFileSync(path.join(PUBLIC_DIR, FILES[p]!), "utf8"));
 
 type Rewrite = { html?: (html: string, path: string) => string; csp?: string };
 
@@ -36,7 +43,7 @@ function serve({ html = (h) => h, csp = STRICT_CSP }: Rewrite = {}): Promise<str
   return new Promise((resolve) => {
     server = createServer((req, res) => {
       const urlPath = (req.url ?? "/").split("?")[0]!;
-      if (!["/", "/docs.html", "/privacy", "/terms"].includes(urlPath)) {
+      if (!["/", "/app", "/docs.html", "/privacy", "/terms"].includes(urlPath)) {
         res.writeHead(404).end("not found");
         return;
       }

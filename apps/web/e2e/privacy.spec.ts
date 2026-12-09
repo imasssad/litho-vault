@@ -70,7 +70,7 @@ test("the terms are served the same way, and the two pages point at each other",
 });
 
 test("the site links to both documents from the sidebar", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page.getByTestId("privacy-link")).toBeVisible();
   await expect(page.getByTestId("privacy-link")).toHaveAttribute("href", "/privacy");
   await expect(page.getByTestId("terms-link")).toBeVisible();

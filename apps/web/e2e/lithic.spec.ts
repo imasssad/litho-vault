@@ -48,7 +48,7 @@ test("a Lithic holding is shown as a balance, not as a priced asset worth nothin
   await fund(vault, "5");
   await creditLax(vault, "250.5");
 
-  await alice.goto(`/#/v/${vault}`);
+  await alice.goto(`/app#/v/${vault}`);
   await alice.reload();
 
   const row = alice.getByTestId("lithic-asset-row");
@@ -80,7 +80,7 @@ test("a Lithic holding is shown as a balance, not as a priced asset worth nothin
 test("a vault with no Lithic balance still carries the warning, and claims no total it cannot price", async ({ browser }) => {
   const alice = await signerPage(browser, 1);
   const vault = await createVaultViaUi(alice, [1, 2], 2, "Empty of LAX");
-  await alice.goto(`/#/v/${vault}`);
+  await alice.goto(`/app#/v/${vault}`);
   await alice.reload();
 
   // The row shows at zero, as the LITHO row does.

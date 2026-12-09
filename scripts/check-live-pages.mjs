@@ -23,10 +23,11 @@ const BASE = (process.argv[2] ?? process.env.SITE_URL ?? "https://lithovault.ai"
 const ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
 // Each deployed path and the file in this repository it is served from, so that what the page is
-// expected to contain is read from the source rather than restated here. index.html is built, not
-// committed, so "/" has no source file and only the script rules below apply to it.
+// expected to contain is read from the source rather than restated here. The app's index.html is
+// built, not committed, so "/app" has no source file and only the script rules below apply to it.
 const PAGES = [
-  { path: "/", source: null },
+  { path: "/", source: "apps/web/public/home.html" },
+  { path: "/app", source: null },
   { path: "/docs.html", source: "apps/web/public/docs.html" },
   { path: "/privacy", source: "apps/web/public/privacy.html" },
   { path: "/terms", source: "apps/web/public/terms.html" },
@@ -34,7 +35,7 @@ const PAGES = [
 
 // Script sources this app serves. Everything under /assets carries a content hash, so the exact
 // filenames change on every build and cannot be listed.
-const ALLOWED_SCRIPT_PATHS = [/^\/boot\.js$/, /^\/assets\/[A-Za-z0-9._-]+\.js$/];
+const ALLOWED_SCRIPT_PATHS = [/^\/boot\.js$/, /^\/home-redirect\.js$/, /^\/assets\/[A-Za-z0-9._-]+\.js$/];
 
 // Markers of edge-rewritten HTML. These are same-origin or inline, so an origin check alone does
 // not catch them: /cdn-cgi/scripts/.../email-decode.min.js passes "script-src 'self'" and runs.

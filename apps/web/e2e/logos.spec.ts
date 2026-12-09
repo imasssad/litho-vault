@@ -8,7 +8,7 @@ const LETTERED = ["BLDR", "DOGE", "MLEP"];
 
 test("every bundled coin mark renders as a picture that decoded, and the rest as a letter", async ({ browser }) => {
   const page = await signerPage(browser, 1);
-  await page.goto("/#/settings");
+  await page.goto("/app#/settings");
   // Matched on the row's own name, not on text anywhere in it: "Litho Vault factory" contains
   // "Litho" and would otherwise answer for LITHO.
   const row = (symbol: string) =>
@@ -43,12 +43,12 @@ test("every amount carries its coin's mark, and LITHO's is the picture, not a le
   await expect(balanceLogo).toHaveAttribute("title", "LITHO");
   expect(await balanceLogo.evaluate((img: HTMLImageElement) => img.naturalWidth), "LITHO's mark did not decode on the balance").toBeGreaterThan(0);
   await expect(page.getByTestId("vault-header").locator("img.coin-icon-logo")).toHaveCount(1);
-  await page.goto("/#/");
+  await page.goto("/app#/");
   // The mark belongs to the on-chain amount, which now sits under the converted total.
   await expect(page.getByTestId("dashboard-total-native").locator("img.coin-icon-logo")).toHaveCount(1);
 
   // A token with no bundled mark gets the lettered coin -- never a broken image.
-  await page.goto("/#/settings");
+  await page.goto("/app#/settings");
   const token = page.getByTestId("known-list").locator("li", { hasText: "MLEP" }).first();
   await expect(token.locator("span.coin-icon")).toHaveCount(1);
   await expect(token.locator("img")).toHaveCount(0);
