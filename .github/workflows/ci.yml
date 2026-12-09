@@ -188,7 +188,18 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Playwright (loads the unpacked extension; signs through the hardened bridge)
         run: npm run test:e2e -w @litho-vault/extension
+      # The artifact below is the zip that would go to the Chrome Web Store, so it is built with
+      # the deployment's own configuration rather than with none. Built bare, VITE_INDEXER_URL is
+      # unset and there is no default: the extension loads and signs, but vault discovery, history,
+      # the signature relay and the AI receipts are silently absent. scripts/package.mjs now
+      # refuses such a build, so this step fails rather than uploading an unusable zip.
+      #
+      # The values mirror deploy/production/docker-compose.yml, which is the source of truth; the
+      # WalletConnect id is a public client identifier and already committed there as its default.
       - name: Production build and package
+        env:
+          VITE_INDEXER_URL: ${{ vars.PUBLIC_INDEXER_URL || '/indexer' }}
+          VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID || '6d05d9a84112ca2f7c1bb77a76a18c81' }}
         run: |
           npm run build -w @litho-vault/extension
           npm run package -w @litho-vault/extension
