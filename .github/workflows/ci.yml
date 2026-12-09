@@ -229,6 +229,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # A package left behind by an SDK upgrade still typechecks, still passes its tests and still
+      # bundles; it fails in the native build, which runs in platform-builds after the merge. That
+      # is how SDK 58 left five native modules on their SDK 57 versions and turned main red. Runs
+      # first because it is instant and the steps below are not.
+      - name: apps/mobile pins the versions the Expo SDK bundles
+        run: npm run check:expo
       - run: npm run typecheck -w @litho-vault/mobile
       # The env list in src/config.ts is hand-written, because Expo inlines
       # only static process.env reads — so it can fall behind app-core and
