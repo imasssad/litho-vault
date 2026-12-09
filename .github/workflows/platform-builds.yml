@@ -222,6 +222,45 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
+      # This job ran the runner out of disk on 2026-12-09. It got through every native module and
+      # wrote the JS bundle, then died with 20 MB left:
+      #
+      #   Android Bundled 32167ms apps/mobile/index.js (2129 modules)
+      #   Error: ENOSPC: no space left on device, mkdir '.../generated/res/react/release/raw'
+      #
+      # The build had been close to the limit for a while — the last green run took 25m57s and this
+      # one failed at 25m44s — and SDK 58 (React Native 0.88, newer native modules) appears to have
+      # pushed it over. So this reclaims the preinstalled toolchains the image ships that an Android
+      # build has no use for, which is far more than the shortfall.
+      #
+      # Deliberately NOT removed: /usr/local/lib/android, which holds the SDK and the NDK this build
+      # compiles against. Each path is removed independently, and a missing one is not an error, so
+      # this cannot fail the job if a future image drops one of them.
+      - name: Reclaim disk the Android build needs
+        run: |
+          echo "Before:"
+          df -h /
+          for path in \
+            /usr/share/dotnet \
+            /usr/local/share/powershell \
+            /usr/share/swift \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/local/graalvm \
+            /usr/local/share/chromium \
+            /usr/local/lib/node_modules/npm/node_modules/node-gyp \
+            /opt/az
+          do
+            if [ -e "$path" ]; then
+              echo "  removing $path ($(du -sh "$path" 2>/dev/null | cut -f1))"
+              sudo rm -rf "$path" || true
+            fi
+          done
+          docker image prune --all --force >/dev/null 2>&1 || true
+          echo "After:"
+          df -h /
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
