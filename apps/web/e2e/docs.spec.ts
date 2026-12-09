@@ -71,7 +71,7 @@ test("the page shows the guide, not its markdown source", async ({ page }) => {
 });
 
 test("the sidebar links to the guide, and the guide reaches the rest of the site", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/app");
   const link = page.getByTestId("docs-link");
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("href", "/docs");

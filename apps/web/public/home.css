@@ -1,0 +1,373 @@
+/*
+ * The front page, served without the app.
+ *
+ * Same discipline as privacy.css: no JavaScript, no app bundle, no inline styles (the site's CSP
+ * is style-src 'self'), and no third-party font either — Satoshi is self-hosted under /fonts for
+ * the same reason Thanos self-hosts it, because font-src is 'self'.
+ *
+ * The design follows Thanos's own landing page, which states its principles in
+ * apps/web/app/page.tsx: "editorial / Awwwards-style · type IS the design · left-aligned ·
+ * ALL CAPS section openers · eyebrow + heading · one visual decision per section · 120px
+ * breathing room". The palette, the aura geometry, the blue-to-cyan accent and the drifting glow
+ * are its canonical values rather than an impression of them.
+ *
+ * DARK ONLY, on purpose. The app follows the operating system; this page does not. It is one
+ * deliberate composition built out of depth — the glow, the grid, the lit card edges — and a
+ * prefers-color-scheme block would produce a washed-out second design nobody had looked at.
+ */
+
+/* Satoshi, the brand UI font, as packages/ui/src/styles.css loads it for the app. */
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-900.woff2") format("woff2"); font-weight: 900; font-style: normal; font-display: swap; }
+
+:root {
+  color-scheme: dark;
+
+  /* The canonical Thanos palette, shared across all four of its apps. */
+  --bg-base: #080809;
+  --bg-surface: #0e0e12;
+  --bg-card: #141418;
+  --bg-elevated: #1c1c22;
+
+  --border-subtle: #1c1c24;
+  --border-default: #282834;
+  --border-strong: #383848;
+  --border-glow: rgba(59, 122, 247, 0.2);
+
+  --text-primary: #f0f0f4;
+  --text-secondary: #a6a6ba;
+  --text-muted: #85859a;
+
+  --blue: #3b7af7;
+  --cyan: #06b6d4;
+  --accent-500: #8b7df7;
+
+  --grad-primary: linear-gradient(180deg, #3b7af7 0%, #2563eb 100%);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  --sans: "Satoshi", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+/* The header is sticky, so an anchored section must clear it rather than land under it. */
+section[id] { scroll-margin-top: 84px; }
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* The brand aura: blue top-left, purple right, cyan bottom-left. Thanos's own geometry and
+   strengths, theme-agnostic, layered over the base. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 50% at 12% 0%, rgba(59, 122, 247, 0.3), transparent 70%),
+    radial-gradient(50% 45% at 100% 40%, rgba(139, 125, 247, 0.22), transparent 70%),
+    radial-gradient(55% 45% at 30% 100%, rgba(34, 211, 238, 0.12), transparent 70%);
+}
+
+.site-header, main, .site-footer { position: relative; z-index: 1; }
+
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+
+/* ── nav ── */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(14, 14, 18, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.site-header .wrap { display: flex; align-items: center; gap: 12px; padding-top: 18px; padding-bottom: 18px; }
+.brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--text-primary); }
+.brand img { width: 30px; height: 30px; display: block; }
+.brand b { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+.site-header nav { margin-left: auto; display: flex; gap: 26px; align-items: center; }
+.site-header nav a { color: var(--text-secondary); text-decoration: none; font-size: 14.5px; font-weight: 500; transition: color 0.15s ease; }
+.site-header nav a:hover { color: var(--text-primary); }
+
+/* ── buttons ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 26px;
+  border-radius: var(--radius-md);
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.15s ease;
+}
+.btn-primary {
+  background: var(--grad-primary);
+  color: #fff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 10px 30px -10px rgba(59, 122, 247, 0.8);
+}
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 18px 44px -12px rgba(59, 122, 247, 0.95); }
+.btn-ghost { background: rgba(255, 255, 255, 0.04); color: var(--text-primary); border-color: var(--border-strong); }
+.btn-ghost:hover { border-color: var(--text-muted); transform: translateY(-1px); }
+
+/* ── hero ── */
+.hero { position: relative; padding-top: 120px; padding-bottom: 120px; overflow: hidden; }
+
+/* The drifting glow: Thanos's 720px circle, blurred 80px, travelling over 14s. */
+.hero-bg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.hero-glow {
+  position: absolute;
+  top: 18%;
+  left: 4%;
+  width: 720px;
+  height: 720px;
+  background: radial-gradient(circle, rgba(59, 122, 247, 0.25) 0%, rgba(59, 122, 247, 0.08) 40%, transparent 70%);
+  filter: blur(80px);
+  animation: heroGlow 14s ease-in-out infinite alternate;
+}
+@keyframes heroGlow {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(180px, 80px) scale(1.15); }
+}
+.hero-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(ellipse 60% 50% at 50% 40%, black 0%, transparent 75%);
+  mask-image: radial-gradient(ellipse 60% 50% at 50% 40%, black 0%, transparent 75%);
+}
+.hero .wrap { position: relative; }
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 15px 7px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 30px;
+}
+.eyebrow .dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 0 3px rgba(59, 122, 247, 0.16), 0 0 14px rgba(59, 122, 247, 0.95);
+}
+
+h1 {
+  font-size: clamp(2.2rem, 5vw, 4.4rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+  margin-bottom: 26px;
+  max-width: 16ch;
+}
+/* The accent word: blue to cyan, clipped to the glyphs. Thanos's own treatment. */
+.accent {
+  background: linear-gradient(90deg, #3b7af7 0%, #06b6d4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: #3b7af7;
+}
+
+.lede { font-size: 19px; color: var(--text-secondary); margin-bottom: 36px; max-width: 54ch; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.hero-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 30px; color: var(--text-muted); font-size: 13.5px; }
+.hero-meta .sep { color: var(--border-strong); }
+
+/* ---- Hero: copy beside an illustration of the app -------------------------------------------
+   The phone is drawn in HTML, not photographed. Everything in it is a real behaviour of the app
+   -- a payment held at its approval threshold -- and nothing in it is a price or a return. */
+.hero-split { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 56px; align-items: center; }
+.hero-art { display: flex; justify-content: center; }
+
+.phone {
+  position: relative;
+  width: 100%;
+  max-width: 310px;
+  border-radius: 42px;
+  padding: 11px;
+  background: linear-gradient(170deg, #2a2a34, #121216 46%, #202028);
+  box-shadow: 0 2px 0 rgba(255, 255, 255, 0.07) inset, 0 40px 90px -30px rgba(0, 0, 0, 0.9), 0 0 70px -20px rgba(59, 122, 247, 0.4);
+}
+/* The speaker cutout, so the frame reads as a device rather than a rounded box. */
+.phone::before {
+  content: "";
+  position: absolute;
+  top: 20px; left: 50%;
+  width: 88px; height: 20px;
+  transform: translateX(-50%);
+  background: #050507;
+  border-radius: 12px;
+  z-index: 2;
+}
+.phone-screen {
+  border-radius: 32px;
+  background: linear-gradient(180deg, #0b0b0f, #101016);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 42px 18px 14px;
+  overflow: hidden;
+}
+
+.scr-status { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-secondary); letter-spacing: 0.02em; margin-bottom: 20px; }
+.scr-label { font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 5px; }
+.scr-amount { font-size: 27px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; }
+.scr-unit { font-size: 15px; font-weight: 500; color: var(--text-secondary); }
+.scr-rule { margin-top: 9px; font-size: 11.5px; color: var(--text-secondary); padding-bottom: 15px; border-bottom: 1px solid var(--border-subtle); }
+
+.scr-card { margin-top: 13px; padding: 13px; border: 1px solid var(--border-default); border-radius: 13px; background: var(--bg-card); }
+.scr-card-done { opacity: 0.5; }
+.scr-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.scr-tag { font-size: 9.5px; letter-spacing: 0.07em; text-transform: uppercase; padding: 3px 7px; border-radius: 999px; }
+.scr-tag-wait { color: #7fb0ff; background: rgba(59, 122, 247, 0.14); border: 1px solid rgba(59, 122, 247, 0.3); }
+.scr-tag-done { color: var(--text-muted); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-default); }
+.scr-count { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.scr-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.scr-coin { border-radius: 50%; flex: none; }
+.scr-sub { margin-top: 3px; font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+
+.scr-signers { display: flex; align-items: center; gap: 6px; margin-top: 11px; }
+.sg { width: 19px; height: 19px; border-radius: 50%; border: 1px dashed var(--border-strong); flex: none; }
+/* Approved signers carry a tick rather than a face: the signers are keys, not stock portraits. */
+.sg-ok {
+  border: 0;
+  background:
+    url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    linear-gradient(140deg, var(--blue), #06b6d4);
+}
+.sg-more { font-size: 10.5px; color: var(--text-muted); margin-left: 2px; }
+
+.scr-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 11px; border-top: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-muted); }
+.scr-nav .on { color: var(--text-primary); font-weight: 600; }
+
+@media (max-width: 980px) {
+  .hero-split { grid-template-columns: minmax(0, 1fr); gap: 52px; }
+  .lede { max-width: none; }
+}
+
+/* ── sections: 120px breathing room, ALL CAPS opener, one idea each ── */
+section { padding: 120px 0; position: relative; }
+section + section { border-top: 1px solid var(--border-subtle); }
+.opener {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 18px;
+}
+section h2 { font-size: clamp(1.75rem, 3.4vw, 2.6rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; margin-bottom: 14px; max-width: 22ch; }
+section .sub { color: var(--text-secondary); margin-bottom: 44px; max-width: 58ch; font-size: 17px; }
+
+.grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+.card {
+  position: relative;
+  background: linear-gradient(180deg, var(--bg-elevated), var(--bg-card));
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 26px 24px 28px;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+.card::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 16px; right: 16px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(59, 122, 247, 0.55), transparent);
+}
+.card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+.card h3 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 9px; }
+.card p { color: var(--text-secondary); font-size: 14.5px; line-height: 1.62; }
+
+/* ── verify ── */
+.facts-shell { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: linear-gradient(180deg, var(--bg-elevated), var(--bg-card)); overflow: hidden; }
+.facts { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.facts th, .facts td { text-align: left; padding: 15px 22px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+.facts tr:last-child th, .facts tr:last-child td { border-bottom: 0; }
+.facts th { color: var(--text-muted); font-weight: 500; white-space: nowrap; width: 1%; }
+.facts a { color: var(--blue); text-decoration: none; border-bottom: 1px solid rgba(59, 122, 247, 0.28); }
+.facts a:hover { border-bottom-color: var(--blue); }
+.facts code { font-family: var(--mono); font-size: 13px; word-break: break-all; }
+
+/* ── platforms ── */
+.platforms { display: flex; flex-wrap: wrap; gap: 11px; }
+.pill { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-default); border-radius: var(--radius-full); padding: 10px 18px; font-size: 14px; font-weight: 500; color: var(--text-secondary); transition: border-color 0.15s ease, color 0.15s ease; }
+.pill:hover { border-color: var(--border-strong); color: var(--text-primary); }
+
+/* ── closing ── */
+.cta {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  padding: 64px 48px;
+  text-align: center;
+  background: radial-gradient(34rem 20rem at 50% 0%, rgba(59, 122, 247, 0.26), transparent 72%), linear-gradient(180deg, var(--bg-elevated), var(--bg-card));
+  box-shadow: var(--shadow-lg);
+}
+.cta h2, .cta .sub { margin-left: auto; margin-right: auto; }
+.cta .actions { justify-content: center; }
+
+/* ── footer ── */
+.site-footer { border-top: 1px solid var(--border-subtle); padding: 40px 0 72px; color: var(--text-muted); font-size: 14px; }
+.site-footer .wrap { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.site-footer a { color: var(--text-muted); text-decoration: none; }
+.site-footer a:hover { color: var(--text-primary); }
+.site-footer .spacer { margin-left: auto; }
+
+a { color: var(--text-primary); }
+
+@media (max-width: 680px) {
+  .hero { padding-top: 72px; padding-bottom: 72px; }
+  .lede { font-size: 17px; }
+  section { padding: 72px 0; }
+  .site-header nav { gap: 16px; }
+  .site-header nav a.hide-sm { display: none; }
+  .cta { padding: 40px 22px; }
+  /* Two buttons of different widths read as ragged in a single column. */
+  .actions { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .actions .btn { justify-content: center; }
+  /* Two columns leave the addresses a sliver to wrap into; stack them instead. */
+  .facts, .facts tbody, .facts tr, .facts th, .facts td { display: block; width: auto; }
+  .facts tr { padding: 14px 16px; border-bottom: 1px solid var(--border-subtle); }
+  .facts tr:last-child { border-bottom: 0; }
+  .facts th, .facts td { padding: 0; border-bottom: 0; white-space: normal; }
+  .facts th { margin-bottom: 5px; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .hero-glow { width: 420px; height: 420px; }
+}
+
+/* The glow drifts and the cards lift; neither is information. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .hero-glow { animation: none; }
+  .btn, .card, .pill, .site-header nav a { transition: none; }
+  .btn:hover, .card:hover { transform: none; }
+}

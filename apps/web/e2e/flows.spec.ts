@@ -9,7 +9,7 @@ const BOB = 2;
 const CAROL = 3;
 
 async function proposeTransfer(page: import("@playwright/test").Page, vault: string, to: string, amount: string) {
-  await page.goto(`/#/v/${vault}/new`);
+  await page.goto(`/app#/v/${vault}/new`);
   await page.getByTestId("draft-to").fill(to);
   await page.getByTestId("draft-amount").fill(amount);
   await expect(page.getByTestId("review-action")).toHaveText("LITHO transfer");
@@ -47,7 +47,7 @@ test.describe("Litho Vault main flows", () => {
     await expect(bob.getByTestId("state-badge").first()).toHaveText("Executed");
     expect((await provider.getBalance(recipient)) - before).toBe(parseEther("1.25"));
 
-    await bob.goto(`/#/v/${vault}/history`);
+    await bob.goto(`/app#/v/${vault}/history`);
     await expect(bob.getByTestId("history-table")).toContainText(`Proposal #${id} executed`);
   });
 
@@ -59,7 +59,7 @@ test.describe("Litho Vault main flows", () => {
     const id = await proposeTransfer(alice, vault, recipient, "0.5");
 
     // Alice proposed, so her approval is already in: nothing for her to sign, and it is not ready.
-    await alice.goto(`/#/v/${vault}`);
+    await alice.goto(`/app#/v/${vault}`);
     await expect(alice.getByTestId(`proposal-action-${id}`)).toHaveCount(0);
 
     // Bob has not approved yet, so his list offers Sign and it opens that proposal.
@@ -71,14 +71,14 @@ test.describe("Litho Vault main flows", () => {
     // Once he approves, the proposal is ready and the list offers Execute to a signer instead.
     await bob.getByTestId("approve").click();
     await expect(bob.getByTestId("state-badge").first()).toHaveText("Ready to execute");
-    await bob.goto(`/#/v/${vault}`);
+    await bob.goto(`/app#/v/${vault}`);
     await expect(bob.getByTestId(`proposal-action-${id}`)).toHaveText("Execute");
     await alice.reload();
     await expect(alice.getByTestId(`proposal-action-${id}`)).toHaveText("Execute");
 
     // Someone who is not a signer is offered nothing, however the proposal stands.
     const watcher = await browser.newPage();
-    await watcher.goto(`/#/v/${vault}`);
+    await watcher.goto(`/app#/v/${vault}`);
     await expect(watcher.getByText("Open proposals")).toBeVisible();
     await expect(watcher.getByTestId(`proposal-action-${id}`)).toHaveCount(0);
     await watcher.close();
@@ -148,7 +148,7 @@ test.describe("Litho Vault main flows", () => {
   test("unknown contract calls show a strong warning and need explicit acknowledgement", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
-    await alice.goto(`/#/v/${vault}/new`);
+    await alice.goto(`/app#/v/${vault}/new`);
     await choose(alice, "add-kind", "raw");
     await alice.getByTestId("add-call").click();
     await alice.locator('[data-testid="draft"]').first().getByRole("button", { name: "Remove" }).click();
@@ -189,7 +189,7 @@ test.describe("Litho Vault main flows", () => {
     await carol.getByTestId("approve").click();
     await carol.getByTestId("execute").click();
     await expect(carol.getByTestId("state-badge").first()).toHaveText("Executed");
-    await carol.goto(`/#/v/${vault}/proposals/${first}`);
+    await carol.goto(`/app#/v/${vault}/proposals/${first}`);
     await expect(carol.getByTestId("state-badge").first()).toHaveText("Cancelled");
 
     const own = await proposeTransfer(alice, vault, Wallet.createRandom().address, "0.1");
@@ -201,7 +201,7 @@ test.describe("Litho Vault main flows", () => {
   test("add a signer, change the threshold and replace a signer through proposals", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 1);
-    await alice.goto(`/#/v/${vault}/signers`);
+    await alice.goto(`/app#/v/${vault}/signers`);
     await alice.getByTestId("add-signer-address").fill(addressOf(CAROL));
     await alice.getByTestId("propose-add-signer").click();
     await expect(alice.getByTestId("review-action")).toHaveText("Configuration change");
@@ -210,7 +210,7 @@ test.describe("Litho Vault main flows", () => {
     await alice.getByTestId("execute").click();
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
 
-    await alice.goto(`/#/v/${vault}/signers`);
+    await alice.goto(`/app#/v/${vault}/signers`);
     await expect(alice.getByTestId("signer-table")).toContainText(shortAccount(addressOf(CAROL), 6));
     await alice.getByTestId("change-threshold").fill("2");
     await alice.getByTestId("propose-threshold").click();
@@ -218,7 +218,7 @@ test.describe("Litho Vault main flows", () => {
     await alice.waitForURL(/\/proposals\/\d+/);
     await alice.getByTestId("execute").click();
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
-    await alice.goto(`/#/v/${vault}`);
+    await alice.goto(`/app#/v/${vault}`);
     await expect(alice.getByTestId("threshold-summary")).toHaveText("2 of 3");
   });
 
@@ -229,7 +229,7 @@ test.describe("Litho Vault main flows", () => {
     const router = "0x2222222222222222222222222222222222222222";
     const token = "0x3333333333333333333333333333333333333333";
 
-    await alice.goto(`/#/v/${vault}/agents`);
+    await alice.goto(`/app#/v/${vault}/agents`);
     await alice.getByTestId("trading-agent-address").fill(addressOf(CAROL));
     await alice.getByTestId("trading-agent-router").fill(router);
     await alice.getByTestId("trading-agent-selectors").fill("0x7d3d6522");
@@ -265,7 +265,7 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
 
     // The agent is now a signer with the envelope, and the limit that bounds it is on the account.
-    await alice.goto(`/#/v/${vault}/agents`);
+    await alice.goto(`/app#/v/${vault}/agents`);
     await expect(alice.getByTestId("agent-list")).toContainText(shortAccount(addressOf(CAROL), 6));
   });
 
@@ -273,7 +273,7 @@ test.describe("Litho Vault main flows", () => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 1);
     await fund(vault, "1");
-    await alice.goto(`/#/v/${vault}/policies`);
+    await alice.goto(`/app#/v/${vault}/policies`);
     await choose(alice, "policy-preset", "personal");
     await alice.getByTestId("apply-preset").click();
     await alice.getByTestId("confirm-propose").click();
@@ -281,7 +281,7 @@ test.describe("Litho Vault main flows", () => {
     await alice.getByTestId("execute").click();
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
 
-    await alice.goto(`/#/v/${vault}/policies`);
+    await alice.goto(`/app#/v/${vault}/policies`);
     await alice.getByTestId("default-delay-input").fill("1h");
     await alice.getByTestId("propose-default-delay").click();
     await alice.getByTestId("confirm-propose").click();
@@ -302,7 +302,7 @@ test.describe("Litho Vault main flows", () => {
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB, CAROL], 1);
     await fund(vault, "1");
-    await alice.goto(`/#/v/${vault}/policies`);
+    await alice.goto(`/app#/v/${vault}/policies`);
     await expect(alice.getByTestId("freeze-status")).toHaveText("Off");
     await alice.getByTestId("freeze-enabled").check();
     await alice.getByTestId("freeze-threshold").fill("1");
@@ -321,18 +321,18 @@ test.describe("Litho Vault main flows", () => {
 
     // A transfer cannot run while frozen; the review says why.
     const id = await proposeTransfer(alice, vault, Wallet.createRandom().address, "0.1");
-    await alice.goto(`/#/v/${vault}/proposals/${id}`);
+    await alice.goto(`/app#/v/${vault}/proposals/${id}`);
     await expect(alice.getByTestId("review")).toContainText("The vault is frozen until");
     await expect(alice.getByTestId("execute")).toHaveCount(0);
 
     // Lifting is an ordinary proposal; it runs while frozen.
-    await alice.goto(`/#/v/${vault}/policies`);
+    await alice.goto(`/app#/v/${vault}/policies`);
     await alice.getByTestId("freeze-lift").click();
     await alice.getByTestId("confirm-propose").click();
     await alice.waitForURL(/\/proposals\/\d+/);
     await alice.getByTestId("execute").click();
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
-    await alice.goto(`/#/v/${vault}/proposals/${id}`);
+    await alice.goto(`/app#/v/${vault}/proposals/${id}`);
     await expect(alice.getByTestId("frozen-banner")).toHaveCount(0);
     await alice.getByTestId("execute").click();
     await expect(alice.getByTestId("state-badge").first()).toHaveText("Executed");
@@ -344,7 +344,7 @@ test.describe("Litho Vault main flows", () => {
     await fund(vault, "2");
     const payee = Wallet.createRandom().address;
 
-    await alice.goto("/#/contacts");
+    await alice.goto("/app#/contacts");
     await alice.getByTestId("book-address").fill(payee);
     await alice.getByTestId("book-label").fill("Payroll wallet");
     await alice.getByTestId("book-save").click();
@@ -353,7 +353,7 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("book-list")).toContainText("Payroll wallet");
 
     // Pick the recipient from the address book instead of pasting it: filled in as litho1….
-    await alice.goto(`/#/v/${vault}/new`);
+    await alice.goto(`/app#/v/${vault}/new`);
     await choose(alice, "draft-to-book", toLithoAddress(payee));
     await expect(alice.getByTestId("draft-to")).toHaveValue(toLithoAddress(payee));
     await alice.getByTestId("draft-amount").fill("0.5");
@@ -363,7 +363,7 @@ test.describe("Litho Vault main flows", () => {
 
     // Bob's dashboard: total, and the proposal waiting for his approval.
     const bob = await signerPage(browser, BOB);
-    await bob.goto("/#/import");
+    await bob.goto("/app#/import");
     await bob.getByTestId("import-address").fill(vault);
     await bob.getByTestId("import-name").fill("Ops vault");
     await bob.getByTestId("import-submit").click();
@@ -387,7 +387,7 @@ test.describe("Litho Vault main flows", () => {
     await alice.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
     await expect(alice.getByTestId("dashboard-total")).toHaveText("$17.64");
 
-    await alice.goto("/#/settings");
+    await alice.goto("/app#/settings");
     // The app's own dropdown, not a native one (the CSP refuses the inline styles Radix-based
     // kits inject), so the pick is a click on the trigger and then on the option.
     await alice.getByTestId("currency-select").click();
@@ -432,7 +432,7 @@ test.describe("Litho Vault main flows", () => {
 
   test("known contracts and tokens: listed in Settings, a token picked by name for a transfer", async ({ browser }) => {
     const alice = await signerPage(browser, ALICE);
-    await alice.goto("/#/settings");
+    await alice.goto("/app#/settings");
     const known = alice.getByTestId("known-list");
     await expect(known).toContainText("Litho Vault factory");
     await expect(known).toContainText("MLEP");
@@ -440,7 +440,7 @@ test.describe("Litho Vault main flows", () => {
     await expect(known).not.toContainText("Litho Vault factory");
 
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
-    await alice.goto(`/#/v/${vault}/new`);
+    await alice.goto(`/app#/v/${vault}/new`);
     await choose(alice, "add-kind", "token");
     await alice.getByTestId("add-call").click();
     await alice.locator('[data-testid="draft"]').first().getByRole("button", { name: "Remove" }).click();
@@ -457,7 +457,7 @@ test.describe("Litho Vault main flows", () => {
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 2);
     await fund(vault, "1");
     const to = Wallet.createRandom().address;
-    await alice.goto(`/#/v/${vault}/new`);
+    await alice.goto(`/app#/v/${vault}/new`);
     await alice.getByText("Load a prepared batch (JSON)").click();
     await alice.getByTestId("batch-json").fill(JSON.stringify({ vault: Wallet.createRandom().address, calls: [{ target: to, value: "1", data: "0x" }] }));
     await alice.getByTestId("batch-load").click();
@@ -478,7 +478,7 @@ test.describe("Litho Vault main flows", () => {
     const payee = Wallet.createRandom().address;
     const lithoPayee = toLithoAddress(payee);
 
-    await alice.goto(`/#/v/${vault}/new`);
+    await alice.goto(`/app#/v/${vault}/new`);
     await alice.getByTestId("draft-to").fill(lithoPayee);
     await expect(alice.getByTestId("draft-to-hint")).toHaveCount(0); // litho1 typed directly: no 0x hint, ever
     await alice.getByTestId("draft-amount").fill("0.25");
@@ -487,7 +487,7 @@ test.describe("Litho Vault main flows", () => {
     await alice.getByTestId("draft-to").fill(`${lithoPayee.slice(0, -1)}${lithoPayee.endsWith("q") ? "p" : "q"}`);
     await expect(alice.getByText("Not a valid address")).toBeVisible();
 
-    await alice.goto("/#/contacts");
+    await alice.goto("/app#/contacts");
     await alice.getByTestId("book-address").fill(lithoPayee);
     await alice.getByTestId("book-label").fill("Litho payee");
     await alice.getByTestId("book-save").click();
@@ -504,14 +504,14 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice).toHaveURL(new RegExp(`#/v/${litho}$`));
 
     // A litho1 link opens the vault, and the tabs still know which section they are on.
-    await alice.goto(`/#/v/${litho}/policies`);
+    await alice.goto(`/app#/v/${litho}/policies`);
     await expect(alice.getByTestId("vault-header")).toContainText(litho);
     await expect(alice.locator(".tab.active")).toHaveText("Policies");
 
     // A 0x link — an older bookmark, or one shared before this — opens the same vault. The
     // sub-path survives, and the address bar is corrected to litho1.
-    await alice.goto("/#/contacts");
-    await alice.goto(`/#/v/${vault}/policies`);
+    await alice.goto("/app#/contacts");
+    await alice.goto(`/app#/v/${vault}/policies`);
     await expect(alice).toHaveURL(new RegExp(`#/v/${litho}/policies$`));
     await expect(alice.getByTestId("vault-header")).toContainText(litho);
     await expect(alice.locator(".tab.active")).toHaveText("Policies");
@@ -521,9 +521,9 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice).toHaveURL(/#\/contacts$/);
 
     // Neither form of nonsense is a vault.
-    await alice.goto(`/#/v/${litho.slice(0, -1)}${litho.endsWith("q") ? "p" : "q"}`);
+    await alice.goto(`/app#/v/${litho.slice(0, -1)}${litho.endsWith("q") ? "p" : "q"}`);
     await expect(alice.getByText("Invalid vault address")).toBeVisible();
-    await alice.goto("/#/v/0xnotanaddress");
+    await alice.goto("/app#/v/0xnotanaddress");
     await expect(alice.getByText("Invalid vault address")).toBeVisible();
   });
 
@@ -533,7 +533,7 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("wallet-address")).not.toContainText("0x");
 
     // Full view (Settings): just the contract's litho1 address, nothing else.
-    await alice.goto("/#/settings");
+    await alice.goto("/app#/settings");
     const factory = alice.getByTestId("contract-Vault factory");
     await expect(factory.getByTestId("address-litho")).toHaveText(toLithoAddress(state.factory));
     await expect(factory.getByTestId("address-evm")).toHaveCount(0);
@@ -542,7 +542,7 @@ test.describe("Litho Vault main flows", () => {
     // Compact view: litho1 only, no 0x switch.
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 1);
     await expect(alice.getByTestId("vault-header")).toContainText(toLithoAddress(vault));
-    await alice.goto(`/#/v/${vault}/signers`);
+    await alice.goto(`/app#/v/${vault}/signers`);
     // Signers are listed in vault order: Alice, then Bob.
     const bob = alice.getByTestId("signer-table").locator("tbody tr").nth(1).locator(".address");
     await expect(bob.locator(".mono")).toHaveText(shortAccount(addressOf(BOB), 6));
@@ -550,7 +550,7 @@ test.describe("Litho Vault main flows", () => {
     await expect(bob).not.toContainText("0x");
 
     // Pasting a 0x address still works (the SDK still signs with it) — it's just shown as litho1.
-    await alice.goto(`/#/v/${vault}/new`);
+    await alice.goto(`/app#/v/${vault}/new`);
     await alice.getByTestId("draft-to").fill(addressOf(BOB));
     await expect(alice.getByTestId("draft-to-hint")).toHaveText(toLithoAddress(addressOf(BOB)));
   });
@@ -559,7 +559,7 @@ test.describe("Litho Vault main flows", () => {
     const page = await signerPage(browser, ALICE);
     // The bar is one line, also on a short page (no vaults yet) and with a long network name.
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/#/");
+    await page.goto("/app#/");
     const barIsOneLine = async () => {
       const [brand, toggle, bar] = await Promise.all([".brand", ".menu-toggle", ".sidebar"].map((s) => page.locator(s).first().boundingBox()));
       expect(bar!.height, "the top bar's height").toBeLessThan(80);
@@ -575,14 +575,14 @@ test.describe("Litho Vault main flows", () => {
     await fund(vault, "1");
     await proposeTransfer(page, vault, addressOf(CAROL), "0.1");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/#/");
+    await page.goto("/app#/");
     await expect(page.getByRole("link", { name: "Settings" })).toBeHidden();
     await page.getByTestId("menu-toggle").click();
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page).toHaveURL(/#\/settings/);
     await expect(page.getByRole("link", { name: "Settings" })).toBeHidden();
     for (const path of ["/", `/v/${vault}`, `/v/${vault}/proposals/1`, `/v/${vault}/new`, `/v/${vault}/signers`, `/v/${vault}/policies`, "/create", "/settings", "/contacts"]) {
-      await page.goto(`/#${path}`);
+      await page.goto(`/app#${path}`);
       await page.waitForTimeout(400);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `${path} is wider than the phone`).toBeLessThanOrEqual(0);
@@ -601,7 +601,7 @@ test.describe("Litho Vault main flows", () => {
     // Settings: each value gets the card's full width (no label column), and the wallet bar keeps
     // the address and Disconnect on one line even with a longer address text (wider fonts).
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/#/settings");
+    await page.goto("/app#/settings");
     const widths = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>(".kv dd")].map((dd) => dd.getBoundingClientRect().width / dd.parentElement!.getBoundingClientRect().width),
     );
@@ -623,13 +623,13 @@ test.describe("Litho Vault main flows", () => {
 
     const context = await browser.newContext();
     const watcher = await context.newPage();
-    await watcher.goto("/#/import");
+    await watcher.goto("/app#/import");
     await watcher.getByTestId("import-address").fill(vault);
     await watcher.getByTestId("import-name").fill("Watched");
     await watcher.getByTestId("import-submit").click();
     await watcher.waitForURL(new RegExp(`#/v/${toLithoAddress(vault)}`));
     await expect(watcher.getByText("Watch only")).toBeVisible();
-    await watcher.goto(`/#/v/${vault}/proposals/${id}`);
+    await watcher.goto(`/app#/v/${vault}/proposals/${id}`);
     await expect(watcher.getByTestId("review")).toBeVisible();
     await expect(watcher.getByTestId("approve")).toHaveCount(0);
     await expect(watcher.getByTestId("execute")).toHaveCount(0);
@@ -637,7 +637,7 @@ test.describe("Litho Vault main flows", () => {
     // Building and reviewing a batch stays available (useful to hand off to a real signer), but
     // Propose is disabled with an explanation instead of reaching the chain as a raw NotAuthorized
     // revert ("This account is not allowed to do that on this vault").
-    await watcher.goto(`/#/v/${vault}/new`);
+    await watcher.goto(`/app#/v/${vault}/new`);
     await watcher.getByTestId("draft-to").fill(Wallet.createRandom().address);
     await watcher.getByTestId("draft-amount").fill("0.1");
     await expect(watcher.getByTestId("review-action")).toHaveText("LITHO transfer");
@@ -649,7 +649,7 @@ test.describe("Litho Vault main flows", () => {
 test.describe("wallet safety", () => {
   test("flags two extensions claiming the same wallet identity", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), name: "Thanos Wallet", rdns: "fi.thanos.wallet", impostor: true });
-    await page.goto("/");
+    await page.goto("/app");
     await page.getByTestId("connect").click();
     await expect(page.getByText("2 extensions claim to be fi.thanos.wallet; one of them is an impostor").first()).toBeVisible();
   });
@@ -658,7 +658,7 @@ test.describe("wallet safety", () => {
     // Thanos Wallet's extension announces the popup's active account (Bob) while it keeps this site
     // connected to the approved one (Alice): eth_accounts and the sending check stay on Alice.
     await injectWallet(page, { account: addressOf(ALICE) });
-    await page.goto("/#/create");
+    await page.goto("/app#/create");
     await page.getByTestId("connect").click();
     await page.getByTestId("wallet-fi.thanos.wallet").click();
     await expect(page.getByTestId("wallet-address")).toHaveText(shortAccount(addressOf(ALICE)));
@@ -694,7 +694,7 @@ test.describe("wallet safety", () => {
   test("a wallet that signs with another account is caught after the first transaction; the next step is not sent", async ({ page }) => {
     // Connected as Alice, but the wallet signs with Bob's key (Thanos Wallet signs with its active account).
     await injectWallet(page, { account: addressOf(ALICE), signAs: addressOf(BOB) });
-    await page.goto("/#/create");
+    await page.goto("/app#/create");
     await page.getByTestId("connect").click();
     await page.getByTestId("wallet-fi.thanos.wallet").click();
     await expect(page.getByTestId("signer-0")).toHaveValue(new RegExp(`${addressOf(ALICE).slice(2, 8)}|litho1`, "i"));
@@ -710,7 +710,7 @@ test.describe("wallet safety", () => {
 
   test("every Connect asks the wallet which account to connect; refusing leaves the site disconnected", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE) });
-    await page.goto("/");
+    await page.goto("/app");
     const asked = ["wallet_requestPermissions", "eth_requestAccounts", "wallet_revokePermissions"];
     const calls = () => page.evaluate((names) => (window as unknown as { __walletCalls: string[] }).__walletCalls.filter((m) => names.includes(m)), asked);
     for (let round = 0; round < 2; round++) {
@@ -726,7 +726,7 @@ test.describe("wallet safety", () => {
 
   test("refusing the wallet's connect prompt leaves the site disconnected", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), rejectPermissions: true });
-    await page.goto("/");
+    await page.goto("/app");
     await page.getByTestId("connect").click();
     await page.getByTestId("wallet-fi.thanos.wallet").click();
     await expect(page.getByText("Request rejected in the wallet").first()).toBeVisible();
@@ -736,7 +736,7 @@ test.describe("wallet safety", () => {
   test("on a phone with no wallet in the browser, connecting points to the Thanos Wallet app", async ({ browser }) => {
     const context = await browser.newContext({ ...devices["iPhone 13"] });
     const page = await context.newPage();
-    await page.goto("/");
+    await page.goto("/app");
     await page.getByTestId("connect").click();
     await expect(page.getByTestId("no-wallet-phone")).toContainText("Thanos Wallet app (iOS and Android)");
     // The desktop extension tips are not shown on a phone.
@@ -747,7 +747,7 @@ test.describe("wallet safety", () => {
 
   test("refuses to connect a wallet that stays on another network", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), chainId: 1, refuseSwitch: true });
-    await page.goto("/");
+    await page.goto("/app");
     await page.getByTestId("connect").click();
     await page.getByTestId("wallet-fi.thanos.wallet").click();
     await expect(page.getByRole("alert")).toContainText("rejected");
@@ -756,7 +756,7 @@ test.describe("wallet safety", () => {
 
   test("Thanos Wallet found only as window.thanos is shown with its name and icon, with a notice, and connects", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), mode: "legacy" });
-    await page.goto("/");
+    await page.goto("/app");
     await page.getByTestId("connect").click();
     const option = page.getByTestId("wallet-injected.window-ethereum");
     await expect(option).toContainText("Thanos Wallet");
@@ -769,7 +769,7 @@ test.describe("wallet safety", () => {
 
   test("sign-in is Thanos Wallet only: other wallets are not offered", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), name: "MetaMask", rdns: "io.metamask" });
-    await page.goto("/");
+    await page.goto("/app");
     await page.getByTestId("connect").click();
     await expect(page.getByTestId("no-wallet")).toContainText("Thanos Wallet only");
     await page.waitForTimeout(800);
@@ -778,7 +778,7 @@ test.describe("wallet safety", () => {
 
   test("a wallet that announces itself late still appears in the open dialog", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), mode: "late" });
-    await page.goto("/");
+    await page.goto("/app");
     await page.getByTestId("connect").click();
     await expect(page.getByTestId("no-wallet")).toBeVisible();
     await expect(page.getByTestId("wallet-fi.thanos.wallet")).toBeVisible({ timeout: 6_000 });
@@ -792,7 +792,7 @@ test.describe("wallet safety", () => {
         document.head.appendChild(s);
       });
     });
-    await page.goto("/");
+    await page.goto("/app");
     await page.getByTestId("connect").click();
     await expect(page.getByTestId("no-wallet")).toContainText("security policy blocked a script from a browser extension");
   });
@@ -800,7 +800,7 @@ test.describe("wallet safety", () => {
   test("wallets that need crypto.randomUUID can announce themselves on plain http", async ({ page }) => {
     // localhost counts as secure; remove randomUUID as a plain-http page would not have it.
     await page.addInitScript(() => Object.defineProperty(Crypto.prototype, "randomUUID", { value: undefined, configurable: true }));
-    await page.goto("/");
+    await page.goto("/app");
     expect(await page.evaluate(() => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(crypto.randomUUID()))).toBe(true);
   });
 
@@ -810,7 +810,7 @@ test.describe("wallet safety", () => {
     // move funds to an address that does not exist.
     const alice = await signerPage(browser, ALICE);
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 1, "Upgrade vault");
-    await alice.goto(`/#/v/${toLithoAddress(vault)}/upgrade`);
+    await alice.goto(`/app#/v/${toLithoAddress(vault)}/upgrade`);
 
     const state = alice.getByTestId("upgrade-state");
     await expect(state).toBeVisible();
@@ -825,7 +825,7 @@ test.describe("wallet safety", () => {
   });
 
   test("the page ships a strict Content Security Policy", async ({ page }) => {
-    const response = await page.goto("/");
+    const response = await page.goto("/app");
     const csp = response!.headers()["content-security-policy"]!;
     expect(csp).toContain("script-src 'self'");
     expect(csp).not.toContain("unsafe-inline");
@@ -848,7 +848,7 @@ test.describe("appearance", () => {
     await page.emulateMedia({ colorScheme: "light" });
     // The switch lives in Settings → Appearance, not in the top bar: it is a per-device
     // preference rather than something about the vault on screen.
-    await page.goto("/#/settings");
+    await page.goto("/app#/settings");
     await expect(page.getByTestId("theme-system")).toBeVisible();
     const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const theme = () => page.evaluate(() => document.documentElement.getAttribute("data-theme"));
@@ -874,7 +874,7 @@ test.describe("appearance", () => {
 
 test.describe("settings import", () => {
   test("an import is reviewed before contacts become trusted", async ({ page }) => {
-    await page.goto("/#/settings");
+    await page.goto("/app#/settings");
     const contact = "0x00000000000000000000000000000000000000aa";
     await page.locator("textarea").last().fill(JSON.stringify({ contacts: [{ address: contact, label: "Imported payee" }] }));
     await page.getByTestId("import-preview").click();

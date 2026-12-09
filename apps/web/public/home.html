@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Litho Vault — multi-signature vaults on Lithosphere</title>
+    <meta
+      name="description"
+      content="A self-custodial multi-signature wallet for accounts on the Lithosphere chain. It holds no keys: every signature comes from a wallet you already control."
+    />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/home.css" />
+    <!-- Forwards old bookmarks of the hash-routed app (lithovault.ai/#/create) to /app. The page is
+         complete without it; see home-redirect.js. -->
+    <script src="/home-redirect.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="/">
+          <img src="/boot-mark.png" alt="" width="28" height="28" />
+          <b>Litho Vault</b>
+        </a>
+        <nav>
+          <a href="/docs" class="hide-sm">Docs</a>
+          <a href="#verify" class="hide-sm">Verify</a>
+          <a href="/app">Open the app</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="hero">
+        <div class="hero-bg" aria-hidden="true">
+          <div class="hero-glow"></div>
+          <div class="hero-grid"></div>
+        </div>
+        <div class="wrap hero-split">
+         <div class="hero-copy">
+          <p class="eyebrow"><span class="dot"></span> Lithosphere Mainnet · LEP100-15</p>
+          <h1>Many signers. <span class="accent">One vault.</span></h1>
+          <p class="lede">
+            A self-custodial wallet for accounts that more than one person controls. Propose a transaction, collect
+            the approvals your vault requires, execute. Litho Vault holds no keys — every signature comes from a
+            wallet you already control.
+          </p>
+          <div class="actions">
+            <a class="btn btn-primary" href="/app">Open the app</a>
+            <a class="btn btn-ghost" href="/docs">Read the user guide</a>
+          </div>
+          <p class="hero-meta">
+            <span>Web · Extension · Desktop · iOS · Android</span>
+            <span class="sep">·</span>
+            <span>Self-custodial</span>
+          </p>
+         </div>
+
+         <!--
+           An illustration of the app, drawn in HTML rather than photographed: the product's own
+           screens need a connected wallet and a funded vault, and neither exists to shoot yet.
+           What it shows is what the app does -- a payment held until its threshold of signers
+           approve it -- with no invented prices, balances in fiat, or performance figures. The
+           coin mark is the real one the app bundles, not a drawn-up substitute.
+         -->
+         <div class="hero-art">
+          <div class="phone" role="img" aria-label="Illustration of the app on a phone: a vault payment of 25,000 LITHO held with two of the three required approvals collected, above a signer rotation that has already executed.">
+           <div class="phone-screen">
+            <div class="scr-status" aria-hidden="true"><span>9:41</span><span>5G&nbsp;&nbsp;100%</span></div>
+            <p class="scr-label">Treasury vault</p>
+            <p class="scr-amount">50,000 <span class="scr-unit">LITHO</span></p>
+            <p class="scr-rule">3 of 5 signers must approve</p>
+
+            <div class="scr-card">
+              <div class="scr-card-top">
+                <span class="scr-tag scr-tag-wait">Awaiting approval</span>
+                <span class="scr-count">2 of 3</span>
+              </div>
+              <p class="scr-title"><img class="scr-coin" src="/coin-litho.png" alt="" width="20" height="20" /> Send 25,000 LITHO</p>
+              <p class="scr-sub">to litho1qf2…8k3d</p>
+              <div class="scr-signers" aria-hidden="true">
+                <span class="sg sg-ok"></span><span class="sg sg-ok"></span><span class="sg"></span>
+                <span class="sg-more">+2 signers</span>
+              </div>
+            </div>
+
+            <div class="scr-card scr-card-done">
+              <div class="scr-card-top">
+                <span class="scr-tag scr-tag-done">Executed</span>
+                <span class="scr-count">3 of 3</span>
+              </div>
+              <p class="scr-title">Rotate signer key</p>
+            </div>
+
+            <div class="scr-nav" aria-hidden="true"><span class="on">Vaults</span><span>Activity</span><span>Settings</span></div>
+           </div>
+          </div>
+         </div>
+        </div>
+      </div>
+
+      <section id="how">
+        <div class="wrap">
+          <p class="opener">The model</p>
+          <h2>How it works</h2>
+          <p class="sub">
+            A vault is a smart account with its own address. Its signers decide what it does, and how many of them have
+            to agree.
+          </p>
+          <div class="grid">
+            <div class="card">
+              <h3>Your keys stay yours</h3>
+              <p>
+                Litho Vault never holds, stores or transmits a private key or recovery phrase. Signing happens in your
+                own wallet, and the app only receives the resulting signature.
+              </p>
+            </div>
+            <div class="card">
+              <h3>A threshold, not a single key</h3>
+              <p>
+                Nothing moves until the number of signers your vault requires has approved it. Agents and guardians
+                never approve configuration changes.
+              </p>
+            </div>
+            <div class="card">
+              <h3>You see what you are signing</h3>
+              <p>
+                Every proposal is decoded and reviewed before approval — the target, the value, and what the call
+                actually does — rather than presented as opaque bytes.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Nobody holds a master key</h3>
+              <p>
+                Not the deployer, not us. There is no admin. The system contracts have no owner and no pause. A vault
+                can move to a new version only through a proposal its own signers approve, after its timelock.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Recovery you configure</h3>
+              <p>
+                Guardians and recovery rules are part of the vault's own settings, changed the same way as anything
+                else: proposed, approved, timelocked.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Freeze if something is wrong</h3>
+              <p>
+                A vault can be frozen to stop outgoing transactions while its signers work out what happened, without
+                anyone outside the vault being able to do it for them.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="verify">
+        <div class="wrap">
+          <p class="opener">Proof, not promises</p>
+          <h2>Verify it yourself</h2>
+          <p class="sub">
+            The contracts are deployed and verified on chain. You do not have to take any of the above on trust — these
+            are the addresses the apps use, and the app shows the same list in Settings.
+          </p>
+          <div class="facts-shell">
+            <table class="facts">
+            <tbody>
+              <tr>
+                <th scope="row">Network</th>
+                <td>Lithosphere Mainnet, chain 9005</td>
+              </tr>
+              <tr>
+                <th scope="row">Standard</th>
+                <td>LEP100-15</td>
+              </tr>
+              <tr>
+                <th scope="row">Vault factory</th>
+                <td>
+                  <a href="https://lithoscan.ai/address/0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7" target="_blank" rel="noreferrer noopener"><code>0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7</code></a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Account implementation</th>
+                <td>
+                  <a href="https://lithoscan.ai/address/0x4CDF57695Da9f9355368dD36919B3912D4a2E251" target="_blank" rel="noreferrer noopener"><code>0x4CDF57695Da9f9355368dD36919B3912D4a2E251</code></a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">AI Transaction Guard</th>
+                <td>
+                  <a href="https://lithoscan.ai/address/0x6aa4C969ccb909a74feFEe511c7a6446B1022E7a" target="_blank" rel="noreferrer noopener"><code>0x6aa4C969ccb909a74feFEe511c7a6446B1022E7a</code></a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Recovery Guard</th>
+                <td>
+                  <a href="https://lithoscan.ai/address/0x9098fE4f7FddbA558Fd96F748d4E97D7CB5866C3" target="_blank" rel="noreferrer noopener"><code>0x9098fE4f7FddbA558Fd96F748d4E97D7CB5866C3</code></a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Emergency Freeze Guard</th>
+                <td>
+                  <a href="https://lithoscan.ai/address/0x6a1bFb2d576DE588A0C3C7E98bA32CbeAd28463D" target="_blank" rel="noreferrer noopener"><code>0x6a1bFb2d576DE588A0C3C7E98bA32CbeAd28463D</code></a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Lens</th>
+                <td>
+                  <a href="https://lithoscan.ai/address/0xa616445B54F185cb99ea50Da60a7b117b45063F0" target="_blank" rel="noreferrer noopener"><code>0xa616445B54F185cb99ea50Da60a7b117b45063F0</code></a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Security review</th>
+                <td>
+                  Reviewed by Autha. The current build was accepted with conditions, and that review is ongoing — it is
+                  not a completed audit, and we do not describe it as one.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="platforms">
+        <div class="wrap">
+          <p class="opener">Platforms</p>
+          <h2>Where it runs</h2>
+          <p class="sub">The same vault, from anywhere you are a signer. Your vault list lives on the chain, not in an account with us.</p>
+          <div class="platforms">
+            <span class="pill">Web</span>
+            <span class="pill">Browser extension</span>
+            <span class="pill">macOS</span>
+            <span class="pill">Windows</span>
+            <span class="pill">Linux</span>
+            <span class="pill">Android</span>
+            <span class="pill">iOS</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="start">
+        <div class="wrap">
+          <div class="cta">
+          <p class="opener">Get started</p>
+          <h2>Start a vault</h2>
+          <p class="sub">
+            Connect the wallet you already use, add the signers, choose how many approvals a transaction needs. There is
+            no sign-up, no account and no password — there is nothing for us to ask you for.
+          </p>
+          <div class="actions">
+            <a class="btn btn-primary" href="/app">Open the app</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <span>Litho Vault</span>
+        <span class="spacer"></span>
+        <a href="/docs">Docs</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/app">Open the app</a>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -123,7 +123,7 @@ export async function signerPage(browser: Browser, index: number, path = "/") {
   const context = await browser.newContext();
   const page = await context.newPage();
   await injectWallet(page, { account: addressOf(index) });
-  await page.goto(`/#${path}`);
+  await page.goto(`/app#${path}`);
   await connect(page);
   return page;
 }
@@ -158,7 +158,7 @@ export async function increaseTime(seconds: number) {
 
 /** Creates a vault through the UI and returns its address. */
 export async function createVaultViaUi(page: Page, signers: number[], threshold: number, name = "E2E vault") {
-  await page.goto("/#/create");
+  await page.goto("/app#/create");
   await page.getByTestId("vault-name").fill(name);
   for (let i = 0; i < signers.length; i++) {
     if (i >= 3) await page.getByTestId("add-signer-row").click();
