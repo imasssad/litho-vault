@@ -30,8 +30,12 @@ const rpc = origin(env.VITE_RPC_URL) ?? "https://rpc-mainnet.litho.ai";
 // with origin() alone threw on a path and left `indexer` null, so the production build granted
 // no host permission and emitted no connect-src entry for the indexer -- every indexer call
 // failed. test/indexer.test.ts runs this script and checks the two rules still agree.
+// NOT appOrigin: that is the origin trusted to sign, and the release build points it at Thanos
+// Wallet's own web app, which need not serve an indexer. src/indexer.ts resolves against this
+// same value, and test/indexer.test.ts checks the two still agree.
+const siteOrigin = origin(env.VITE_SITE_URL) ?? "https://lithovault.ai";
 const indexerUrl = env.VITE_INDEXER_URL?.trim();
-const indexer = indexerUrl?.startsWith("/") ? appOrigin : origin(indexerUrl);
+const indexer = indexerUrl?.startsWith("/") ? siteOrigin : origin(indexerUrl);
 const walletConnect = env.VITE_WALLETCONNECT_PROJECT_ID ? ["https://*.walletconnect.com", "https://*.walletconnect.org", "wss://relay.walletconnect.com", "wss://relay.walletconnect.org"] : [];
 const connect = ["'self'", rpc, indexer, ...walletConnect].filter(Boolean).join(" ");
 
