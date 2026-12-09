@@ -33,6 +33,14 @@
       ]
     },
     "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-dontwarn java.awt.**\n"
+          }
+        }
+      ],
       "expo-router",
       [
         "expo-font",
