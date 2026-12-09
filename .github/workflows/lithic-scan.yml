@@ -39,7 +39,9 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 10,000-block windows at roughly 7s each: covering the whole range since the gateway
+    # went live (about 135 windows and growing) needs more than the default 20.
+    timeout-minutes: 45
     env:
       NETWORK: ${{ inputs.network }}
       CHAIN_ID: ${{ inputs.chain_id }}
