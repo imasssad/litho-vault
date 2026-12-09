@@ -55,6 +55,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Scan the gateway's logs
         id: scan
+        # `shell: bash` for pipefail. GitHub's default is `bash -e`, where a pipeline's exit code
+        # is the LAST command's, so `| tee` reported tee's 0 and a run that found nothing was
+        # announced as "Lithic events found on chain". The scanner exits 1 on no match precisely
+        # so that absence is visible.
+        shell: bash
         run: npm run lithic-scan -w @litho-vault/launch -- 2>&1 | tee scan.log
       - name: Summary
         if: always()
