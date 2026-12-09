@@ -23,6 +23,10 @@ export function boot(view: "popup" | "app") {
     // a build without the variable bridged one origin and had host permission for another). An
     // origin Litho Vault operates, per the LVT-05 rule.
     const origin = env.VITE_THANOS_APP_ORIGIN?.trim() || "https://lithovault.ai";
+    // Where the indexer lives, which is NOT necessarily the origin trusted to sign: the release
+    // build signs through Thanos Wallet's app. Same ONE-fallback rule and same value as
+    // scripts/manifest.mjs, for the same Autha O-03 reason.
+    const siteOrigin = env.VITE_SITE_URL?.trim() || "https://lithovault.ai";
     root.render(
       <StrictMode>
         {/* The surface switcher. Shown only in the popup: the side panel and the
@@ -44,9 +48,9 @@ export function boot(view: "popup" | "app") {
           </div>
         )}
         <LithoVaultApp
-          // A path-shaped indexer URL lives on the app origin: an extension page has no origin
-          // of its own to resolve it against (src/indexer.ts).
-          config={{ ...config, indexerUrl: resolveIndexerUrl(config.indexerUrl, origin) }}
+          // A path-shaped indexer URL lives on the SITE origin, not on whichever origin signs:
+          // an extension page has no origin of its own to resolve it against (src/indexer.ts).
+          config={{ ...config, indexerUrl: resolveIndexerUrl(config.indexerUrl, siteOrigin) }}
           store={chromeStore}
           platform={{
             name: "extension",
