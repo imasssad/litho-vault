@@ -26,7 +26,7 @@
         <nav>
           <a href="/docs" class="hide-sm">Docs</a>
           <a href="#verify" class="hide-sm">Verify</a>
-          <a href="/app">Open the app</a>
+          <a class="btn btn-primary btn-sm" href="/app">Open the app</a>
         </nav>
       </div>
     </header>
@@ -223,20 +223,144 @@
         </div>
       </section>
 
+      <!-- Every claim below is a real setting on the Settings page; the user guide documents each one. -->
+      <section id="controls">
+        <div class="wrap">
+          <p class="opener">What you set</p>
+          <h2>The rules are yours to write</h2>
+          <p class="sub">
+            A vault is not one fixed arrangement. Its signers decide how much agreement it takes to move money, how
+            long it waits, and what it is allowed to touch — and changing any of that is itself a proposal they approve.
+          </p>
+          <div class="grid">
+            <div class="card">
+              <h3>Threshold</h3>
+              <p>How many signers must approve, and how many of those must be people rather than agents or other vaults.</p>
+            </div>
+            <div class="card">
+              <h3>Timelocks</h3>
+              <p>A delay before an approved proposal can run, with longer delays for the settings changes you choose.
+                 Emergency actions — cancelling a proposal or a recovery request, revoking an agent — are never delayed.</p>
+            </div>
+            <div class="card">
+              <h3>Limits and lists</h3>
+              <p>Per-transaction and daily caps for LITHO and tokens, an allow list of addresses the vault may call,
+                 and a deny list it may not.</p>
+            </div>
+            <div class="card">
+              <h3>Guardians</h3>
+              <p>People who can replace a lost signer, but only after a quorum of them agree and a delay of at least a
+                 day. You are alerted when a request is made, and you can cancel one you did not expect.</p>
+            </div>
+            <div class="card">
+              <h3>Emergency freeze</h3>
+              <p>Signers you nominate can stop everything leaving the vault at once, with no proposal and no timelock.
+                 A cooldown afterwards stops one stolen key holding the vault shut.</p>
+            </div>
+            <div class="card">
+              <h3>Agent permissions</h3>
+              <p>An automated agent can be given a narrow permission: which contracts, which functions, how much per
+                 transaction and per day, and until when. It never approves anything.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="questions">
+        <div class="wrap">
+          <p class="opener">Before you start</p>
+          <h2>Common questions</h2>
+          <p class="sub">The answers that decide whether this is the right thing to put your treasury in.</p>
+          <div class="qa">
+            <div class="qa-item">
+              <h3>Do you hold my funds or my keys?</h3>
+              <p>No. Litho Vault never holds, stores or transmits a private key or a recovery phrase, and it cannot
+                 move anything on its own. Every signature is made in your own wallet; the app only receives the
+                 result.</p>
+            </div>
+            <div class="qa-item">
+              <h3>What happens if a signer loses their key?</h3>
+              <p>If the vault has guardians, they can replace that signer once a quorum of them approves and the
+                 delay has passed — at least a day, counted from when the request was made. Everyone is alerted, and
+                 a request nobody expected can be cancelled before it takes effect.</p>
+            </div>
+            <div class="qa-item">
+              <h3>Can anyone freeze or seize a vault?</h3>
+              <p>Only its own signers, and only if they turned freezing on. There is no admin, no pause switch and no
+                 master key — not for the deployer and not for us. The vaults on mainnet today cannot be upgraded at
+                 all.</p>
+            </div>
+            <div class="qa-item">
+              <h3>Can old approvals be reused after the rules change?</h3>
+              <p>No. Every settings change cancels all pending proposals, so approvals given under the old threshold
+                 or the old signer set cannot carry over to something approved under different rules.</p>
+            </div>
+            <div class="qa-item">
+              <h3>Does an AI agent ever approve a transaction?</h3>
+              <p>Never. An agent acts only inside the permission you gave it, and an AI risk assessment can ask for
+                 more approvals or block a proposal outright — but it cannot approve one, and agents cannot approve
+                 configuration changes at all.</p>
+            </div>
+            <div class="qa-item">
+              <h3>What does it cost, and what do I need?</h3>
+              <p>Thanos Wallet on Lithosphere mainnet, and gas for anything that goes on chain. Approvals can be
+                 signed off chain instead, which costs no gas. There is no sign-up and no account. Any vault can be
+                 opened watch-only, with no wallet at all.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="platforms">
         <div class="wrap">
           <p class="opener">Platforms</p>
           <h2>Where it runs</h2>
-          <p class="sub">The same vault, from anywhere you are a signer. Your vault list lives on the chain, not in an account with us.</p>
-          <div class="platforms">
-            <span class="pill">Web</span>
-            <span class="pill">Browser extension</span>
-            <span class="pill">macOS</span>
-            <span class="pill">Windows</span>
-            <span class="pill">Linux</span>
-            <span class="pill">Android</span>
-            <span class="pill">iOS</span>
+          <p class="sub">
+            The same vault, from anywhere you are a signer. Your vault list lives on the chain, not in an account
+            with us, so there is nothing to migrate between devices.
+          </p>
+          <!--
+            Availability is stated per platform rather than implied by a row of logos. Only the web app can
+            actually be used by a stranger today: the other builds come out of every release as CI artifacts and
+            are not published to any store or download page, so this says that instead of suggesting otherwise.
+          -->
+          <div class="plat-grid">
+            <div class="plat plat-live">
+              <div class="plat-head">
+                <h3>Web app</h3>
+                <span class="tag tag-live">Available now</span>
+              </div>
+              <p>Runs in any modern browser, with the Thanos Wallet extension or by pairing the Thanos Wallet app.</p>
+              <a class="plat-link" href="/app">Open the app →</a>
+            </div>
+
+            <div class="plat">
+              <div class="plat-head">
+                <h3>Browser extension</h3>
+                <span class="tag">Not yet published</span>
+              </div>
+              <p>Built and packaged on every release. It is not in the Chrome Web Store yet; this page will link it when it is.</p>
+            </div>
+
+            <div class="plat">
+              <div class="plat-head">
+                <h3>Desktop</h3>
+                <span class="tag">Not yet published</span>
+              </div>
+              <p>macOS, Windows and Linux builds are produced on every release. There is no public download yet.</p>
+            </div>
+
+            <div class="plat">
+              <div class="plat-head">
+                <h3>Mobile</h3>
+                <span class="tag">Not yet published</span>
+              </div>
+              <p>iOS and Android builds are produced on every release. Neither is in a store yet.</p>
+            </div>
           </div>
+          <p class="plat-note">
+            Until the other builds are published, every feature described on this page is available in the web app.
+          </p>
         </div>
       </section>
 

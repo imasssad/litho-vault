@@ -105,8 +105,8 @@ body::before {
 .brand img { width: 30px; height: 30px; display: block; }
 .brand b { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
 .site-header nav { margin-left: auto; display: flex; gap: 26px; align-items: center; }
-.site-header nav a { color: var(--text-secondary); text-decoration: none; font-size: 14.5px; font-weight: 500; transition: color 0.15s ease; }
-.site-header nav a:hover { color: var(--text-primary); }
+.site-header nav a:not(.btn) { color: var(--text-secondary); text-decoration: none; font-size: 14.5px; font-weight: 500; transition: color 0.15s ease; }
+.site-header nav a:not(.btn):hover { color: var(--text-primary); }
 
 /* ── buttons ── */
 .btn {
@@ -130,9 +130,11 @@ body::before {
 .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 18px 44px -12px rgba(59, 122, 247, 0.95); }
 .btn-ghost { background: rgba(255, 255, 255, 0.04); color: var(--text-primary); border-color: var(--border-strong); }
 .btn-ghost:hover { border-color: var(--text-muted); transform: translateY(-1px); }
+/* The header's own button: a full-size one would crowd a 64px-tall bar. */
+.btn-sm { padding: 9px 17px; font-size: 14px; border-radius: var(--radius-md); }
 
 /* ── hero ── */
-.hero { position: relative; padding-top: 120px; padding-bottom: 120px; overflow: hidden; }
+.hero { position: relative; padding-top: 86px; padding-bottom: 92px; overflow: hidden; }
 
 /* The drifting glow: Thanos's 720px circle, blurred 80px, travelling over 14s. */
 .hero-bg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -276,7 +278,7 @@ h1 {
 }
 
 /* ── sections: 120px breathing room, ALL CAPS opener, one idea each ── */
-section { padding: 120px 0; position: relative; }
+section { padding: 88px 0; position: relative; }
 section + section { border-top: 1px solid var(--border-subtle); }
 .opener {
   font-size: 12.5px;
@@ -287,7 +289,7 @@ section + section { border-top: 1px solid var(--border-subtle); }
   margin-bottom: 18px;
 }
 section h2 { font-size: clamp(1.75rem, 3.4vw, 2.6rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; margin-bottom: 14px; max-width: 22ch; }
-section .sub { color: var(--text-secondary); margin-bottom: 44px; max-width: 58ch; font-size: 17px; }
+section .sub { color: var(--text-secondary); margin-bottom: 36px; max-width: 58ch; font-size: 17px; }
 
 .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
 .card {
@@ -319,7 +321,40 @@ section .sub { color: var(--text-secondary); margin-bottom: 44px; max-width: 58c
 .facts a:hover { border-bottom-color: var(--blue); }
 .facts code { font-family: var(--mono); font-size: 13px; word-break: break-all; }
 
-/* ── platforms ── */
+/* ── questions ──
+   Two columns of plain question-and-answer. Not an accordion: there are six, they are short, and the
+   answers are the reason someone is still reading -- hiding them behind a click serves nobody. */
+.qa { display: grid; gap: 20px 44px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+.qa-item { padding: 22px 0; border-top: 1px solid var(--border-subtle); }
+.qa-item h3 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 9px; }
+.qa-item p { color: var(--text-secondary); font-size: 14.5px; line-height: 1.65; }
+
+/* ── platforms ──
+   Cards rather than a row of pills: each platform has to state whether it can actually be used today,
+   and a pill has nowhere to say so. */
+/* 230px lets all four sit on one row at desktop; 3 + 1 left an obvious hole. */
+.plat-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.plat {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 22px 22px 24px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, var(--bg-elevated), var(--bg-card));
+  transition: border-color 0.18s ease;
+}
+.plat:hover { border-color: var(--border-strong); }
+.plat-live { border-color: rgba(59, 122, 247, 0.4); }
+.plat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plat h3 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.plat p { color: var(--text-secondary); font-size: 14px; line-height: 1.6; flex: 1; }
+.tag { font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; padding: 4px 9px; border-radius: var(--radius-full); color: var(--text-muted); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-default); }
+.tag-live { color: #7fb0ff; background: rgba(59, 122, 247, 0.14); border-color: rgba(59, 122, 247, 0.34); }
+.plat-link { color: var(--blue); font-size: 14px; font-weight: 600; text-decoration: none; }
+.plat-link:hover { text-decoration: underline; }
+.plat-note { margin-top: 24px; font-size: 14px; color: var(--text-muted); }
+
 .platforms { display: flex; flex-wrap: wrap; gap: 11px; }
 .pill { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-default); border-radius: var(--radius-full); padding: 10px 18px; font-size: 14px; font-weight: 500; color: var(--text-secondary); transition: border-color 0.15s ease, color 0.15s ease; }
 .pill:hover { border-color: var(--border-strong); color: var(--text-primary); }
@@ -346,9 +381,9 @@ section .sub { color: var(--text-secondary); margin-bottom: 44px; max-width: 58c
 a { color: var(--text-primary); }
 
 @media (max-width: 680px) {
-  .hero { padding-top: 72px; padding-bottom: 72px; }
+  .hero { padding-top: 56px; padding-bottom: 64px; }
   .lede { font-size: 17px; }
-  section { padding: 72px 0; }
+  section { padding: 60px 0; }
   .site-header nav { gap: 16px; }
   .site-header nav a.hide-sm { display: none; }
   .cta { padding: 40px 22px; }
