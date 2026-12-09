@@ -144,8 +144,11 @@ jobs:
       # WalletConnect id is a public client identifier and already committed there as its default.
       - name: Build and package with the deployment's configuration
         env:
-          VITE_INDEXER_URL: ${{ vars.PUBLIC_INDEXER_URL || '/indexer' }}
-          VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID || '6d05d9a84112ca2f7c1bb77a76a18c81' }}
+          # Only the default differs from the workflow-level value above: an extension with no
+          # indexer is unusable, so this job will not build one. vars.INDEXER_URL still governs
+          # both, so setting it in Settings changes this job too. VITE_WALLETCONNECT_PROJECT_ID is
+          # not repeated here: the workflow-level line already carries the same default.
+          VITE_INDEXER_URL: ${{ vars.INDEXER_URL || '/indexer' }}
         run: |
           npm run build -w @litho-vault/extension
           npm run package -w @litho-vault/extension
