@@ -346,7 +346,25 @@ section .sub { color: var(--text-secondary); margin-bottom: 36px; max-width: 58c
 }
 .plat:hover { border-color: var(--border-strong); }
 .plat-live { border-color: rgba(59, 122, 247, 0.4); }
-.plat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plat-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 3px; }
+/* Category glyphs, not vendor logos: "Desktop" covers three operating systems and "Mobile" two, so
+   no single brand mark fits either card -- and drawing someone else's trademark from memory would
+   get it subtly wrong and imply an endorsement nobody gave. Same 24px line idiom as the app's own
+   icons (fill none, currentColor, stroke-width 2). */
+.plat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border: 1px solid var(--border-default);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+}
+.plat-icon svg { width: 20px; height: 20px; }
+.plat-live .plat-icon { color: #7fb0ff; border-color: rgba(59, 122, 247, 0.34); background: rgba(59, 122, 247, 0.12); }
 .plat h3 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 .plat p { color: var(--text-secondary); font-size: 14px; line-height: 1.6; flex: 1; }
 .tag { font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; padding: 4px 9px; border-radius: var(--radius-full); color: var(--text-muted); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-default); }
