@@ -61,8 +61,10 @@ test.describe("the front page", () => {
     // in packages/ui: "the 0x form is never shown; it is only ever an internal signing detail").
     // The front page has to keep that rule or it contradicts the app it is the front page of.
     await expect(page.locator("body")).toContainText(toLithoAddress(factory));
-    // Linked by the 0x form, which is what the app itself passes to explorerAddressUrl.
-    await expect(page.locator(`a[href="https://lithoscan.ai/address/${factory}"]`)).toHaveCount(1);
+    // Linked by the litho1 form too: lithoscan.ai resolves it (checked against a known-bad address,
+    // which answers "Address Not Found", so a 200 on its SPA shell is not what this rests on), and
+    // the explorer's own page labels the contract litho1… even when reached by the 0x URL.
+    await expect(page.locator(`a[href="https://lithoscan.ai/address/${toLithoAddress(factory)}"]`)).toHaveCount(1);
     // Every address shown is a link, not just the first.
     const codes = await page.locator(".facts code").count();
     const links = await page.locator('.facts a[href^="https://lithoscan.ai/address/"]').count();
@@ -73,13 +75,15 @@ test.describe("the front page", () => {
     const shown = await page.locator("body").innerText();
     expect(shown).not.toMatch(/0x[a-fA-F0-9]{40}/);
 
-    // Each displayed litho1 address is the real equivalent of the 0x address it links to, so a
-    // reader following the link checks the contract the page is actually naming.
+    // What is shown and what is linked are the same address, so a reader following the link checks
+    // the contract the page actually names.
     for (const row of await page.locator(".facts tr").all()) {
       const code = row.locator("code");
       if ((await code.count()) === 0) continue;
       const href = (await row.locator("a").first().getAttribute("href"))!;
-      expect(await code.innerText()).toBe(toLithoAddress(href.split("/address/")[1]!));
+      const linked = href.split("/address/")[1]!;
+      expect(linked).toMatch(/^litho1[a-z0-9]+$/);
+      expect(await code.innerText()).toBe(linked);
     }
   });
 
