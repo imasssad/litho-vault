@@ -35,7 +35,13 @@ const PAGES = [
 
 // Script sources this app serves. Everything under /assets carries a content hash, so the exact
 // filenames change on every build and cannot be listed.
-const ALLOWED_SCRIPT_PATHS = [/^\/boot\.js$/, /^\/home-redirect\.js$/, /^\/assets\/[A-Za-z0-9._-]+\.js$/];
+const ALLOWED_SCRIPT_PATHS = [
+  /^\/boot\.js$/,
+  // The front page's script is content-hashed at build time (home-redirect.<hash>.js), so the
+  // exact filename changes whenever the file does.
+  /^\/home-redirect(\.[a-f0-9]{8})?\.js$/,
+  /^\/assets\/[A-Za-z0-9._-]+\.js$/,
+];
 
 // Markers of edge-rewritten HTML. These are same-origin or inline, so an origin check alone does
 // not catch them: /cdn-cgi/scripts/.../email-decode.min.js passes "script-src 'self'" and runs.

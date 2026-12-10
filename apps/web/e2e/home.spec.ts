@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { toLithoAddress } from "../../../packages/sdk/src/address";
 
 /**
  * The front page at /, and the app at /app.
@@ -56,12 +57,30 @@ test.describe("the front page", () => {
     // The factory the apps actually configure by default. A front page naming some other address
     // would be worse than naming none: it invites a reader to verify the wrong thing.
     const factory = "0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7";
-    await expect(page.locator("body")).toContainText(factory);
+    // Shown as litho1…, the only form Litho Vault and Thanos Wallet ever display (see AddressText
+    // in packages/ui: "the 0x form is never shown; it is only ever an internal signing detail").
+    // The front page has to keep that rule or it contradicts the app it is the front page of.
+    await expect(page.locator("body")).toContainText(toLithoAddress(factory));
+    // Linked by the 0x form, which is what the app itself passes to explorerAddressUrl.
     await expect(page.locator(`a[href="https://lithoscan.ai/address/${factory}"]`)).toHaveCount(1);
     // Every address shown is a link, not just the first.
     const codes = await page.locator(".facts code").count();
     const links = await page.locator('.facts a[href^="https://lithoscan.ai/address/"]').count();
     expect(links).toBe(codes);
+
+    // No raw 0x address is displayed anywhere on the page — the same rule flows.spec.ts holds the
+    // app to. The hrefs carry 0x, which is why this reads the rendered text rather than the HTML.
+    const shown = await page.locator("body").innerText();
+    expect(shown).not.toMatch(/0x[a-fA-F0-9]{40}/);
+
+    // Each displayed litho1 address is the real equivalent of the 0x address it links to, so a
+    // reader following the link checks the contract the page is actually naming.
+    for (const row of await page.locator(".facts tr").all()) {
+      const code = row.locator("code");
+      if ((await code.count()) === 0) continue;
+      const href = (await row.locator("a").first().getAttribute("href"))!;
+      expect(await code.innerText()).toBe(toLithoAddress(href.split("/address/")[1]!));
+    }
   });
 
   test("the hero illustration shows the product, not a portfolio", async ({ page }) => {
@@ -94,12 +113,35 @@ test.describe("the front page", () => {
 
     // The three unpublished platforms must say so, and must not link anywhere: a link here would
     // read as a download.
+    // Each card's glyph, at the size the stylesheet gives it. Asserting only that it rendered is
+    // what let a 207px icon through once: with the sizing rules missing the SVG still draws, just
+    // ten times too big.
+    await expect(page.locator(".plat .plat-icon svg")).toHaveCount(4);
+    for (const box of await page.locator(".plat .plat-icon svg").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))) {
+      expect(box).toBeGreaterThan(14);
+      expect(box).toBeLessThan(28);
+    }
+
     const unpublished = page.locator(".plat:not(.plat-live)");
     await expect(unpublished).toHaveCount(3);
     await expect(unpublished.locator("a")).toHaveCount(0);
     for (const tag of await unpublished.locator(".tag").allInnerTexts()) {
       expect(tag.toLowerCase()).toContain("not yet published");
     }
+  });
+
+  test("the page's own stylesheet and script are content-hashed", async ({ page }) => {
+    await page.goto("/");
+    // public/ is copied into the build verbatim, so these were served from fixed paths while the
+    // HTML referencing them is sent no-cache. A returning visitor then paired new markup with
+    // whatever stylesheet their browser still held: when the platform cards gained icons, anyone
+    // who had loaded the site in the previous four hours saw them at 207px, because the rules
+    // sizing them lived in a stylesheet that was not refetched. A hashed name makes a changed
+    // file a different URL, which no cache can get wrong.
+    const css = await page.locator('link[rel="stylesheet"]').first().getAttribute("href");
+    expect(css).toMatch(/^\/home\.[a-f0-9]{8}\.css$/);
+    const js = await page.locator("script[src]").first().getAttribute("src");
+    expect(js).toMatch(/^\/home-redirect\.[a-f0-9]{8}\.js$/);
   });
 
   test("does not call the contracts audited, because they are not", async ({ page }) => {
