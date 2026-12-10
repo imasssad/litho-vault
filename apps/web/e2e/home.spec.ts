@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { toLithoAddress } from "../../../packages/sdk/src/address";
 
 /**
  * The front page at /, and the app at /app.
@@ -56,12 +57,30 @@ test.describe("the front page", () => {
     // The factory the apps actually configure by default. A front page naming some other address
     // would be worse than naming none: it invites a reader to verify the wrong thing.
     const factory = "0xE9A9532a5d2504bA2C431ED7fEE3d29dcfe706a7";
-    await expect(page.locator("body")).toContainText(factory);
+    // Shown as litho1…, the only form Litho Vault and Thanos Wallet ever display (see AddressText
+    // in packages/ui: "the 0x form is never shown; it is only ever an internal signing detail").
+    // The front page has to keep that rule or it contradicts the app it is the front page of.
+    await expect(page.locator("body")).toContainText(toLithoAddress(factory));
+    // Linked by the 0x form, which is what the app itself passes to explorerAddressUrl.
     await expect(page.locator(`a[href="https://lithoscan.ai/address/${factory}"]`)).toHaveCount(1);
     // Every address shown is a link, not just the first.
     const codes = await page.locator(".facts code").count();
     const links = await page.locator('.facts a[href^="https://lithoscan.ai/address/"]').count();
     expect(links).toBe(codes);
+
+    // No raw 0x address is displayed anywhere on the page — the same rule flows.spec.ts holds the
+    // app to. The hrefs carry 0x, which is why this reads the rendered text rather than the HTML.
+    const shown = await page.locator("body").innerText();
+    expect(shown).not.toMatch(/0x[a-fA-F0-9]{40}/);
+
+    // Each displayed litho1 address is the real equivalent of the 0x address it links to, so a
+    // reader following the link checks the contract the page is actually naming.
+    for (const row of await page.locator(".facts tr").all()) {
+      const code = row.locator("code");
+      if ((await code.count()) === 0) continue;
+      const href = (await row.locator("a").first().getAttribute("href"))!;
+      expect(await code.innerText()).toBe(toLithoAddress(href.split("/address/")[1]!));
+    }
   });
 
   test("the hero illustration shows the product, not a portfolio", async ({ page }) => {
