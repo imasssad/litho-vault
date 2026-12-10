@@ -94,12 +94,35 @@ test.describe("the front page", () => {
 
     // The three unpublished platforms must say so, and must not link anywhere: a link here would
     // read as a download.
+    // Each card's glyph, at the size the stylesheet gives it. Asserting only that it rendered is
+    // what let a 207px icon through once: with the sizing rules missing the SVG still draws, just
+    // ten times too big.
+    await expect(page.locator(".plat .plat-icon svg")).toHaveCount(4);
+    for (const box of await page.locator(".plat .plat-icon svg").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))) {
+      expect(box).toBeGreaterThan(14);
+      expect(box).toBeLessThan(28);
+    }
+
     const unpublished = page.locator(".plat:not(.plat-live)");
     await expect(unpublished).toHaveCount(3);
     await expect(unpublished.locator("a")).toHaveCount(0);
     for (const tag of await unpublished.locator(".tag").allInnerTexts()) {
       expect(tag.toLowerCase()).toContain("not yet published");
     }
+  });
+
+  test("the page's own stylesheet and script are content-hashed", async ({ page }) => {
+    await page.goto("/");
+    // public/ is copied into the build verbatim, so these were served from fixed paths while the
+    // HTML referencing them is sent no-cache. A returning visitor then paired new markup with
+    // whatever stylesheet their browser still held: when the platform cards gained icons, anyone
+    // who had loaded the site in the previous four hours saw them at 207px, because the rules
+    // sizing them lived in a stylesheet that was not refetched. A hashed name makes a changed
+    // file a different URL, which no cache can get wrong.
+    const css = await page.locator('link[rel="stylesheet"]').first().getAttribute("href");
+    expect(css).toMatch(/^\/home\.[a-f0-9]{8}\.css$/);
+    const js = await page.locator("script[src]").first().getAttribute("src");
+    expect(js).toMatch(/^\/home-redirect\.[a-f0-9]{8}\.js$/);
   });
 
   test("does not call the contracts audited, because they are not", async ({ page }) => {

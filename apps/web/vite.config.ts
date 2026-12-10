@@ -50,6 +50,7 @@ function splitFrontPageAndApp(options: {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
   const csp = contentSecurityPolicy(env);
+  let outDir = "";
   const headers = securityHeaders(env);
   return {
     plugins: [
@@ -74,6 +75,68 @@ export default defineConfig(({ mode }) => {
           // version of this plugin serve the app at / while appearing to work.
           const out = path.resolve(server.config.root, server.config.build.outDir);
           splitFrontPageAndApp({ home: path.join(out, "home.html"), app: path.join(out, "index.html"), headers })(server);
+        },
+      },
+      {
+        /**
+         * Content-hashes the static pages' own stylesheets and scripts.
+         *
+         * public/ is copied to the build verbatim, so home.css, privacy.css and home-redirect.js
+         * were served from fixed paths while the HTML that references them is sent no-cache. A
+         * returning visitor therefore got new markup with whatever copy of the stylesheet their
+         * browser still held: after the platform cards gained icons, anyone who had loaded the
+         * site in the previous four hours saw 207px glyphs, because the rules sizing them were in
+         * a stylesheet they already had and would not refetch.
+         *
+         * Hashing the filename makes a changed file a different URL, which no cache can get wrong
+         * -- the same reason Vite already does it for the app's own bundle. It also does not
+         * depend on any CDN setting, which is what set the four-hour lifetime in the first place.
+         */
+        name: "hash-static-page-assets",
+        apply: "build",
+        // The output directory is a CLI flag as often as a config value -- the end-to-end suite
+        // builds with --outDir dist-e2e -- so it is read from the resolved config rather than
+        // assumed to be dist/, which would hash the wrong directory and leave the real one alone.
+        configResolved(config) {
+          outDir = path.resolve(config.root, config.build.outDir);
+        },
+        async closeBundle() {
+          const { createHash } = await import("node:crypto");
+          const { readdirSync, readFileSync, renameSync, writeFileSync } = await import("node:fs");
+          const out = outDir;
+          const pages = readdirSync(out).filter((f) => f.endsWith(".html") && f !== "index.html");
+          const renamed = new Map<string, string>();
+
+          for (const page of pages) {
+            const file = path.join(out, page);
+            let html = readFileSync(file, "utf8");
+            // Local .css/.js at the root of the site. /assets/ is already hashed by Vite, and
+            // boot.js is the app's, loaded by index.html, which this does not touch.
+            for (const match of html.matchAll(/(?:href|src)="(\/[A-Za-z0-9._-]+\.(?:css|js))"/g)) {
+              const ref = match[1]!;
+              if (ref.startsWith("/assets/")) continue;
+              if (/\.[a-f0-9]{8}\.(css|js)$/.test(ref)) continue; // already hashed
+              if (!renamed.has(ref)) {
+                const source = path.join(out, ref.slice(1));
+                let body: Buffer;
+                try {
+                  body = readFileSync(source);
+                } catch {
+                  continue; // referenced but not produced by this build; leave it alone
+                }
+                const hash = createHash("sha256").update(body).digest("hex").slice(0, 8);
+                const dot = ref.lastIndexOf(".");
+                const hashed = `${ref.slice(0, dot)}.${hash}${ref.slice(dot)}`;
+                renameSync(source, path.join(out, hashed.slice(1)));
+                renamed.set(ref, hashed);
+              }
+              html = html.split(`"${ref}"`).join(`"${renamed.get(ref)}"`);
+            }
+            writeFileSync(file, html);
+          }
+          if (renamed.size > 0) {
+            this.info(`hashed ${renamed.size} static page asset(s): ${[...renamed.values()].join(", ")}`);
+          }
         },
       },
       {
