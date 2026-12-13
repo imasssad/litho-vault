@@ -74,8 +74,9 @@ One code base for every platform: shared React screens (web, extension, desktop)
   decoded and raw calldata, simulation, required and current approvals, expiry/timelock, policy
   warnings, fee. Calls to unknown contracts or functions always show a strong warning first and need
   an explicit acknowledgement.
-- **Signing (§7):** sign-in with Thanos Wallet only (EIP-6963 with spoofing detection, the Thanos
-  extension bridge, WalletConnect to the Thanos Wallet app, locked to Lithosphere), and gas-free
+- **Signing (§7):** sign-in with any browser wallet (EIP-6963 with spoofing detection; the Thanos
+  extension bridge; WalletConnect to the Thanos Wallet app; Lithosphere offered to the wallet at
+  connect time and signing blocked off-chain), and gas-free
   EIP-712 approvals shared as
   files, links or through the indexer relay.
 

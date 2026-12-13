@@ -8,6 +8,7 @@ import {
   isThanosWalletName,
   parseCallBatch,
   mapLimited,
+  connectInjected,
   requireThanosPeer,
   buildCall,
   buildCalls,
@@ -259,7 +260,12 @@ describe("readiness explanations", () => {
   });
 });
 
-describe("Thanos Wallet only sign-in", () => {
+// Browser wallets are no longer filtered -- any extension the browser announces can sign in.
+// WalletConnect is deliberately NOT opened with them: a WalletConnect session negotiates its
+// chains at pairing time and many wallets will not take wallet_addEthereumChain over one, so a
+// wallet that does not already carry Lithosphere could pair and then be unable to reach it. The
+// peer check below is what keeps that path to the wallet that does.
+describe("WalletConnect sign-in is Thanos Wallet only", () => {
   it("accepts the names Thanos Wallet reports over WalletConnect and nothing else", () => {
     expect(isThanosWalletName("Thanos Wallet")).toBe(true);
     expect(isThanosWalletName("Thanos Wallet (Desktop)")).toBe(true);
@@ -275,6 +281,60 @@ describe("Thanos Wallet only sign-in", () => {
     expect(disconnected).toBe(true);
     const thanos = { wallet: { name: "Thanos Wallet" }, disconnect: async () => undefined };
     await expect(requireThanosPeer(thanos)).resolves.toBe(thanos);
+  });
+});
+
+describe("connecting a browser wallet that does not know Lithosphere", () => {
+  const CHAIN = { id: 9005, name: "Lithosphere Mainnet", rpcUrl: "https://rpc-mainnet.litho.ai", nativeCurrency: { name: "Lithosphere", symbol: "LITHO", decimals: 18 } };
+  const ACCOUNT = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+
+  /** A wallet sitting on `chainId` that answers `switchError` to a switch request. */
+  function wallet(chainId: number, switchError?: { code?: number }) {
+    const seen: string[] = [];
+    const provider = {
+      async request({ method }: { method: string }) {
+        seen.push(method);
+        if (method === "eth_requestAccounts" || method === "eth_accounts") return [ACCOUNT];
+        if (method === "eth_chainId") return `0x${chainId.toString(16)}`;
+        if (method === "wallet_switchEthereumChain" || method === "wallet_addEthereumChain") {
+          if (switchError) throw switchError;
+          return null;
+        }
+        return null;
+      },
+    };
+    return { provider, seen };
+  }
+
+  it("asks for the chain as soon as it connects, not at the first signature", async () => {
+    const { provider, seen } = wallet(1);
+    await connectInjected(provider, { name: "MetaMask" }, CHAIN);
+    // The offer is made during connect. Before, nothing asked until something was about to be signed.
+    expect(seen).toContain("wallet_switchEthereumChain");
+  });
+
+  it("still returns a session when the wallet refuses the switch", async () => {
+    // The whole point of the change: refusing used to throw out of connectInjected, so the person
+    // was left signed out reading "the wallet is on chain 1" with nothing to act on.
+    const { provider } = wallet(1, { code: 4001 });
+    const session = await connectInjected(provider, { name: "MetaMask" }, CHAIN);
+    expect(session.address).toBe(ACCOUNT);
+    expect(session.kind).toBe("injected");
+  });
+
+  it("offers to ADD the chain when the wallet has never heard of it", async () => {
+    // 4902 is "unrecognised chain": the wallet needs the metadata, not just a switch.
+    const { provider, seen } = wallet(1, { code: 4902 });
+    await connectInjected(provider, { name: "Rabby" }, CHAIN);
+    expect(seen).toContain("wallet_addEthereumChain");
+  });
+
+  it("refuses to sign while the wallet is on another chain", async () => {
+    // Connecting is permitted off-chain; signing is not. The guarded provider is what holds that
+    // line, so a session on chain 1 cannot quietly send a transaction there.
+    const { provider } = wallet(1, { code: 4001 });
+    const session = await connectInjected(provider, { name: "MetaMask" }, CHAIN);
+    await expect(session.provider!.request({ method: "eth_sendTransaction", params: [{}] })).rejects.toThrow(/Refusing to sign/);
   });
 });
 
