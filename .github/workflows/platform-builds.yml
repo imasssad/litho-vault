@@ -167,36 +167,53 @@ jobs:
           path: apps/extension/release/*.zip
           retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 7 }}
 
+  # Which desktop targets to build, decided BEFORE any runner is asked for.
+  #
+  # This used to be a "gate" step inside the desktop job, skipping the later steps on
+  # an ordinary push. The steps were skipped, but the job still had to be ASSIGNED a
+  # runner first — so every push queued a macOS and a Windows machine to do nothing.
+  # When macOS runners were scarce the job sat waiting and was eventually cancelled,
+  # and macOS bills at 10x: 11 such cancellations in December burned about 1,670
+  # billable minutes before being killed, which is most of a month's allowance spent
+  # on builds that produced nothing.
+  #
+  # Choosing the matrix here means the expensive runners are never requested unless
+  # this is a tag or someone asked for all platforms. The ios job above already gates
+  # at the job level for the same reason; this brings desktop into line.
+  desktop-targets:
+    name: Choose desktop targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - id: pick
+        shell: bash
+        run: |
+          linux='{"name":"Linux AppImage","os":"ubuntu-latest","target":"--linux"}'
+          windows='{"name":"Windows installer","os":"windows-latest","target":"--win"}'
+          mac='{"name":"macOS DMG","os":"macos-latest","target":"--mac"}'
+          if [[ "${{ github.ref_type }}" == "tag" || ( "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.all_platforms }}" == "true" ) ]]; then
+            echo "matrix=[$linux,$windows,$mac]" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix=[$linux]" >> "$GITHUB_OUTPUT"
+          fi
+
   desktop:
     name: Desktop (${{ matrix.name }})
+    needs: desktop-targets
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Linux AppImage, os: ubuntu-latest, target: --linux, always: true }
-          - { name: Windows installer, os: windows-latest, target: --win, always: false }
-          - { name: macOS DMG, os: macos-latest, target: --mac, always: false }
+        include: ${{ fromJSON(needs.desktop-targets.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - name: Skip higher-cost runners on ordinary pushes
-        id: gate
-        shell: bash
-        run: |
-          if [[ "${{ matrix.always }}" == "true" || "${{ github.ref_type }}" == "tag" || ( "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.all_platforms }}" == "true" ) ]]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/checkout@v4
-        if: steps.gate.outputs.run == 'true'
       - uses: actions/setup-node@v4
-        if: steps.gate.outputs.run == 'true'
         with: { node-version: 22, cache: npm }
-      - if: steps.gate.outputs.run == 'true'
-        run: npm ci
+      - run: npm ci
       - name: Build and package
-        if: steps.gate.outputs.run == 'true'
         shell: bash
         working-directory: apps/desktop
         env:
@@ -215,7 +232,6 @@ jobs:
           npx electron-builder ${{ matrix.target }} --publish never -c.mac.notarize=$NOTARIZE
       - uses: actions/upload-artifact@v4
         continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        if: steps.gate.outputs.run == 'true'
         with:
           retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 7 }}
           name: desktop-${{ runner.os }}
