@@ -99,7 +99,15 @@ describe("the indexer the extension is allowed to reach is the one it calls", ()
     expect(resolveIndexerUrl("   ", APP)).toBeUndefined();
 
     const { manifest, connect } = renderManifest({ VITE_THANOS_APP_ORIGIN: APP, VITE_RPC_URL: "https://rpc-mainnet.litho.ai" });
-    expect(connect.trim()).toBe("connect-src 'self' https://rpc-mainnet.litho.ai");
-    expect(manifest.host_permissions).toEqual(["https://lithovault.ai/*", "https://rpc-mainnet.litho.ai/*"]);
+    // The price feed is unconditional -- it is not configured per deployment, so it is here
+    // whatever else is absent. Everything else listed is still only what was configured, and the
+    // indexer appears in neither list. packages/launch/test/price-host.test.ts owns the price
+    // host; this test owns the fact that an absent value grants nothing.
+    expect(connect.trim()).toBe("connect-src 'self' https://rpc-mainnet.litho.ai https://api.ignite.trade");
+    expect(manifest.host_permissions).toEqual([
+      "https://lithovault.ai/*",
+      "https://rpc-mainnet.litho.ai/*",
+      "https://api.ignite.trade/*",
+    ]);
   });
 });

@@ -837,7 +837,7 @@ test.describe("wallet safety", () => {
     // so that it is taken deliberately and written down -- docs/SECURITY_REVIEW_M2_M3.md (V2)
     // states this list, and it has already been out of date once.
     const connect = csp.match(/connect-src ([^;]+)/)![1]!.trim().split(/\s+/).sort();
-    expect(connect).toEqual(["'self'", "http://127.0.0.1:8547", "https://api.coinbase.com"].sort());
+    expect(connect).toEqual(["'self'", "http://127.0.0.1:8547", "https://api.coinbase.com", "https://api.ignite.trade"].sort());
 
     await expect(page.getByTestId("network-badge")).toHaveText("Local test chain");
   });

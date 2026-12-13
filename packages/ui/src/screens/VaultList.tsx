@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   formatWeiAsFiat,
   loadDashboard,
-  priceBasis,
+  lithoOnlyPriceBasis,
   useApp,
   useAsync,
   useDisplayCurrency,
@@ -52,8 +52,11 @@ export function VaultList() {
       {vaults.length > 0 && (
         <div className="stat-row" data-testid="dashboard">
           <div className="stat-tile">
-            <span className="stat-label">Total in your vaults</span>
-            <span className="stat-value" data-testid="dashboard-total" title={priceBasis()}>
+            {/* "Total" until a vault's own screens began counting priced Lithic balances too. This
+                tile still counts LITHO alone, so it stopped being the total and now says which
+                figure it is. */}
+            <span className="stat-label">LITHO in your vaults</span>
+            <span className="stat-value" data-testid="dashboard-total" title={lithoOnlyPriceBasis()}>
               {dashboard.data ? formatWeiAsFiat(dashboard.data.totalBalance) : "…"}
             </span>
             {dashboard.data && (
@@ -174,7 +177,7 @@ function VaultRowStats({ summary, loading }: { summary: VaultSummary | undefined
   if (summary.error) return <span className="field-error small">Could not read</span>;
   return (
     <span className="vault-row-stats">
-      <span className="vault-row-balance" title={priceBasis()}>
+      <span className="vault-row-balance" title={lithoOnlyPriceBasis()}>
         {formatWeiAsFiat(summary.balance)}
       </span>
       <span className="vault-row-balance-native muted small">

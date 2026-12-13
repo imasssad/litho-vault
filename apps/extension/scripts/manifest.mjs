@@ -37,7 +37,12 @@ const siteOrigin = origin(env.VITE_SITE_URL) ?? "https://lithovault.ai";
 const indexerUrl = env.VITE_INDEXER_URL?.trim();
 const indexer = indexerUrl?.startsWith("/") ? siteOrigin : origin(indexerUrl);
 const walletConnect = env.VITE_WALLETCONNECT_PROJECT_ID ? ["https://*.walletconnect.com", "https://*.walletconnect.org", "wss://relay.walletconnect.com", "wss://relay.walletconnect.org"] : [];
-const connect = ["'self'", rpc, indexer, ...walletConnect].filter(Boolean).join(" ");
+// LAX prices for the Lithic balances (packages/app-core/src/lax-price.ts): keyless, read-only,
+// market symbol only. An extension page has no origin to be same-origin with, so this needs both
+// a connect-src entry and a host permission. Kept in step with apps/web/csp.ts by
+// apps/web/test/csp.test.ts.
+const price = "https://api.ignite.trade";
+const connect = ["'self'", rpc, indexer, price, ...walletConnect].filter(Boolean).join(" ");
 
 const manifest = {
   manifest_version: 3,
@@ -66,7 +71,7 @@ const manifest = {
   // query string: without it the panel renders at the popup's fixed 780px and
   // scrolls sideways inside a ~400px dock.
   side_panel: { default_path: "popup.html?sidepanel=1" },
-  host_permissions: [...new Set([`${appOrigin}/*`, `${rpc}/*`, ...(indexer ? [`${indexer}/*`] : [])])],
+  host_permissions: [...new Set([`${appOrigin}/*`, `${rpc}/*`, `${price}/*`, ...(indexer ? [`${indexer}/*`] : [])])],
   content_security_policy: {
     extension_pages: `script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; connect-src ${connect}`,
   },
