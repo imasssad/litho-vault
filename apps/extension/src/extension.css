@@ -111,3 +111,163 @@ html[data-expanded] #root {
   width: 100%;
   min-height: 100vh;
 }
+
+/* ── Brand aura ─────────────────────────────────────────────────────────────
+   The extension drew a flat --bg while Thanos Wallet's popup and this product's
+   own front page both sit on the same three-colour wash. Same geometry and
+   strengths as both, so the three surfaces read as one family; it layers over
+   --bg, so it follows the theme rather than fighting it.
+
+   Scoped to the extension deliberately: the web app's screens are wide and
+   dense, and this is a decision about the extension's chrome, not a change to
+   the shared design system.
+
+   NOTE for anyone tempted to scale this surface: never use `zoom` on the action
+   popup. A chrome.action popup self-sizes its window to the rendered content,
+   and zoom desyncs the paint box from the pointer hit-test box — clicks land
+   offset and miss. Thanos hit exactly this (see their popup.css). Scale
+   font-size or the fixed box instead. */
+:root {
+  --bg-aura:
+    radial-gradient(60% 50% at 12% 0%, rgba(59, 122, 247, 0.30), transparent 70%),
+    radial-gradient(50% 45% at 100% 40%, rgba(139, 125, 247, 0.22), transparent 70%),
+    radial-gradient(55% 45% at 30% 100%, rgba(34, 211, 238, 0.12), transparent 70%);
+}
+
+/* Softer on light, so it stays a pastel wash rather than a stain. */
+:root[data-theme="light"] {
+  --bg-aura:
+    radial-gradient(60% 50% at 12% 0%, rgba(59, 122, 247, 0.22), transparent 70%),
+    radial-gradient(50% 45% at 100% 40%, rgba(139, 125, 247, 0.18), transparent 70%),
+    radial-gradient(55% 45% at 30% 100%, rgba(34, 211, 238, 0.10), transparent 70%);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --bg-aura:
+      radial-gradient(60% 50% at 12% 0%, rgba(59, 122, 247, 0.22), transparent 70%),
+      radial-gradient(50% 45% at 100% 40%, rgba(139, 125, 247, 0.18), transparent 70%),
+      radial-gradient(55% 45% at 30% 100%, rgba(34, 211, 238, 0.10), transparent 70%);
+  }
+}
+
+body {
+  background: var(--bg-aura), var(--bg);
+  /* The tab scrolls; without this the wash would slide away with the content. */
+  background-attachment: fixed;
+}
+
+/* The app's own panels paint their own ground, so the wash would be hidden
+   behind them. Letting the frame go transparent is what puts the surfaces on
+   it rather than merely near it. */
+.app-extension,
+.app-extension .main,
+.app-extension .content {
+  background: transparent;
+}
+
+/* The bar covers the strongest part of the wash (the blue radial sits at 12% 0%),
+   so an opaque bar left the aura showing only below it, which read as a gradient
+   stuck to the bottom rather than a ground the whole surface sits on. Letting it
+   through at 78% with a blur is the Thanos treatment, and the nav is light text
+   on a dark bar over a dark wash, so nothing loses contrast. */
+.app-extension .sidebar {
+  background: color-mix(in srgb, var(--sidebar-bg) 78%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* 4px, as in Thanos' popup: a full-width scrollbar is a lot of furniture in a
+   780px panel. */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 2px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ── Bottom tab bar (popup and side panel) ──────────────────────────────────
+   Thanos Wallet puts the wallet's destinations in a bottom tab bar, and on a
+   panel hanging off the toolbar that is the right place for them: the thumb is
+   at the bottom, and the top of a 560px panel is worth more to content than to
+   navigation.
+
+   NOT applied to the expanded tab. Thanos can use one bar everywhere because
+   their expanded view is a centred 360px column; this one is a full-width
+   desktop surface, where a bar pinned across 1200px of window would be a strip
+   of nothing with five items stranded in the middle. That surface keeps the top
+   nav, which is what a desktop layout wants.
+
+   Built from the nav that is already there — same links, same active state, so
+   routing and the existing tests are untouched; only the geometry changes. */
+html:not([data-expanded]) .app-extension .sidenav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--sidebar-bg) 88%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border-subtle);
+}
+
+html:not([data-expanded]) .app-extension .sidenav-link {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* The icon is hidden in the top-bar layout; a tab bar is where it earns its place. */
+html:not([data-expanded]) .app-extension .sidenav-icon {
+  display: block;
+  font-size: 17px;
+  line-height: 1;
+}
+
+/* Five full labels do not fit a fifth of a 360px dock: "Create vault" wraps or
+   clips. The short label is the same destination, named to fit. */
+html:not([data-expanded]) .app-extension .sidenav-text { display: none; }
+html:not([data-expanded]) .app-extension .sidenav-text-short {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+html:not([data-expanded]) .app-extension .sidenav-link.active {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* The hamburger folds the nav away on a narrow web viewport. With the tab bar
+   pinned at the bottom the nav is always visible, so the button has nothing to
+   reveal — and its aria-expanded would be claiming otherwise. The web app's own
+   phone layout is untouched; this is the extension's two panel surfaces only. */
+html:not([data-expanded]) .app-extension .menu-toggle {
+  display: none;
+}
+
+/* The bar is fixed, so the last thing on a screen would otherwise sit under it. */
+html:not([data-expanded]) .app-extension .content {
+  padding-bottom: 76px;
+}

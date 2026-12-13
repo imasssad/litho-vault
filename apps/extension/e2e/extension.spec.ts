@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, expect, test, type BrowserContext } from "@playwright/test";
+import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { HDNodeWallet, JsonRpcProvider, Wallet, parseEther } from "ethers";
 // The address module alone: the SDK index also loads JSON token lists, which Node needs import attributes for.
 import { fromLithoAddress, shortAccount } from "../../../packages/sdk/src/address";
@@ -47,6 +47,61 @@ async function launch(opts: { impostor?: boolean; account: string }) {
   worker ??= await context.waitForEvent("serviceworker");
   const extensionId = new URL(worker.url()).host;
   return { context, extensionId };
+}
+
+/**
+ * The nav bar must be as tall as its contents and no taller.
+ *
+ * In the extension the sidebar is laid out as a horizontal bar, which makes
+ * `.app-extension` a one-column grid with two auto rows. A grid's default
+ * `align-content: stretch` grows auto rows to fill the container, so the bar
+ * took half the leftover height: a 190px slab in the tab, and ~180px of a 600px
+ * popup, with the nav squeezed against the top and dead space under it. Nothing
+ * else here noticed, because every element was present, visible and clickable --
+ * only the geometry was wrong.
+ */
+async function barIsContentHeight(page: Page) {
+  const bar = await page.evaluate(() => {
+    const el = document.querySelector(".app-extension .sidebar") as HTMLElement;
+    const boxes = [...el.children].map((c) => c.getBoundingClientRect()).filter((r) => r.height > 0);
+    const style = getComputedStyle(el);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    return {
+      height: el.getBoundingClientRect().height,
+      needed: Math.max(...boxes.map((r) => r.bottom)) - Math.min(...boxes.map((r) => r.top)) + padding,
+    };
+  });
+  // A pixel of slack for sub-pixel rounding; the failure this guards against was 115px of slack.
+  expect(bar.height).toBeLessThanOrEqual(bar.needed + 2);
+}
+
+/**
+ * The two panel surfaces put the nav in a bottom tab bar, as Thanos Wallet does:
+ * on a panel hanging off the toolbar the thumb is at the bottom, and the top of a
+ * 560px panel is worth more to content than to navigation. The expanded tab keeps
+ * the top nav, because a bar pinned across 1200px of window is a strip of nothing.
+ */
+async function navIsBottomTabBar(page: Page, expected: "bottom" | "top") {
+  const nav = await page.evaluate(() => {
+    const el = document.querySelector(".app-extension .sidenav") as HTMLElement;
+    const r = el.getBoundingClientRect();
+    const links = [...el.querySelectorAll(".sidenav-link")] as HTMLElement[];
+    return {
+      fixed: getComputedStyle(el).position === "fixed",
+      gapBelow: Math.round(window.innerHeight - r.bottom),
+      // Every link keeps its full name for assistive tech even where the visible label is short.
+      names: links.map((a) => a.getAttribute("aria-label")),
+      clipped: links.some((a) => a.scrollWidth > a.clientWidth + 1),
+    };
+  });
+  expect(nav.names).toEqual(["Vaults", "Create vault", "Import vault", "Address book", "Settings"]);
+  expect(nav.clipped).toBe(false);
+  if (expected === "bottom") {
+    expect(nav.fixed).toBe(true);
+    expect(nav.gapBelow).toBe(0);
+  } else {
+    expect(nav.fixed).toBe(false);
+  }
 }
 
 async function openExtension(context: BrowserContext, extensionId: string) {
@@ -135,6 +190,8 @@ test("one page serves the popup, the dock and the full tab, each at its own widt
   expect(await popup.evaluate(() => document.documentElement.dataset.sidepanel ?? null)).toBeNull();
   expect(await popup.evaluate(() => document.documentElement.dataset.expanded ?? null)).toBeNull();
   expect(await popup.evaluate(() => document.body.clientWidth)).toBe(780);
+  await barIsContentHeight(popup);
+  await navIsBottomTabBar(popup, "bottom");
 
   // The side panel: same page, told to fill whatever width the dock has. The
   // 780px clamp must NOT apply, or the content scrolls sideways in the dock.
@@ -144,6 +201,8 @@ test("one page serves the popup, the dock and the full tab, each at its own widt
   await expect(panel.getByTestId("network-badge")).toHaveText("Local test chain");
   expect(await panel.evaluate(() => document.documentElement.dataset.sidepanel)).toBe("1");
   expect(await panel.evaluate(() => document.body.clientWidth)).toBe(400);
+  await barIsContentHeight(panel);
+  await navIsBottomTabBar(panel, "bottom");
   // Nothing to escape from: the dock already persists.
   await expect(panel.getByTestId("dock-side-panel")).toHaveCount(0);
 
@@ -154,6 +213,8 @@ test("one page serves the popup, the dock and the full tab, each at its own widt
   await expect(full.getByTestId("network-badge")).toHaveText("Local test chain");
   expect(await full.evaluate(() => document.documentElement.dataset.expanded)).toBe("1");
   expect(await full.evaluate(() => document.body.clientWidth)).toBe(1200);
+  await barIsContentHeight(full);
+  await navIsBottomTabBar(full, "top");
   await expect(full.getByTestId("dock-side-panel")).toHaveCount(0);
 
   await context.close();

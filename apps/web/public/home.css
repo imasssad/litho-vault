@@ -63,6 +63,16 @@ html { scroll-behavior: smooth; }
 section[id] { scroll-margin-top: 84px; }
 
 body {
+  /* The whole page at 125%. Every size on this page is in px, so there is no root
+     font-size to turn up; zoom scales type, spacing, borders and the illustration
+     together, which is what "25% bigger" means here.
+
+     Zoom does NOT scale the viewport that media queries read, so the two
+     breakpoints below are multiplied by the same 1.25 (980 -> 1225, 680 -> 850).
+     Without that they would fire 25% too late: the layout would have only 4/5 of
+     the room it thinks it has and would stay two-column well past the point where
+     it fits. */
+  zoom: 1.25;
   background: var(--bg-base);
   color: var(--text-primary);
   font-family: var(--sans);
@@ -272,7 +282,7 @@ h1 {
 .scr-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 11px; border-top: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-muted); }
 .scr-nav .on { color: var(--text-primary); font-weight: 600; }
 
-@media (max-width: 980px) {
+@media (max-width: 1225px) {
   .hero-split { grid-template-columns: minmax(0, 1fr); gap: 52px; }
   .lede { max-width: none; }
 }
@@ -291,7 +301,7 @@ section + section { border-top: 1px solid var(--border-subtle); }
 section h2 { font-size: clamp(1.75rem, 3.4vw, 2.6rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; margin-bottom: 14px; max-width: 22ch; }
 section .sub { color: var(--text-secondary); margin-bottom: 36px; max-width: 58ch; font-size: 17px; }
 
-.grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+.grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); }
 .card {
   position: relative;
   background: linear-gradient(180deg, var(--bg-elevated), var(--bg-card));
@@ -324,7 +334,7 @@ section .sub { color: var(--text-secondary); margin-bottom: 36px; max-width: 58c
 /* ── questions ──
    Two columns of plain question-and-answer. Not an accordion: there are six, they are short, and the
    answers are the reason someone is still reading -- hiding them behind a click serves nobody. */
-.qa { display: grid; gap: 20px 44px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+.qa { display: grid; gap: 20px 44px; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); }
 .qa-item { padding: 22px 0; border-top: 1px solid var(--border-subtle); }
 .qa-item h3 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 9px; }
 .qa-item p { color: var(--text-secondary); font-size: 14.5px; line-height: 1.65; }
@@ -333,7 +343,7 @@ section .sub { color: var(--text-secondary); margin-bottom: 36px; max-width: 58c
    Cards rather than a row of pills: each platform has to state whether it can actually be used today,
    and a pill has nowhere to say so. */
 /* 230px lets all four sit on one row at desktop; 3 + 1 left an obvious hole. */
-.plat-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.plat-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
 .plat {
   display: flex;
   flex-direction: column;
@@ -398,7 +408,7 @@ section .sub { color: var(--text-secondary); margin-bottom: 36px; max-width: 58c
 
 a { color: var(--text-primary); }
 
-@media (max-width: 680px) {
+@media (max-width: 850px) {
   .hero { padding-top: 56px; padding-bottom: 64px; }
   .lede { font-size: 17px; }
   section { padding: 60px 0; }

@@ -471,8 +471,18 @@ h3 {
   }
 }
 
+/* The tab-bar label only ever shows in the extension's bottom bar (see
+   apps/extension/src/extension.css); everywhere else the full label is the visible one. */
+.sidenav-text-short { display: none; }
+
 .app-extension {
   grid-template-columns: minmax(0, 1fr);
+  /* One column means two ROWS — the bar, then the content. Both were auto, and a
+     grid's default `align-content: stretch` grows auto rows to fill the container,
+     so the bar took half the leftover height: a 190px slab in the tab and ~180px of
+     a 600px popup, nav squeezed at the top with dead space under it. Sizing the rows
+     explicitly keeps the bar at its content height and gives the rest to the app. */
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .app-extension .sidebar {

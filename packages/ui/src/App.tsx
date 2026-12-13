@@ -256,12 +256,15 @@ function Routes() {
   return <VaultList />;
 }
 
+// Fourth entry is the tab-bar label. The extension shows its nav as a bottom tab
+// bar, where "Create vault" and "Address book" do not fit a fifth of a 360px dock;
+// the full label stays the link's accessible name on every surface.
 const NAV = [
-  ["/", "Vaults", "▦"],
-  ["/create", "Create vault", "+"],
-  ["/import", "Import vault", "↧"],
-  ["/contacts", "Address book", "☰"],
-  ["/settings", "Settings", "⚙"],
+  ["/", "Vaults", "▦", "Vaults"],
+  ["/create", "Create vault", "+", "Create"],
+  ["/import", "Import vault", "↧", "Import"],
+  ["/contacts", "Address book", "☰", "Contacts"],
+  ["/settings", "Settings", "⚙", "Settings"],
 ] as const;
 
 function Shell({ platform }: { platform: PlatformOptions }) {
@@ -295,12 +298,15 @@ function Shell({ platform }: { platform: PlatformOptions }) {
           <span aria-hidden="true">{menuOpen ? "✕" : "☰"}</span>
         </button>
         <nav className="sidenav" id="main-nav" aria-label="Main">
-          {NAV.map(([to, label, icon]) => (
-            <Link key={to} to={to} className={current(to) ? "sidenav-link active" : "sidenav-link"}>
+          {NAV.map(([to, label, icon, short]) => (
+            <Link key={to} to={to} className={current(to) ? "sidenav-link active" : "sidenav-link"} ariaLabel={label}>
               <span className="sidenav-icon" aria-hidden="true">
                 {icon}
               </span>
-              {label}
+              {/* Only one of these is ever displayed; the hidden one is display:none, so
+                  it is not announced, and aria-label above keeps the full name either way. */}
+              <span className="sidenav-text">{label}</span>
+              <span className="sidenav-text-short" aria-hidden="true">{short}</span>
             </Link>
           ))}
         </nav>

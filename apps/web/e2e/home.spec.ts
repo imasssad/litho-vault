@@ -106,17 +106,38 @@ test.describe("the front page", () => {
 
   test("claims a platform is available only where it actually is", async ({ page }) => {
     await page.goto("/");
-    // Only the web app can be used by a stranger today. The extension, desktop and mobile builds come
-    // out of every release as CI artifacts (platform-builds.yml uploads them with upload-artifact and
-    // attaches nothing to a release), so there is no store page and no download to link. Saying
-    // otherwise on the front page of a custody product would be a promise the project cannot keep.
+    // The rule, rather than a headcount, so publishing the next platform does not need this test
+    // rewritten -- only the card: a platform may claim "Available now" ONLY if it links somewhere a
+    // reader can actually get it, and anything not published must say so and link nowhere, because a
+    // link on those cards would read as a download. Desktop and mobile come out of every release as
+    // CI artifacts (platform-builds.yml uploads them with upload-artifact and attaches nothing to a
+    // release), so there is no page to point at. Saying otherwise on the front page of a custody
+    // product would be a promise the project cannot keep.
     await expect(page.locator(".plat")).toHaveCount(4);
-    await expect(page.locator(".tag-live")).toHaveCount(1);
-    await expect(page.locator(".plat-live h3")).toHaveText("Web app");
-    await expect(page.locator(".plat-live .plat-link")).toHaveAttribute("href", "/app");
+    for (const card of await page.locator(".plat").all()) {
+      const name = await card.locator("h3").innerText();
+      const live = (await card.locator(".tag-live").count()) === 1;
+      const link = card.locator("a");
+      if (live) {
+        expect(await card.locator(".tag").innerText(), name).toMatch(/available now/i);
+        await expect(link, name).toHaveCount(1);
+        // Either this site's own app, or a real store page -- never an empty or placeholder href.
+        expect(await link.getAttribute("href"), name).toMatch(/^(\/app$|https:\/\/)/);
+      } else {
+        expect(await card.locator(".tag").innerText(), name).toMatch(/not yet published/i);
+        await expect(link, name).toHaveCount(0);
+      }
+    }
 
-    // The three unpublished platforms must say so, and must not link anywhere: a link here would
-    // read as a download.
+    // The two that are published today, named explicitly: a card silently flipping to "Available
+    // now" is exactly the mistake the rule above cannot catch on its own.
+    await expect(page.locator(".plat-live h3")).toHaveText(["Web app", "Browser extension"]);
+    await expect(page.locator(".plat-live").first().locator("a")).toHaveAttribute("href", "/app");
+    await expect(page.locator(".plat-live").nth(1).locator("a")).toHaveAttribute(
+      "href",
+      "https://chromewebstore.google.com/detail/litho-vault/jhmjfcnhbinigoigdnfojgofbanckcmn",
+    );
+
     // Each card's glyph, at the size the stylesheet gives it. Asserting only that it rendered is
     // what let a 207px icon through once: with the sizing rules missing the SVG still draws, just
     // ten times too big.
@@ -126,12 +147,7 @@ test.describe("the front page", () => {
       expect(box).toBeLessThan(28);
     }
 
-    const unpublished = page.locator(".plat:not(.plat-live)");
-    await expect(unpublished).toHaveCount(3);
-    await expect(unpublished.locator("a")).toHaveCount(0);
-    for (const tag of await unpublished.locator(".tag").allInnerTexts()) {
-      expect(tag.toLowerCase()).toContain("not yet published");
-    }
+    await expect(page.locator(".plat:not(.plat-live)")).toHaveCount(2);
   });
 
   test("the page's own stylesheet and script are content-hashed", async ({ page }) => {
