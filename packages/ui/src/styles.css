@@ -471,6 +471,10 @@ h3 {
   }
 }
 
+/* The tab-bar label only ever shows in the extension's bottom bar (see
+   apps/extension/src/extension.css); everywhere else the full label is the visible one. */
+.sidenav-text-short { display: none; }
+
 .app-extension {
   grid-template-columns: minmax(0, 1fr);
   /* One column means two ROWS — the bar, then the content. Both were auto, and a

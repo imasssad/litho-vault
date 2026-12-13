@@ -189,3 +189,85 @@ body {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* ── Bottom tab bar (popup and side panel) ──────────────────────────────────
+   Thanos Wallet puts the wallet's destinations in a bottom tab bar, and on a
+   panel hanging off the toolbar that is the right place for them: the thumb is
+   at the bottom, and the top of a 560px panel is worth more to content than to
+   navigation.
+
+   NOT applied to the expanded tab. Thanos can use one bar everywhere because
+   their expanded view is a centred 360px column; this one is a full-width
+   desktop surface, where a bar pinned across 1200px of window would be a strip
+   of nothing with five items stranded in the middle. That surface keeps the top
+   nav, which is what a desktop layout wants.
+
+   Built from the nav that is already there — same links, same active state, so
+   routing and the existing tests are untouched; only the geometry changes. */
+html:not([data-expanded]) .app-extension .sidenav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--sidebar-bg) 88%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border-subtle);
+}
+
+html:not([data-expanded]) .app-extension .sidenav-link {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* The icon is hidden in the top-bar layout; a tab bar is where it earns its place. */
+html:not([data-expanded]) .app-extension .sidenav-icon {
+  display: block;
+  font-size: 17px;
+  line-height: 1;
+}
+
+/* Five full labels do not fit a fifth of a 360px dock: "Create vault" wraps or
+   clips. The short label is the same destination, named to fit. */
+html:not([data-expanded]) .app-extension .sidenav-text { display: none; }
+html:not([data-expanded]) .app-extension .sidenav-text-short {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+html:not([data-expanded]) .app-extension .sidenav-link.active {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* The hamburger folds the nav away on a narrow web viewport. With the tab bar
+   pinned at the bottom the nav is always visible, so the button has nothing to
+   reveal — and its aria-expanded would be claiming otherwise. The web app's own
+   phone layout is untouched; this is the extension's two panel surfaces only. */
+html:not([data-expanded]) .app-extension .menu-toggle {
+  display: none;
+}
+
+/* The bar is fixed, so the last thing on a screen would otherwise sit under it. */
+html:not([data-expanded]) .app-extension .content {
+  padding-bottom: 76px;
+}
