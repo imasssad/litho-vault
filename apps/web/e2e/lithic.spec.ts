@@ -61,13 +61,26 @@ test("a Lithic holding is shown as a balance, not as a priced asset worth nothin
   // The defect this test was written for: the second line of the row must be a
   // statement about price, not the token's type. "Lithic" belongs beside the
   // name, where it cannot be read as a value.
-  await expect(alice.getByTestId("lithic-no-price")).toHaveText("No price feed");
   await expect(row).not.toContainText("Lithic (LithoVM)");
   await expect(row.getByText("Lithic", { exact: true })).toBeVisible();
 
-  // The headline total is LITHO only, and with a Lithic balance held it has to
-  // say so — otherwise it shows a total alongside a holding it silently omits.
-  await expect(alice.getByTestId("lithic-excluded-note")).toBeVisible();
+  // LAX is priced from Ignite's book now, so that second line carries a fiat
+  // figure rather than "No price feed". Which of the two shows depends on
+  // whether the venue is reachable from the runner, and both are correct — what
+  // must never appear is a bare zero, which would read as "worth nothing".
+  const value = alice.getByTestId("lithic-value");
+  const noFeed = alice.getByTestId("lithic-no-price");
+  await expect(value.or(noFeed)).toBeVisible();
+  await expect(row).not.toContainText(/(^|[^.\d])0\.00(?!\d)/);
+
+  // The excluded-balances note belongs only to what is genuinely unpriced, so it
+  // appears exactly when the row could not be valued — and must not claim the
+  // total omits a holding that it now includes.
+  if (await noFeed.isVisible()) {
+    await expect(alice.getByTestId("lithic-excluded-note")).toBeVisible();
+  } else {
+    await expect(alice.getByTestId("lithic-excluded-note")).toHaveCount(0);
+  }
 
   // The unbounded-balances warning is the one piece of safety text here: no
   // asset limit and no agent cap can bound a Lithic balance, because the

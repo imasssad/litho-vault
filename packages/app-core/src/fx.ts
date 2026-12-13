@@ -11,14 +11,22 @@
  * made-up rate is worse than one that says it is showing dollars.
  */
 
+import { laxPriceNow } from "./lax-price";
+
 export const FX_CURRENCIES = ["USD", "EUR", "GBP", "JPY", "BTC", "LAX"] as const;
 export type DisplayCurrency = (typeof FX_CURRENCIES)[number];
 
 /**
- * LAX is a FIXED-PEG display unit, not an FX-market currency: 1 LAX = $1.001. Resolved locally and
- * never fetched, so it works offline and can never silently fall back to USD.
+ * What one LAX is worth in USD.
+ *
+ * This was a fixed peg typed in here (1.001). LAX is traded, and the peg and the book drift:
+ * Ignite said 1.0044 on 2026-12-13. So the live price leads and the peg is the floor — see
+ * lax-price.ts, which fetches it and falls back to LAX_PEG_USD when Ignite is unreachable.
+ *
+ * The offline guarantee this constant carried is kept: LAX still resolves without a network and
+ * still never silently falls back to USD. It just is not stale any more.
  */
-const LAX_USD = 1.001;
+const laxUsd = (): number => laxPriceNow().usd;
 
 /**
  * What one LITHO is worth in USD.
@@ -185,7 +193,7 @@ export async function applyDisplayCurrency(code: DisplayCurrency): Promise<Displ
   } else if (code === "LAX") {
     // Fixed peg: resolved locally, before the network path.
     _code = "LAX";
-    _rate = 1 / LAX_USD;
+    _rate = 1 / laxUsd();
   } else {
     const rate = (await fetchRates())?.[code];
     if (Number.isFinite(rate) && (rate as number) > 0) {

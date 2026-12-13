@@ -2,6 +2,7 @@ export * from "./batch";
 export * from "./config";
 export * from "./dashboard";
 export * from "./fx";
+export * from "./lax-price";
 export * from "./context";
 export * from "./hooks";
 export * from "./mobile";
