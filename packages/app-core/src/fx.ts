@@ -11,22 +11,20 @@
  * made-up rate is worse than one that says it is showing dollars.
  */
 
-import { laxPriceNow } from "./lax-price";
+import { fetchLaxPrice } from "./lax-price";
 
 export const FX_CURRENCIES = ["USD", "EUR", "GBP", "JPY", "BTC", "LAX"] as const;
 export type DisplayCurrency = (typeof FX_CURRENCIES)[number];
 
 /**
- * What one LAX is worth in USD.
+ * What one LAX is worth in USD lives in lax-price.ts now.
  *
- * This was a fixed peg typed in here (1.001). LAX is traded, and the peg and the book drift:
- * Ignite said 1.0044 on 2026-12-13. So the live price leads and the peg is the floor — see
- * lax-price.ts, which fetches it and falls back to LAX_PEG_USD when Ignite is unreachable.
- *
- * The offline guarantee this constant carried is kept: LAX still resolves without a network and
- * still never silently falls back to USD. It just is not stale any more.
+ * It was a fixed peg typed in here (1.001). LAX is traded, and the peg and the book drift: Ignite
+ * said 1.0044 on 2026-12-13. The live price leads and the peg is the floor, so this file asks for
+ * it rather than holding a number of its own. The offline guarantee the constant carried is kept —
+ * fetchLaxPrice falls back to the peg, so LAX still resolves without a network and still never
+ * silently becomes USD.
  */
-const laxUsd = (): number => laxPriceNow().usd;
 
 /**
  * What one LITHO is worth in USD.
@@ -129,6 +127,42 @@ export function formatWeiAsFiat(wei: bigint): string {
 }
 
 /**
+ * A priced Lithic holding in USD, or null when nothing can price it.
+ *
+ * Only LAX has a feed (lax-price.ts). Any other Lithic token returns null so the UI can say "no
+ * price feed" rather than print a zero, which reads as "this is worth nothing".
+ *
+ * Structurally typed on purpose: LithicHolding lives in hooks.ts, which pulls in React, and this
+ * module is imported by code that must stay free of it.
+ */
+export function lithicHoldingUsd(
+  holding: { token: { symbol: string; decimals: number }; balance: bigint },
+  laxUsd: number | null | undefined,
+): number | null {
+  if (holding.token.symbol !== "LAX" || laxUsd == null || !Number.isFinite(laxUsd)) return null;
+  return (Number(holding.balance) / 10 ** holding.token.decimals) * laxUsd;
+}
+
+/**
+ * What a vault is worth: its LITHO, plus every Lithic balance that can be priced.
+ *
+ * One implementation because two screens show this same figure for the same vault -- the card on
+ * Overview and the stat in the vault header -- and they sat on separate arithmetic. The card
+ * started counting Lithic balances and the header did not, so the same vault read $44.10 at the
+ * top of the page and $295.70 immediately below it. Whatever is excluded here is excluded in both.
+ */
+export function vaultTotalUsd(
+  balanceWei: bigint,
+  holdings: readonly { token: { symbol: string; decimals: number }; balance: bigint }[],
+  laxUsd: number | null | undefined,
+): number {
+  return (
+    lithoFromWei(balanceWei) * LITHO_USD
+    + holdings.reduce((sum, h) => sum + (lithicHoldingUsd(h, laxUsd) ?? 0), 0)
+  );
+}
+
+/**
  * Where the number came from, in one line, for the UI to show beside a converted total. The rate
  * is configured rather than quoted by a market, and a custody dashboard should say so instead of
  * letting a placeholder read as a valuation.
@@ -136,6 +170,19 @@ export function formatWeiAsFiat(wei: bigint): string {
 export function priceBasis(): string {
   const base = `LITHO at a configured rate of $${LITHO_USD.toFixed(2)}, not a live market price`;
   return _code === "USD" ? `${base}.` : `${base}, converted to ${_code}.`;
+}
+
+/**
+ * priceBasis(), plus the fact that this particular figure covers LITHO alone.
+ *
+ * The vault list totals LITHO across vaults and nothing else -- pricing every vault's Lithic
+ * balances would mean a gateway read per token per vault on a dashboard that already loads N
+ * summaries. A figure that quietly omits part of a treasury should say so rather than be read as
+ * the whole of it, which is what "Total in your vaults" invited once the vault's own screens
+ * started counting more than this does.
+ */
+export function lithoOnlyPriceBasis(): string {
+  return `${priceBasis()} This figure covers LITHO only; Lithic balances are shown on each vault's own page.`;
 }
 
 async function fetchRates(): Promise<Record<string, number> | null> {
@@ -191,9 +238,13 @@ export async function applyDisplayCurrency(code: DisplayCurrency): Promise<Displ
     _code = "USD";
     _rate = 1;
   } else if (code === "LAX") {
-    // Fixed peg: resolved locally, before the network path.
+    // Fetched, not read from cache. laxPriceNow() only reports what a previous call left behind,
+    // so on a page where nothing had priced LAX yet this sat at the peg permanently -- and beside
+    // an Overview that had fetched a live price, the same holding showed two different values.
+    // fetchLaxPrice falls back to the peg itself when Ignite cannot be reached, so the guarantee
+    // above still holds: this resolves offline and never silently becomes USD.
     _code = "LAX";
-    _rate = 1 / laxUsd();
+    _rate = 1 / (await fetchLaxPrice()).usd;
   } else {
     const rate = (await fetchRates())?.[code];
     if (Number.isFinite(rate) && (rate as number) > 0) {

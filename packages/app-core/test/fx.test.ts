@@ -16,6 +16,7 @@ import {
   priceBasis,
   subscribeFx,
 } from "../src/fx";
+import { LAX_PEG_USD, __resetLaxPriceForTests } from "../src/lax-price";
 
 /** A localStorage good enough for the engine, since jsdom is not configured for these tests. */
 function memoryStorage(): Storage {
@@ -39,7 +40,12 @@ const rates = (over: Record<string, string> = {}) => ({
 
 beforeEach(() => {
   vi.stubGlobal("localStorage", memoryStorage());
+  // LAX is priced from Ignite now, so picking it reaches the network. Default every test in this
+  // file to an unreachable venue: a test that forgets to stub fetch must fall to the peg, not make
+  // a real call to a market and take its figures from whatever it was trading at.
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   __resetFxForTests();
+  __resetLaxPriceForTests();
 });
 
 afterEach(() => {
@@ -54,15 +60,39 @@ describe("the display-currency engine", () => {
     expect(convertFromUsd(10)).toBe(10);
   });
 
-  it("resolves LAX locally, without touching the network", async () => {
-    const fetchSpy = vi.fn();
+  it("still resolves LAX with no network, at the peg rather than at USD", async () => {
+    // This used to assert that LAX never touched the network at all. It does now -- LAX is traded,
+    // and the peg and the book drift -- but the guarantee the fixed peg carried has to survive
+    // that: an unreachable venue leaves LAX on the peg and never silently on dollars.
+    const fetchSpy = vi.fn().mockRejectedValue(new Error("offline"));
     vi.stubGlobal("fetch", fetchSpy);
 
     await expect(applyDisplayCurrency("LAX")).resolves.toBe("LAX");
-    expect(fetchSpy).not.toHaveBeenCalled(); // a fixed peg must work offline
+    expect(fetchSpy).toHaveBeenCalled();
     // 1 LAX = $1.001, so a dollar is slightly less than one LAX.
+    expect(LAX_PEG_USD).toBe(1.001);
     expect(convertFromUsd(1.001)).toBeCloseTo(1, 10);
     expect(formatFiat(1001)).toBe("Ⱡ1,000.00");
+  });
+
+  it("converts LAX at the traded price when the venue answers", async () => {
+    // The defect this covers: applyDisplayCurrency read a cached price that nothing had filled,
+    // so it sat on the peg for the life of the page -- and beside an Overview that HAD fetched,
+    // the same holding showed two different values in the same currency.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify([{ ticker_id: "LAX_USDC", base_currency: "LAX", target_currency: "USDC", last_price: "1.25" }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
+
+    await expect(applyDisplayCurrency("LAX")).resolves.toBe("LAX");
+    // $1.25 to the LAX, so $1,000 is 800 LAX -- not the 999.00 the peg would have printed.
+    expect(convertFromUsd(1.25)).toBeCloseTo(1, 10);
+    expect(formatFiat(1000)).toBe("Ⱡ800.00");
   });
 
   it("converts with a fetched rate and caches it", async () => {

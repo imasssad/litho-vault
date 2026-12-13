@@ -122,10 +122,44 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
 export async function signerPage(browser: Browser, index: number, path = "/") {
   const context = await browser.newContext();
   const page = await context.newPage();
+  await stubLaxPrice(page);
   await injectWallet(page, { account: addressOf(index) });
   await page.goto(`/app#${path}`);
   await connect(page);
   return page;
+}
+
+/**
+ * What Ignite answers when the app asks what one LAX is worth.
+ *
+ * Every signer page gets this, because without it these specs price LAX from the real venue: the
+ * figures would then depend on the market at the moment the suite ran and on whether the runner
+ * can reach api.ignite.trade at all — the same run passing in CI and failing on a laptop. The
+ * default is an unreachable venue, which resolves to the contractual peg; that is the assumption
+ * every fiat figure in these specs was written against.
+ *
+ * Pass a number to price it from a market instead. Deliberately nowhere near the peg, so a
+ * regression that quietly falls back to it shows up as a different figure rather than as a
+ * rounding difference.
+ *
+ * The request only reaches this handler because apps/web/csp.ts allows the host: a CSP that
+ * refused it would be blocked in the page, before Playwright's routing.
+ */
+export async function stubLaxPrice(page: Page, usd: number | "unreachable" = "unreachable") {
+  await page.route(/^https:\/\/api\.ignite\.trade\//, async (route) => {
+    if (usd === "unreachable") return route.abort("connectionrefused");
+    if (route.request().url().includes("/v1/market-data/tickers")) {
+      return route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify([
+          { ticker_id: "LAX_USDC", base_currency: "LAX", target_currency: "USDC", last_price: String(usd) },
+        ]),
+      });
+    }
+    // Anything else the pricer reaches for (the pairs list, a book) answers empty: the ticker
+    // above is enough, and an unstubbed route would go to the real venue.
+    return route.fulfill({ contentType: "application/json", body: "[]" });
+  });
 }
 
 /** Picks `value` in the dropdown (components/common.tsx Select) with test id `testId`. */

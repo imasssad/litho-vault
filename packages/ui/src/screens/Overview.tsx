@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fetchLaxPrice, formatFiat, formatWeiAsFiat, laxPriceBasis, lithoFromWei, LITHO_USD, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useLithicBalances, useOpenProposals } from "@litho-vault/app-core";
+import { fetchLaxPrice, formatFiat, formatWeiAsFiat, laxPriceBasis, lithicHoldingUsd, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useLithicBalances, useOpenProposals, vaultTotalUsd } from "@litho-vault/app-core";
 import { AI_MODE_LABEL, HISTORY_BUDGET, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, AssetLabel, Badge, Button, Card, CoinIcon, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
@@ -28,16 +28,18 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
   const laxPrice = useAsync(() => fetchLaxPrice(), []);
   const holdings = lithic.data ?? [];
   /** A Lithic holding in USD, or null while the price is still being read. */
-  const lithicUsd = (h: (typeof holdings)[number]): number | null => {
-    const price = laxPrice.data;
-    if (!price || h.token.symbol !== "LAX") return null;
-    return Number(h.balance) / 10 ** h.token.decimals * price.usd;
-  };
+  const lithicUsd = (h: (typeof holdings)[number]): number | null => lithicHoldingUsd(h, laxPrice.data?.usd);
+  /**
+   * Still waiting on Ignite, as opposed to priced or genuinely unpriceable. Kept apart from the
+   * two settled states because they say different things: "no price feed" is a fact about the
+   * token, and so is the excluded-balances note below it, while this is a fact about this render.
+   */
+  const pricing = (h: (typeof holdings)[number]): boolean => laxPrice.loading && h.token.symbol === "LAX";
   // The headline covers everything the vault holds that can be valued — LITHO plus any priced
   // Lithic balance. It used to be LITHO alone, with a footnote admitting the rest was missing.
-  const totalUsd =
-    lithoFromWei(snapshot.balance) * LITHO_USD
-    + holdings.reduce((sum, h) => sum + (lithicUsd(h) ?? 0), 0);
+  // Shared with the vault header above it, which showed a different figure for the same vault
+  // until both were made to ask the same function.
+  const totalUsd = vaultTotalUsd(snapshot.balance, holdings, laxPrice.data?.usd);
   // The chain fallback is a tap, not something opening a vault waits for: see the comment on
   // `useHistory`. With an indexer this card still fills itself.
   const [historyBlocks, setHistoryBlocks] = useState(0);
@@ -106,14 +108,10 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
                       which would read as "this is worth nothing". */}
                   <span
                     className="asset-row-value muted small"
-                    data-testid={lithicUsd(h) === null ? "lithic-no-price" : "lithic-value"}
+                    data-testid={lithicUsd(h) !== null ? "lithic-value" : pricing(h) ? "lithic-pricing" : "lithic-no-price"}
                     title={laxPrice.data && lithicUsd(h) !== null ? laxPriceBasis(laxPrice.data) : undefined}
                   >
-                    {lithicUsd(h) !== null
-                      ? formatFiat(lithicUsd(h)!)
-                      : laxPrice.loading && h.token.symbol === "LAX"
-                        ? "Pricing…"
-                        : "No price feed"}
+                    {lithicUsd(h) !== null ? formatFiat(lithicUsd(h)!) : pricing(h) ? "Pricing…" : "No price feed"}
                   </span>
                 </span>
               </li>
@@ -124,7 +122,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
               {/* Only for what is genuinely still unpriced. The headline used to exclude every
                   Lithic balance and say so; now it includes the ones Ignite prices, so this
                   sentence would be false for a vault holding only LAX. */}
-              {holdings.some((h) => h.balance > 0n && lithicUsd(h) === null) && (
+              {holdings.some((h) => h.balance > 0n && lithicUsd(h) === null && !pricing(h)) && (
                 <p className="field-hint" data-testid="lithic-excluded-note">
                   The total above leaves out Lithic tokens that Ignite does not trade — there is no
                   price feed for those.

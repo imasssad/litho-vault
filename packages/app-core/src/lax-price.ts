@@ -19,7 +19,7 @@
  */
 
 /** The public market-data host. No auth, no geo-check. */
-const IGNITE_API_BASE = "https://api.ignite.trade";
+export const IGNITE_API_BASE = "https://api.ignite.trade";
 
 /** Ignite values USDT and USDC at USD 1 by its own accounting, so they anchor the conversion. */
 const ANCHORS = new Set(["USDT", "USDC"]);
@@ -52,8 +52,19 @@ const positive = (v: unknown): number | null => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
+/**
+ * How long one request may take. Without it a venue that accepts the connection and then never
+ * answers leaves the promise pending forever; `inFlight` is only cleared when it settles, so every
+ * later caller would await the same dead promise and the row would sit on "Pricing…" for the life
+ * of the page.
+ */
+const REQUEST_TIMEOUT_MS = 8_000;
+
 async function getJson(path: string): Promise<unknown> {
-  const res = await fetch(`${IGNITE_API_BASE}${path}`, { headers: { accept: "application/json" } });
+  const res = await fetch(`${IGNITE_API_BASE}${path}`, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`Ignite ${path} answered ${res.status}`);
   return res.json();
 }
@@ -61,7 +72,12 @@ async function getJson(path: string): Promise<unknown> {
 /** A dollar-quoted LAX market that actually traded, from the ticker list. */
 function fromTickers(tickers: unknown): LaxPrice | null {
   if (!Array.isArray(tickers)) return null;
-  for (const t of tickers) {
+  // Sorted for the same reason fromQuietBooks sorts: the venue does not promise an order, and an
+  // answer that depends on it means two readers can see two prices for the same moment.
+  const rows = [...(tickers as Record<string, unknown>[])].sort((a, b) =>
+    String(a.ticker_id ?? "").localeCompare(String(b.ticker_id ?? "")),
+  );
+  for (const t of rows) {
     const row = t as Record<string, unknown>;
     const last = positive(row.last_price);
     if (last === null) continue;
@@ -128,7 +144,11 @@ export async function fetchLaxPrice(): Promise<LaxPrice> {
   inFlight = (async (): Promise<LaxPrice> => {
     try {
       const traded = fromTickers(await getJson("/v1/market-data/tickers"));
-      const price = traded ?? (await fromQuietBooks()) ?? pegPrice();
+      const price = traded ?? (await fromQuietBooks());
+      // Only a real price is cached. Reaching the venue and finding nothing quotable is as
+      // temporary as not reaching it at all, and the catch below already refuses to pin the peg
+      // for five minutes; caching it here would have done exactly that by another route.
+      if (price === null) return pegPrice();
       cached = { at: Date.now(), price };
       return price;
     } catch {
