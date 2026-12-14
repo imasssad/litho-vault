@@ -12,11 +12,12 @@ import {
   formatWeiAsFiat,
   getDisplayCurrency,
   initDisplayCurrency,
+  initMarketPrices,
   lithoFromWei,
   priceBasis,
   subscribeFx,
 } from "../src/fx";
-import { LAX_PEG_USD, __resetLaxPriceForTests } from "../src/lax-price";
+import { LAX_PEG_USD, __resetLaxPriceForTests } from "../src/market-price";
 
 /** A localStorage good enough for the engine, since jsdom is not configured for these tests. */
 function memoryStorage(): Storage {
@@ -173,10 +174,38 @@ describe("turning a wei balance into money", () => {
     expect(lithoFromWei(wei)).toBe(12_345_678.9);
   });
 
-  it("matches the configured rate", () => {
+  it("falls back to the TGE price when no market price has been fetched", () => {
+    // LITHO used to be a hardcoded 8.82 and this asserted that figure outright. It is a market
+    // price now, so what a test with no network can pin is the FALLBACK -- and it is derived from
+    // the constant rather than written out, because a literal here is exactly what went stale:
+    // 8.82 against a market at 6.8054 overstated every treasury in the app by about 30%.
     expect(formatWeiAsFiat(10n ** 18n)).toBe(`$${LITHO_USD.toFixed(2)}`);
     // The dashboard figure from a real vault list: 305.194 LITHO.
-    expect(formatWeiAsFiat(305_194_000_000_000_000_000n)).toBe("$2,691.81");
+    const expected = (305.194 * LITHO_USD).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    expect(formatWeiAsFiat(305_194_000_000_000_000_000n)).toBe(`$${expected}`);
+  });
+
+  it("uses the market price once one has been fetched, not the fallback", () => {
+    // The point of the change: a quoted venue has to move every fiat figure in the app.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify([{ ticker_id: "LITHO_USDC", base_currency: "LITHO", target_currency: "USDC", last_price: "6.8054" }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
+
+    // Before the fetch: the floor.
+    expect(formatWeiAsFiat(10n ** 18n)).toBe(`$${LITHO_USD.toFixed(2)}`);
+    return initMarketPrices().then(() => {
+      expect(formatWeiAsFiat(10n ** 18n)).toBe("$6.81");
+      // 2,013 LITHO -- the vault that read $17,754.66 at the old constant.
+      expect(formatWeiAsFiat(2013n * 10n ** 18n)).toBe("$13,699.27");
+      expect(priceBasis()).toContain("LITHO_USDC");
+      expect(priceBasis()).not.toContain("not a live market price");
+    });
   });
 
   it("handles zero and sub-unit amounts without blowing up", () => {

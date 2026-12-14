@@ -1,5 +1,8 @@
 /**
- * What one LAX is worth in USD, from Ignite's own order book.
+ * What a Lithosphere asset is worth in USD, from Ignite's own order book.
+ *
+ * Two assets use this: LAX, the Lithic token a vault can hold, and LITHO, the native currency
+ * every fiat figure in the app rests on. Both were numbers typed into fx.ts and both drifted.
  *
  * LAX used to be a number typed into fx.ts (1.001, the contractual peg). It is traded, so the
  * peg and the market drift apart: on 2026-12-13 the book said 1.0044, four tenths of a percent
@@ -43,8 +46,9 @@ export interface LaxPrice {
   market: string | null;
 }
 
-let cached: { at: number; price: LaxPrice } | null = null;
-let inFlight: Promise<LaxPrice> | null = null;
+/** Per-symbol, because two assets are priced here and one must not serve the other's number. */
+const cached = new Map<string, { at: number; price: LaxPrice }>();
+const inFlight = new Map<string, Promise<LaxPrice>>();
 
 const positive = (v: unknown): number | null => {
   if (typeof v !== "string" || !v.trim()) return null;
@@ -69,8 +73,8 @@ async function getJson(path: string): Promise<unknown> {
   return res.json();
 }
 
-/** A dollar-quoted LAX market that actually traded, from the ticker list. */
-function fromTickers(tickers: unknown): LaxPrice | null {
+/** A dollar-quoted market in `symbol` that actually traded, from the ticker list. */
+function fromTickers(tickers: unknown, symbol: string): LaxPrice | null {
   if (!Array.isArray(tickers)) return null;
   // Sorted for the same reason fromQuietBooks sorts: the venue does not promise an order, and an
   // answer that depends on it means two readers can see two prices for the same moment.
@@ -85,15 +89,15 @@ function fromTickers(tickers: unknown): LaxPrice | null {
     const target = String(row.target_currency ?? "");
     const market = String(row.ticker_id ?? "");
     // LAX_USDC: one LAX buys `last` USDC.
-    if (base === "LAX" && ANCHORS.has(target)) return { usd: last, source: "market", market };
+    if (base === symbol && ANCHORS.has(target)) return { usd: last, source: "market", market };
     // USDT_LAX: one USDT buys `last` LAX, so one LAX is 1 / last.
-    if (target === "LAX" && ANCHORS.has(base)) return { usd: 1 / last, source: "market", market };
+    if (target === symbol && ANCHORS.has(base)) return { usd: 1 / last, source: "market", market };
   }
   return null;
 }
 
-/** The mid of a resting book, for a dollar-quoted LAX market that has not traded today. */
-async function fromQuietBooks(): Promise<LaxPrice | null> {
+/** The mid of a resting book, for a dollar-quoted `symbol` market that has not traded today. */
+async function fromQuietBooks(symbol: string): Promise<LaxPrice | null> {
   const pairs = await getJson("/v1/market-data/pairs");
   if (!Array.isArray(pairs)) return null;
 
@@ -101,7 +105,7 @@ async function fromQuietBooks(): Promise<LaxPrice | null> {
     .filter((p) => {
       const base = String(p.base_currency ?? "");
       const target = String(p.target_currency ?? "");
-      return (base === "LAX" && ANCHORS.has(target)) || (target === "LAX" && ANCHORS.has(base));
+      return (base === symbol && ANCHORS.has(target)) || (target === symbol && ANCHORS.has(base));
     })
     // Deterministic, so the answer never depends on the order the API served them.
     .sort((a, b) => String(a.ticker_id).localeCompare(String(b.ticker_id)));
@@ -122,7 +126,7 @@ async function fromQuietBooks(): Promise<LaxPrice | null> {
       const mid = bid !== null && ask !== null ? (bid + ask) / 2 : (bid ?? ask)!;
       if (!Number.isFinite(mid) || mid <= 0) continue;
       const base = String(pair.base_currency ?? "");
-      return { usd: base === "LAX" ? mid : 1 / mid, source: "book", market };
+      return { usd: base === symbol ? mid : 1 / mid, source: "book", market };
     } catch {
       /* try the next book */
     }
@@ -130,42 +134,71 @@ async function fromQuietBooks(): Promise<LaxPrice | null> {
   return null;
 }
 
-/** The peg, as a price. Never "no price": this app had a number before and still should. */
-export const pegPrice = (): LaxPrice => ({ usd: LAX_PEG_USD, source: "peg", market: null });
+/** The fallback, as a price. Never "no price": this app had a number before and still should. */
+const fallbackPrice = (usd: number): LaxPrice => ({ usd, source: "peg", market: null });
+
+/** LAX's contractual peg, as a price. */
+export const pegPrice = (): LaxPrice => fallbackPrice(LAX_PEG_USD);
 
 /**
- * One LAX in USD. Cached for five minutes, and concurrent callers share one request so a screen
- * with several LAX rows does not open several books.
+ * One unit of `symbol` in USD. Cached for five minutes per symbol, and concurrent callers share
+ * one request so a screen with several rows of the same asset does not open several books.
+ *
+ * `fallback` is what this resolves to when the venue cannot be reached or quotes nothing usable.
+ * It is never cached: reaching the venue and finding nothing is as temporary as not reaching it,
+ * and pinning a fallback for five minutes is the bug the success path below was fixed for.
  */
-export async function fetchLaxPrice(): Promise<LaxPrice> {
-  if (cached && Date.now() - cached.at < TTL_MS) return cached.price;
-  if (inFlight) return inFlight;
+async function fetchPrice(symbol: string, fallback: number): Promise<LaxPrice> {
+  const hit = cached.get(symbol);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.price;
+  const running = inFlight.get(symbol);
+  if (running) return running;
 
-  inFlight = (async (): Promise<LaxPrice> => {
+  const request = (async (): Promise<LaxPrice> => {
     try {
-      const traded = fromTickers(await getJson("/v1/market-data/tickers"));
-      const price = traded ?? (await fromQuietBooks());
-      // Only a real price is cached. Reaching the venue and finding nothing quotable is as
-      // temporary as not reaching it at all, and the catch below already refuses to pin the peg
-      // for five minutes; caching it here would have done exactly that by another route.
-      if (price === null) return pegPrice();
-      cached = { at: Date.now(), price };
+      const traded = fromTickers(await getJson("/v1/market-data/tickers"), symbol);
+      const price = traded ?? (await fromQuietBooks(symbol));
+      if (price === null) return fallbackPrice(fallback);
+      cached.set(symbol, { at: Date.now(), price });
       return price;
     } catch {
-      // Unreachable venue: the peg is what this app assumed before, so it is what it falls to.
-      // Not cached, so the next render tries again rather than pinning the peg for five minutes.
-      return pegPrice();
+      return fallbackPrice(fallback);
     } finally {
-      inFlight = null;
+      inFlight.delete(symbol);
     }
   })();
-  return inFlight;
+  inFlight.set(symbol, request);
+  return request;
 }
 
-/** The last price fetched, or the peg if none has been. Synchronous, for render paths. */
-export function laxPriceNow(): LaxPrice {
-  return cached && Date.now() - cached.at < TTL_MS ? cached.price : pegPrice();
+/** The last price fetched for `symbol`, or its fallback. Synchronous, for render paths. */
+function priceNow(symbol: string, fallback: number): LaxPrice {
+  const hit = cached.get(symbol);
+  return hit && Date.now() - hit.at < TTL_MS ? hit.price : fallbackPrice(fallback);
 }
+
+/** One LAX in USD. Falls back to the contractual peg. */
+export const fetchLaxPrice = (): Promise<LaxPrice> => fetchPrice("LAX", LAX_PEG_USD);
+
+/** The last LAX price fetched, or the peg if none has been. Synchronous, for render paths. */
+export const laxPriceNow = (): LaxPrice => priceNow("LAX", LAX_PEG_USD);
+
+/**
+ * What one LITHO was worth at the token generation event, and the floor this falls back to when
+ * Ignite cannot be reached.
+ *
+ * It replaces a hardcoded 8.82 that every fiat figure in the app rested on. LITHO is traded, and
+ * by 2026-12-13 Ignite's books had it at $6.8054 — 8.82 overstated a treasury by 29.6%, which on
+ * a 2,013 LITHO vault is $17,755 shown against $13,699 held. A constant cannot track a market, so
+ * the number below is only the offline floor now; priceBasis() says which of the two is in play.
+ */
+export const LITHO_TGE_USD = 6.8;
+
+/** One LITHO in USD, from Ignite. Falls back to the TGE price. */
+export const fetchLithoPrice = (): Promise<LaxPrice> => fetchPrice("LITHO", LITHO_TGE_USD);
+
+/** The last LITHO price fetched, or the TGE price if none has been. Synchronous, for render. */
+export const lithoPriceNow = (): LaxPrice => priceNow("LITHO", LITHO_TGE_USD);
 
 /** Where the LAX figure came from, in one line, to sit beside it. */
 export function laxPriceBasis(price: LaxPrice): string {
@@ -178,6 +211,6 @@ export function laxPriceBasis(price: LaxPrice): string {
 
 /** Test seam — drops the cache so a test can control what the next call sees. */
 export function __resetLaxPriceForTests(): void {
-  cached = null;
-  inFlight = null;
+  cached.clear();
+  inFlight.clear();
 }

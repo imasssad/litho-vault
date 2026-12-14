@@ -122,7 +122,7 @@ export async function injectWallet(page: Page, opts: InjectOptions) {
 export async function signerPage(browser: Browser, index: number, path = "/") {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await stubLaxPrice(page);
+  await stubPrices(page);
   await injectWallet(page, { account: addressOf(index) });
   await page.goto(`/app#${path}`);
   await connect(page);
@@ -130,34 +130,44 @@ export async function signerPage(browser: Browser, index: number, path = "/") {
 }
 
 /**
- * What Ignite answers when the app asks what one LAX is worth.
+ * What Ignite answers when the app asks what an asset is worth.
  *
- * Every signer page gets this, because without it these specs price LAX from the real venue: the
- * figures would then depend on the market at the moment the suite ran and on whether the runner
- * can reach api.ignite.trade at all — the same run passing in CI and failing on a laptop. The
- * default is an unreachable venue, which resolves to the contractual peg; that is the assumption
- * every fiat figure in these specs was written against.
+ * Every signer page gets this, because without it these specs price LAX **and LITHO** from the
+ * real venue: the figures would then depend on the market at the moment the suite ran and on
+ * whether the runner can reach api.ignite.trade at all — the same run passing in CI and failing
+ * on a laptop. Since LITHO is what every fiat figure in the app rests on, an unstubbed run would
+ * make almost every dollar assertion in this suite float.
  *
- * Pass a number to price it from a market instead. Deliberately nowhere near the peg, so a
- * regression that quietly falls back to it shows up as a different figure rather than as a
- * rounding difference.
+ * The default is an unreachable venue, so each asset resolves to its own fallback: LAX to its
+ * contractual peg of $1.001, LITHO to its TGE price of $6.80. Those are the assumptions the
+ * figures in these specs are written against.
+ *
+ * Pass prices to quote from a market instead — deliberately nowhere near the fallbacks, so a
+ * regression that quietly falls back shows up as a different figure, not a rounding difference.
  *
  * The request only reaches this handler because apps/web/csp.ts allows the host: a CSP that
  * refused it would be blocked in the page, before Playwright's routing.
  */
-export async function stubLaxPrice(page: Page, usd: number | "unreachable" = "unreachable") {
+export async function stubPrices(page: Page, prices: { lax?: number; litho?: number } = {}) {
+  const quotes = Object.entries(prices).filter(([, usd]) => typeof usd === "number");
   await page.route(/^https:\/\/api\.ignite\.trade\//, async (route) => {
-    if (usd === "unreachable") return route.abort("connectionrefused");
+    if (quotes.length === 0) return route.abort("connectionrefused");
     if (route.request().url().includes("/v1/market-data/tickers")) {
       return route.fulfill({
         contentType: "application/json",
-        body: JSON.stringify([
-          { ticker_id: "LAX_USDC", base_currency: "LAX", target_currency: "USDC", last_price: String(usd) },
-        ]),
+        body: JSON.stringify(
+          quotes.map(([symbol, usd]) => ({
+            ticker_id: `${symbol.toUpperCase()}_USDC`,
+            base_currency: symbol.toUpperCase(),
+            target_currency: "USDC",
+            last_price: String(usd),
+          })),
+        ),
       });
     }
-    // Anything else the pricer reaches for (the pairs list, a book) answers empty: the ticker
-    // above is enough, and an unstubbed route would go to the real venue.
+    // Anything else the pricer reaches for (the pairs list, a book) answers empty: the tickers
+    // above are enough, and an unstubbed route would go to the real venue. An asset not quoted
+    // here therefore falls back, which is what a venue that does not list it would produce.
     return route.fulfill({ contentType: "application/json", body: "[]" });
   });
 }

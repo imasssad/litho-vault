@@ -1,5 +1,6 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
-import { VaultAppProvider, accountProblem, initDisplayCurrency, refreshAccounts, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
+import { VaultAppProvider, accountProblem, initDisplayCurrency,
+  initMarketPrices, refreshAccounts, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
 import { ensureChain, parseAddress, parseChainId, shortAccount, toLithoAddress, type VaultSnapshot } from "@litho-vault/sdk";
 import { Button, Loading, TxLink } from "./components/common";
 import { ConnectDialog, useAutoReconnect } from "./connect/ConnectDialog";
@@ -393,6 +394,10 @@ export function LithoVaultApp({ config, store, platform }: { config: AppConfig; 
   // numbers at the wrong rate.
   useEffect(() => {
     void initDisplayCurrency();
+    // LITHO's price is read synchronously by every fiat figure, so it has to be in the cache
+    // rather than awaited at each call site. This fills it and repaints; until it lands the app
+    // shows the TGE floor and priceBasis() says so.
+    void initMarketPrices();
   }, []);
   return (
     <VaultAppProvider config={config} store={store}>

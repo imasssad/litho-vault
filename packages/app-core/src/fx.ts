@@ -11,13 +11,13 @@
  * made-up rate is worse than one that says it is showing dollars.
  */
 
-import { fetchLaxPrice } from "./lax-price";
+import { fetchLaxPrice, fetchLithoPrice, LITHO_TGE_USD, lithoPriceNow } from "./market-price";
 
 export const FX_CURRENCIES = ["USD", "EUR", "GBP", "JPY", "BTC", "LAX"] as const;
 export type DisplayCurrency = (typeof FX_CURRENCIES)[number];
 
 /**
- * What one LAX is worth in USD lives in lax-price.ts now.
+ * What one LAX is worth in USD lives in market-price.ts now.
  *
  * It was a fixed peg typed in here (1.001). LAX is traded, and the peg and the book drift: Ignite
  * said 1.0044 on 2026-12-13. The live price leads and the peg is the floor, so this file asks for
@@ -27,13 +27,26 @@ export type DisplayCurrency = (typeof FX_CURRENCIES)[number];
  */
 
 /**
- * What one LITHO is worth in USD.
+ * What one LITHO is worth in USD, right now.
  *
- * A configured constant, NOT a market feed: it mirrors HARD_PRICES.LITHO in Thanos Wallet, where
- * it is recorded as the client-set placeholder until an oracle lands. Every fiat figure in this
- * app rests on it, so it is exported and labelled rather than buried: see priceBasis().
+ * This was a hardcoded 8.82 -- "the client-set placeholder until an oracle lands", mirroring
+ * HARD_PRICES.LITHO in Thanos Wallet. The oracle is here: LITHO is traded, and on 2026-12-13
+ * Ignite's books had it at $6.8054. The placeholder overstated every treasury in the app by
+ * 29.6%, which on a 2,013 LITHO vault read $17,755 against $13,699 actually held.
+ *
+ * Synchronous because every fiat figure in the app is rendered synchronously. It reads whatever
+ * the last fetch left behind (initMarketPrices on boot, refreshed per TTL), and falls back to the
+ * TGE price when nothing has been fetched or Ignite cannot be reached. priceBasis() says which.
  */
-export const LITHO_USD = 8.82;
+export function lithoUsd(): number {
+  return lithoPriceNow().usd;
+}
+
+/**
+ * The offline floor, kept exported because callers that must not depend on a network read still
+ * need a number. NOT the live price -- call lithoUsd() for that.
+ */
+export const LITHO_USD = LITHO_TGE_USD;
 
 const PREF_KEY = "lithovault.pref.currency";
 const CACHE_KEY = "lithovault.fx.rates.v1";
@@ -71,6 +84,17 @@ export function getDisplayCurrency(): DisplayCurrency {
   return _code;
 }
 
+/** Tell every view to re-read what it renders: the currency changed, or a price arrived. */
+function notifyFx(): void {
+  for (const fn of _subs) {
+    try {
+      fn();
+    } catch {
+      /* a subscriber's failure is not this engine's problem */
+    }
+  }
+}
+
 /** Subscribe to currency changes; returns an unsubscribe. */
 export function subscribeFx(fn: () => void): () => void {
   _subs.add(fn);
@@ -103,7 +127,7 @@ export function formatFiat(nUsd: number): string {
 
 /** A LITHO amount (whole LITHO, as a decimal number) formatted in the active currency. */
 export function formatLithoAsFiat(litho: number): string {
-  return formatFiat((Number.isFinite(litho) ? litho : 0) * LITHO_USD);
+  return formatFiat((Number.isFinite(litho) ? litho : 0) * lithoUsd());
 }
 
 /**
@@ -129,7 +153,7 @@ export function formatWeiAsFiat(wei: bigint): string {
 /**
  * A priced Lithic holding in USD, or null when nothing can price it.
  *
- * Only LAX has a feed (lax-price.ts). Any other Lithic token returns null so the UI can say "no
+ * Only LAX has a feed (market-price.ts). Any other Lithic token returns null so the UI can say "no
  * price feed" rather than print a zero, which reads as "this is worth nothing".
  *
  * Structurally typed on purpose: LithicHolding lives in hooks.ts, which pulls in React, and this
@@ -157,7 +181,7 @@ export function vaultTotalUsd(
   laxUsd: number | null | undefined,
 ): number {
   return (
-    lithoFromWei(balanceWei) * LITHO_USD
+    lithoFromWei(balanceWei) * lithoUsd()
     + holdings.reduce((sum, h) => sum + (lithicHoldingUsd(h, laxUsd) ?? 0), 0)
   );
 }
@@ -168,7 +192,14 @@ export function vaultTotalUsd(
  * letting a placeholder read as a valuation.
  */
 export function priceBasis(): string {
-  const base = `LITHO at a configured rate of $${LITHO_USD.toFixed(2)}, not a live market price`;
+  const price = lithoPriceNow();
+  // Two different claims, and the UI must not make the stronger one on the weaker footing. A
+  // configured rate is a placeholder; a book is a market. This line is the only thing telling a
+  // reader which number sits under a treasury total, so it names the market when there is one.
+  const base =
+    price.source === "peg"
+      ? `LITHO at its TGE price of $${LITHO_TGE_USD.toFixed(2)}, not a live market price. Ignite could not be reached`
+      : `LITHO at $${price.usd.toFixed(4)}, from ${price.source === "book" ? "the resting book on" : "the last trade on"} Ignite's ${price.market} market`;
   return _code === "USD" ? `${base}.` : `${base}, converted to ${_code}.`;
 }
 
@@ -260,17 +291,24 @@ export async function applyDisplayCurrency(code: DisplayCurrency): Promise<Displ
   } catch {
     /* best-effort */
   }
-  for (const fn of _subs) {
-    try {
-      fn();
-    } catch {
-      /* a subscriber's failure is not this engine's problem */
-    }
-  }
+  notifyFx();
   return _code;
 }
 
 /** Boot: restore the persisted preference and activate it. */
+/**
+ * Fetch the prices every fiat figure rests on, then tell the views so they repaint.
+ *
+ * LITHO's price is read synchronously all over the app, so something has to put it in the cache
+ * before the first render settles; this is that something. Failure is silent on purpose -- each
+ * price falls back on its own, and a dashboard that refuses to render because a market is down is
+ * worse than one showing the floor and saying so.
+ */
+export async function initMarketPrices(): Promise<void> {
+  await Promise.allSettled([fetchLithoPrice(), fetchLaxPrice()]);
+  notifyFx();
+}
+
 export async function initDisplayCurrency(): Promise<DisplayCurrency> {
   try {
     const saved = storage()?.getItem(PREF_KEY) as DisplayCurrency | null;

@@ -1,5 +1,5 @@
 /**
- * The host packages/app-core/src/lax-price.ts reads LAX prices from. Spelled out here rather
+ * The host packages/app-core/src/market-price.ts reads LAX prices from. Spelled out here rather
  * than imported because the desktop and extension builds write their own CSP from plain .mjs
  * scripts and cannot import app-core; test/csp.test.ts checks all of them still agree with it.
  */
@@ -33,7 +33,7 @@ export function contentSecurityPolicy(env: Record<string, string | undefined>) {
     // Ignite's public market-data host: what one LAX is worth, for the Lithic balances this app
     // already shows. Same shape of exception as Coinbase above, and listed for the same reason.
     // Keyless and read-only; the request carries a market symbol and nothing else -- no address,
-    // no vault, no proposal. packages/app-core/src/lax-price.ts falls back to the contractual peg
+    // no vault, no proposal. packages/app-core/src/market-price.ts falls back to the contractual peg
     // when the host cannot be reached, so blocking it prices LAX slightly wrong rather than
     // breaking the app. Only the market-data routes are used: Ignite's trading routes are
     // region-checked and would make the number depend on where the reader is sitting.

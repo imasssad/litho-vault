@@ -370,8 +370,8 @@ test.describe("Litho Vault main flows", () => {
     await bob.waitForURL(new RegExp(`#/v/${toLithoAddress(vault)}`));
     await bob.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
     // The headline is the total in the display currency, with the on-chain amount beneath it:
-    // 2 LITHO at the configured $8.82 rate.
-    await expect(bob.getByTestId("dashboard-total")).toHaveText("$17.64");
+    // 2 LITHO at the $6.80 TGE fallback (signerPage stubs Ignite unreachable by default).
+    await expect(bob.getByTestId("dashboard-total")).toHaveText("$13.60");
     await expect(bob.getByTestId("dashboard-total-native")).toHaveText("2 LITHO");
     await expect(bob.getByTestId("dashboard-waiting-count")).toHaveText("1");
     await expect(bob.getByTestId("dashboard-waiting")).toContainText("Ops vault · proposal #1");
@@ -385,7 +385,7 @@ test.describe("Litho Vault main flows", () => {
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 1, "Currency vault");
     await fund(vault, "2");
     await alice.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
-    await expect(alice.getByTestId("dashboard-total")).toHaveText("$17.64");
+    await expect(alice.getByTestId("dashboard-total")).toHaveText("$13.60");
 
     await alice.goto("/app#/settings");
     // The app's own dropdown, not a native one (the CSP refuses the inline styles Radix-based
@@ -396,19 +396,19 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("currency-hint")).toContainText("not a live market price");
 
     await alice.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
-    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6017.62");
+    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6013.59");
     // The on-chain amount is unchanged by a display setting, and still shown.
     await expect(alice.getByTestId("dashboard-total-native")).toHaveText("2 LITHO");
 
     // The pick is remembered, so a reload does not quietly revert to dollars.
     await alice.reload();
-    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6017.62");
+    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6013.59");
 
     // The same setting reaches the vault's own header and its asset list, not just the dashboard.
     await alice.getByTestId("vault-list").getByRole("link", { name: "Currency vault" }).click();
-    await expect(alice.getByTestId("vault-header-balance")).toHaveText("\u2c6017.62");
+    await expect(alice.getByTestId("vault-header-balance")).toHaveText("\u2c6013.59");
     await expect(alice.getByTestId("vault-header-balance-native")).toHaveText("2 LITHO");
-    await expect(alice.getByTestId("balance-total")).toHaveText("\u2c6017.62");
+    await expect(alice.getByTestId("balance-total")).toHaveText("\u2c6013.59");
     // Safe-style asset row: what it is, how much of it, and what that is worth.
     await expect(alice.getByTestId("asset-list")).toContainText("LITHO");
     await expect(alice.getByTestId("balance")).toContainText("2 LITHO");

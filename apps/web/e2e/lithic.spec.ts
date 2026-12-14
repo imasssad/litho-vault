@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { Contract, JsonRpcProvider, Wallet, parseUnits } from "ethers";
-import { createVaultViaUi, fund, signerPage, stubLaxPrice } from "./fixtures";
+import { createVaultViaUi, fund, signerPage, stubPrices } from "./fixtures";
 
 /**
  * The Lithic balance row, rendered by the app against a gateway.
@@ -46,7 +46,7 @@ test("a Lithic holding is shown as a balance, not as a priced asset worth nothin
   const alice = await signerPage(browser, 1);
   // A venue that quotes, at a price far enough from the 1.001 peg that falling back to the peg
   // could never be mistaken for this.
-  await stubLaxPrice(alice, 2);
+  await stubPrices(alice, { lax: 2 });
   const vault = await createVaultViaUi(alice, [1, 2], 2, "Lithic treasury");
   await fund(vault, "5");
   await creditLax(vault, "250.5");
@@ -75,11 +75,11 @@ test("a Lithic holding is shown as a balance, not as a priced asset worth nothin
   await expect(alice.getByTestId("lithic-no-price")).toHaveCount(0);
   await expect(row).not.toContainText(/(^|[^.\d])0\.00(?!\d)/);
 
-  // 5 LITHO at the configured $8.82 plus 250.5 LAX at $2.00. The headline has to carry both, and
-  // the vault header above it has to agree: they were separate arithmetic and showed $44.10 and
-  // $545.10 for the same vault on the same screen.
-  await expect(alice.getByTestId("balance-total")).toHaveText("$545.10");
-  await expect(alice.getByTestId("vault-header-balance")).toHaveText("$545.10");
+  // 5 LITHO at the $6.80 TGE fallback plus 250.5 LAX at $2.00. The headline has to carry both,
+  // and the vault header above it has to agree: they were separate arithmetic and showed one
+  // figure at the top of the page and another immediately below it.
+  await expect(alice.getByTestId("balance-total")).toHaveText("$535.00");
+  await expect(alice.getByTestId("vault-header-balance")).toHaveText("$535.00");
 
   // Nothing is excluded from that total, so the note saying something is must stay away.
   await expect(alice.getByTestId("lithic-excluded-note")).toHaveCount(0);
@@ -120,13 +120,36 @@ test("an unreachable venue prices LAX at the peg and says the total excludes not
   await alice.goto(`/app#/v/${vault}`);
   await alice.reload();
 
-  // 250.5 LAX at the 1.001 peg, and 5 LITHO at $8.82 on top of it.
+  // 250.5 LAX at the 1.001 peg, and 5 LITHO at the $6.80 TGE price on top of it.
   await expect(alice.getByTestId("lithic-value")).toHaveText("$250.75");
-  await expect(alice.getByTestId("balance-total")).toHaveText("$294.85");
-  await expect(alice.getByTestId("vault-header-balance")).toHaveText("$294.85");
+  await expect(alice.getByTestId("balance-total")).toHaveText("$284.75");
+  await expect(alice.getByTestId("vault-header-balance")).toHaveText("$284.75");
   // It IS priced, at the peg, so neither the no-feed line nor the excluded note belongs here.
   await expect(alice.getByTestId("lithic-no-price")).toHaveCount(0);
   await expect(alice.getByTestId("lithic-excluded-note")).toHaveCount(0);
+
+  await alice.close();
+});
+
+test("LITHO is priced from Ignite, not from the old hardcoded rate", async ({ browser }) => {
+  // The defect: LITHO was a constant 8.82 while the market had it at 6.8054, so every treasury
+  // figure in the app -- the dashboard, the vault header, the balance card -- ran about 30% high.
+  // A quoted venue has to move all of them, so this prices LITHO at a figure that is neither the
+  // old constant nor the TGE fallback, and checks the number actually follows it.
+  const alice = await signerPage(browser, 1);
+  await stubPrices(alice, { litho: 10 });
+  const vault = await createVaultViaUi(alice, [1, 2], 2, "Priced treasury");
+  await fund(vault, "3");
+
+  await alice.goto(`/app#/v/${vault}`);
+  await alice.reload();
+
+  // 3 LITHO at $10.00. At the old constant this read $26.46, at the fallback $20.40.
+  await expect(alice.getByTestId("balance-total")).toHaveText("$30.00");
+  await expect(alice.getByTestId("vault-header-balance")).toHaveText("$30.00");
+
+  // ...and the basis line has to say it is a market now, not "a configured rate".
+  await expect(alice.getByTestId("balance-total")).toHaveAttribute("title", /from the last trade on|from the resting book on/);
 
   await alice.close();
 });
