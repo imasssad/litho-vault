@@ -66,8 +66,22 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
 
   useEffect(() => {
     cancelled.current = false;
-    // Sign-in is Thanos Wallet only: other extensions are not offered.
-    const stop = platform.injected ? watchWallets((w) => !cancelled.current && setWallets(w.filter(isThanosWallet))) : undefined;
+    // Every wallet the browser announces is offered. Thanos Wallet is listed first because it is
+    // the one that knows Lithosphere already; the rest are ordered by name so the list does not
+    // reshuffle as extensions announce themselves at different moments. Nothing is filtered out:
+    // what protects the choice is the warnings on each entry (duplicate rdns, a name that does not
+    // match the identifier, hidden characters), not a shorter list.
+    const stop = platform.injected
+      ? watchWallets((w) => {
+          if (cancelled.current) return;
+          setWallets(
+            [...w].sort((a, b) => {
+              const rank = (x: typeof a) => (isThanosWallet(x) ? 0 : 1);
+              return rank(a) - rank(b) || a.info.name.localeCompare(b.info.name);
+            }),
+          );
+        })
+      : undefined;
     return () => {
       cancelled.current = true;
       stop?.();
@@ -155,8 +169,8 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
         <div className="connect-options">
           {platform.injected && (
             <>
-              <h3>Thanos Wallet</h3>
-              {wallets === null && <p className="muted">Looking for Thanos Wallet…</p>}
+              <h3>Browser wallet</h3>
+              {wallets === null && <p className="muted">Looking for wallets…</p>}
               {wallets?.length === 0 && phone && (
                 <p className="muted" data-testid="no-wallet-phone">
                   On a phone, Litho Vault connects to the Thanos Wallet app (iOS and Android): tap <strong>Thanos Wallet app</strong> below and approve in the app.
@@ -164,7 +178,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
               )}
               {wallets?.length === 0 && !phone && (
                 <div className="wallet-missing" data-testid="no-wallet">
-                  <p className="muted">Thanos Wallet was not found in this browser. Litho Vault signs in with Thanos Wallet only.</p>
+                  <p className="muted">No wallet was found in this browser.</p>
                   {walletScriptBlocked() ? (
                     <p className="warning warning-danger">
                       This page's security policy blocked a script from a browser extension. Your wallet may inject itself in a way this page does not allow; update the
@@ -186,7 +200,10 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
                 </div>
               )}
               {(wallets?.length ?? 0) > 0 && (
-                <p className="field-hint">Any extension can claim to be Thanos Wallet, so check the warnings below before connecting.</p>
+                <p className="field-hint">
+                  Any extension can claim to be any wallet, so check the warnings below before connecting. A wallet that does not know Lithosphere will be
+                  asked to add it as soon as it connects.
+                </p>
               )}
               <ul className="wallet-list">
                 {wallets?.map((w) => (
@@ -278,7 +295,7 @@ export function useAutoReconnect(platform: PlatformOptions) {
       const last = await loadLastWallet(store);
       if (!last) return;
       if (last.kind === "injected" && platform.injected) {
-        const restored = await reconnectInjected((await discoverWallets()).filter(isThanosWallet), last.rdns, config.chain);
+        const restored = await reconnectInjected(await discoverWallets(), last.rdns, config.chain);
         if (restored) setSession(restored);
       } else if (last.kind === "walletconnect" && platform.walletConnect && config.walletConnectProjectId) {
         try {

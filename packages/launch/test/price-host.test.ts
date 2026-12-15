@@ -1,6 +1,7 @@
-// Every surface's network allowlist has to name the host packages/app-core/src/lax-price.ts
-// actually calls, or LAX prices are blocked by CSP and the screens fall back to the peg while
-// saying nothing. Four lists have to agree and none can import the others: the web CSP is a .ts
+// Every surface's network allowlist has to name the host packages/app-core/src/market-price.ts
+// actually calls, or prices are blocked by CSP and the screens fall back while saying nothing.
+// That now covers LITHO as well as LAX, so a drift here mis-states every treasury figure in the
+// app, not just a Lithic row. Four lists have to agree and none can import the others: the web CSP is a .ts
 // module, the desktop and extension builds write theirs from plain .mjs scripts, and the price
 // host lives in app-core. So the host is spelled out in each, and this is what notices when one
 // of them drifts.
@@ -19,9 +20,9 @@ const read = (p: string) => readFileSync(path.join(REPO_ROOT, p), "utf8");
 
 /** The host as app-core states it, read from source: nothing here may import app-core. */
 function priceHostInAppCore(): string {
-  const src = read("packages/app-core/src/lax-price.ts");
+  const src = read("packages/app-core/src/market-price.ts");
   const m = src.match(/export const IGNITE_API_BASE = "([^"]+)"/);
-  expect(m, "lax-price.ts no longer exports IGNITE_API_BASE as a literal").toBeTruthy();
+  expect(m, "market-price.ts no longer exports IGNITE_API_BASE as a literal").toBeTruthy();
   return new URL(m![1]!).origin;
 }
 

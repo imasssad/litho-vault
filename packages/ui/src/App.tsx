@@ -1,6 +1,7 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
-import { VaultAppProvider, accountProblem, initDisplayCurrency, refreshAccounts, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
-import { parseAddress, parseChainId, shortAccount, toLithoAddress, type VaultSnapshot } from "@litho-vault/sdk";
+import { VaultAppProvider, accountProblem, initDisplayCurrency,
+  initMarketPrices, refreshAccounts, saveLastWallet, syncAccounts, useApp, type AppConfig, type KeyValueStore, type Notice } from "@litho-vault/app-core";
+import { ensureChain, parseAddress, parseChainId, shortAccount, toLithoAddress, type VaultSnapshot } from "@litho-vault/sdk";
 import { Button, Loading, TxLink } from "./components/common";
 import { ConnectDialog, useAutoReconnect } from "./connect/ConnectDialog";
 import type { PlatformOptions } from "./platform";
@@ -34,7 +35,26 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
   const [open, setOpen] = useState(false);
   useAutoReconnect(platform);
   const [chainOk, setChainOk] = useState(true);
+  const [addingChain, setAddingChain] = useState(false);
   const accountEvents = useRef(0);
+
+  /**
+   * Offer Lithosphere to the connected wallet, with the chain's own metadata.
+   *
+   * Sign-in accepts any browser wallet, and most have never heard of chain 9005, so this is the
+   * way back from a wrong network: connecting no longer fails on it, which would leave someone
+   * signed out with nothing to act on. A refusal leaves the prompt in place rather than clearing
+   * it, because nothing can be signed until the wallet is actually on the chain.
+   */
+  const addLithosphereNetwork = () => {
+    const provider = session?.provider;
+    if (!provider || addingChain) return;
+    setAddingChain(true);
+    void ensureChain(provider, config.chain)
+      .then(() => setChainOk(true))
+      .catch(() => undefined)
+      .finally(() => setAddingChain(false));
+  };
 
   useEffect(() => {
     const provider = session?.provider;
@@ -102,7 +122,20 @@ function WalletButton({ platform }: { platform: PlatformOptions }) {
 
   return (
     <div className="wallet">
-      {session?.address && !chainOk && <span className="badge badge-danger">Wallet on wrong network</span>}
+      {/* A prompt, not a label. This used to be a dead badge that named the problem and left the
+          person to find the network switch in their wallet; now it is the button that offers the
+          chain. Nothing is signable while it shows. */}
+      {session?.address && !chainOk && (
+        <Button
+          kind="danger"
+          onClick={addLithosphereNetwork}
+          disabled={addingChain}
+          testId="add-network"
+          title={`This wallet is not on ${config.chain.name}. Nothing can be signed until it is.`}
+        >
+          {addingChain ? "Check your wallet…" : `Add ${config.chain.name}`}
+        </Button>
+      )}
       {session && accountProblem(session) ? (
         <span className="badge badge-warning" data-testid="wallet-account-mismatch" title={accountProblem(session) ?? undefined}>
           Waiting for {shortAccount(session.address!)}
@@ -361,6 +394,10 @@ export function LithoVaultApp({ config, store, platform }: { config: AppConfig; 
   // numbers at the wrong rate.
   useEffect(() => {
     void initDisplayCurrency();
+    // LITHO's price is read synchronously by every fiat figure, so it has to be in the cache
+    // rather than awaited at each call site. This fills it and repaints; until it lands the app
+    // shows the TGE floor and priceBasis() says so.
+    void initMarketPrices();
   }, []);
   return (
     <VaultAppProvider config={config} store={store}>

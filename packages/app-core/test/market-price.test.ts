@@ -3,7 +3,7 @@
 // decisions that change the number: which market is believed, in what order, what happens when
 // the venue answers but has nothing quotable, and what is allowed to be remembered.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { __resetLaxPriceForTests, fetchLaxPrice, IGNITE_API_BASE, LAX_PEG_USD } from "../src/lax-price";
+import { __resetLaxPriceForTests, fetchLaxPrice, IGNITE_API_BASE, LAX_PEG_USD } from "../src/market-price";
 
 /** Answers for paths under the market-data host; anything unlisted 404s. */
 function serve(routes: Record<string, unknown>) {

@@ -63,7 +63,16 @@ export async function connectInjected(
   });
   const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
   if (!Array.isArray(accounts) || !accounts[0]) throw new Error("The wallet did not share an account");
-  await ensureChain(provider, chain);
+  // Ask for Lithosphere straight away -- this is where a wallet that has never heard of chain 9005
+  // is offered it, with the chain metadata, rather than at the first signature.
+  //
+  // A refusal does NOT fail the connection. Sign-in is open to any browser wallet now, and most of
+  // them have no reason to know this chain; failing here left the person signed out with "the
+  // wallet is on chain 1" and no way forward. So the session is established on whatever chain the
+  // wallet is on, and App.tsx shows a prompt to add the network. Nothing can be signed meanwhile:
+  // chainGuardedProvider refuses every signing method off-chain, and signerFor re-runs this check
+  // before it builds a signer, so a wrong chain blocks actions rather than hiding behind them.
+  await ensureChain(provider, chain).catch(() => undefined);
   return {
     kind: "injected",
     name: info.name,

@@ -103,7 +103,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
                         Amount's "0 LITHO". */}
                     <Amount value={h.balance} decimals={h.token.decimals} symbol={h.token.symbol} size={15} />
                   </span>
-                  {/* LAX is priced from Ignite's book (lax-price.ts). A Lithic token the venue
+                  {/* LAX is priced from Ignite's book (market-price.ts). A Lithic token the venue
                       does not trade still has no feed, and says so rather than showing a zero,
                       which would read as "this is worth nothing". */}
                   <span

@@ -84,12 +84,27 @@ example the client's). The `token-list` workflow (Actions → run manually) does
 runners and prints the result. Known chains (`KNOWN_CHAINS`) supply default RPC and explorer URLs;
 the testnet RPCs fail CORS preflight, so browser builds point `RPC_URL` at a same-origin proxy.
 
-**Sign-in (Thanos Wallet only).** Apps find the wallet by EIP-6963 (rdns `fi.thanos.wallet`), fall
-back to `window.thanos` / `window.ethereum` with a notice, and accept a WalletConnect session only
-from a peer named "Thanos Wallet" (`packages/sdk/src/browser.ts`, `packages/app-core/src/session.ts`).
-Before anything is signed, `ensureChain` switches the wallet to the app's chain (adding it with the
-same metadata as Thanos and thanos-connect: native currency "Lithosphere", LITHO, 18 decimals) and
-refuses to continue unless the wallet then reports that chain. thanos-connect was considered and
+**Sign-in (any browser wallet).** Apps list every wallet the browser announces over EIP-6963, with
+Thanos Wallet first, and fall back to `window.thanos` / `window.ethereum` with a notice
+(`packages/sdk/src/browser.ts`, `packages/ui/src/connect/ConnectDialog.tsx`). Nothing is filtered
+out of that list: what guards the choice is the warning on each entry — two extensions claiming one
+rdns, a name that does not match the identifier, hidden characters in a name — which
+`flagAnnouncements` has always produced for any wallet, not a shorter list. This was Thanos Wallet
+only until 2026-12-13; the restriction was lifted at the owner's instruction.
+
+**WalletConnect stays Thanos Wallet only** (`requireThanosPeer`). A WalletConnect session
+negotiates its chains when it pairs and many wallets will not accept `wallet_addEthereumChain` over
+one, so opening that path would let a wallet pair and then be unable to reach Lithosphere at all.
+
+**The chain is offered at connect, and signing is blocked off it.** `connectInjected` runs
+`ensureChain` as soon as the wallet shares an account, which switches to the app's chain and adds it
+with the same metadata as Thanos and thanos-connect (native currency "Lithosphere", LITHO, 18
+decimals) when the wallet answers 4902. A refusal no longer fails sign-in — most wallets have never
+heard of chain 9005, and failing left the person signed out with no next step — so the session is
+established and `WalletButton` shows an **Add Lithosphere Mainnet** button until the wallet reports
+the chain. Nothing can be signed meanwhile: `chainGuardedProvider` refuses every signing method off
+-chain and `signerFor` re-runs `ensureChain` before it builds a signer, so the wrong chain blocks
+actions rather than hiding behind them. thanos-connect was considered and
 not used: its sign-in is a SIWE session for apps with a backend (Litho Vault has none, so it would
 add a signature prompt for nothing), it takes the first wallet that announces the Thanos rdns
 (Litho Vault flags two wallets claiming it), it stops listening after 200 ms (late wallets are

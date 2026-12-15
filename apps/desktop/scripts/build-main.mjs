@@ -19,7 +19,7 @@ const connect = [
   "'self'",
   origin(env.VITE_RPC_URL) ?? "https://rpc-mainnet.litho.ai",
   origin(env.VITE_INDEXER_URL),
-  // LAX prices for the Lithic balances (packages/app-core/src/lax-price.ts): keyless, read-only,
+  // LAX prices for the Lithic balances (packages/app-core/src/market-price.ts): keyless, read-only,
   // market symbol only. Kept in step with apps/web/csp.ts by apps/web/test/csp.test.ts.
   "https://api.ignite.trade",
   ...(env.VITE_WALLETCONNECT_PROJECT_ID ? ["https://*.walletconnect.com", "https://*.walletconnect.org", "wss://relay.walletconnect.com", "wss://relay.walletconnect.org"] : []),

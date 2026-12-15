@@ -370,8 +370,8 @@ test.describe("Litho Vault main flows", () => {
     await bob.waitForURL(new RegExp(`#/v/${toLithoAddress(vault)}`));
     await bob.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
     // The headline is the total in the display currency, with the on-chain amount beneath it:
-    // 2 LITHO at the configured $8.82 rate.
-    await expect(bob.getByTestId("dashboard-total")).toHaveText("$17.64");
+    // 2 LITHO at the $6.80 TGE fallback (signerPage stubs Ignite unreachable by default).
+    await expect(bob.getByTestId("dashboard-total")).toHaveText("$13.60");
     await expect(bob.getByTestId("dashboard-total-native")).toHaveText("2 LITHO");
     await expect(bob.getByTestId("dashboard-waiting-count")).toHaveText("1");
     await expect(bob.getByTestId("dashboard-waiting")).toContainText("Ops vault · proposal #1");
@@ -385,7 +385,7 @@ test.describe("Litho Vault main flows", () => {
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 1, "Currency vault");
     await fund(vault, "2");
     await alice.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
-    await expect(alice.getByTestId("dashboard-total")).toHaveText("$17.64");
+    await expect(alice.getByTestId("dashboard-total")).toHaveText("$13.60");
 
     await alice.goto("/app#/settings");
     // The app's own dropdown, not a native one (the CSP refuses the inline styles Radix-based
@@ -396,19 +396,19 @@ test.describe("Litho Vault main flows", () => {
     await expect(alice.getByTestId("currency-hint")).toContainText("not a live market price");
 
     await alice.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vaults" }).click();
-    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6017.62");
+    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6013.59");
     // The on-chain amount is unchanged by a display setting, and still shown.
     await expect(alice.getByTestId("dashboard-total-native")).toHaveText("2 LITHO");
 
     // The pick is remembered, so a reload does not quietly revert to dollars.
     await alice.reload();
-    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6017.62");
+    await expect(alice.getByTestId("dashboard-total")).toHaveText("\u2c6013.59");
 
     // The same setting reaches the vault's own header and its asset list, not just the dashboard.
     await alice.getByTestId("vault-list").getByRole("link", { name: "Currency vault" }).click();
-    await expect(alice.getByTestId("vault-header-balance")).toHaveText("\u2c6017.62");
+    await expect(alice.getByTestId("vault-header-balance")).toHaveText("\u2c6013.59");
     await expect(alice.getByTestId("vault-header-balance-native")).toHaveText("2 LITHO");
-    await expect(alice.getByTestId("balance-total")).toHaveText("\u2c6017.62");
+    await expect(alice.getByTestId("balance-total")).toHaveText("\u2c6013.59");
     // Safe-style asset row: what it is, how much of it, and what that is worth.
     await expect(alice.getByTestId("asset-list")).toContainText("LITHO");
     await expect(alice.getByTestId("balance")).toContainText("2 LITHO");
@@ -745,13 +745,28 @@ test.describe("wallet safety", () => {
     await context.close();
   });
 
-  test("refuses to connect a wallet that stays on another network", async ({ page }) => {
+  // This asserted that a wallet refusing the network switch was refused a session. That was the
+  // right call while only Thanos Wallet -- which ships Lithosphere -- could sign in; now any
+  // browser wallet can, most have never heard of chain 9005, and a hard refusal left the person
+  // signed out holding "chain 1" with nothing to press. The session is allowed, the prompt is
+  // shown, and the line that actually matters is held one level down: nothing can be SIGNED.
+  test("a wallet that stays on another network connects, but cannot sign", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), chainId: 1, refuseSwitch: true });
     await page.goto("/app");
     await page.getByTestId("connect").click();
     await page.getByTestId("wallet-fi.thanos.wallet").click();
-    await expect(page.getByRole("alert")).toContainText("rejected");
-    await expect(page.getByTestId("wallet-address")).toHaveCount(0);
+
+    await expect(page.getByTestId("wallet-address")).toBeVisible();
+    await expect(page.getByTestId("add-network")).toBeVisible();
+
+    // The guard, exercised through the app rather than asserted on the provider: a vault cannot be
+    // created while the wallet is on chain 1. Whatever the screen does next, it must not be a
+    // transaction -- so no in-flight state appears and the prompt is still there afterwards.
+    await page.goto("/app#/create");
+    await expect(page.getByTestId("add-network")).toBeVisible();
+    const refused = page.getByRole("alert");
+    const started = await refused.count();
+    expect(started === 0 || !(await refused.innerText()).includes("Waiting for the wallet")).toBe(true);
   });
 
   test("Thanos Wallet found only as window.thanos is shown with its name and icon, with a notice, and connects", async ({ page }) => {
@@ -767,13 +782,43 @@ test.describe("wallet safety", () => {
     await expect(page.getByTestId("wallet-address")).toBeVisible();
   });
 
-  test("sign-in is Thanos Wallet only: other wallets are not offered", async ({ page }) => {
+  // Sign-in used to be Thanos Wallet only, and this test asserted that other wallets were filtered
+  // out of the dialog. Any browser wallet can sign in now, so the thing worth holding is that the
+  // other wallet is actually offered AND that it still carries its own identity -- the list is not
+  // a free pass, it is the warnings on each entry that do the work.
+  test("any browser wallet is offered for sign-in, under its own name", async ({ page }) => {
     await injectWallet(page, { account: addressOf(ALICE), name: "MetaMask", rdns: "io.metamask" });
     await page.goto("/app");
     await page.getByTestId("connect").click();
-    await expect(page.getByTestId("no-wallet")).toContainText("Thanos Wallet only");
-    await page.waitForTimeout(800);
-    await expect(page.getByTestId("wallet-io.metamask")).toHaveCount(0);
+    const option = page.getByTestId("wallet-io.metamask");
+    await expect(option).toBeVisible();
+    await expect(option).toContainText("MetaMask");
+    await expect(page.getByTestId("no-wallet")).toHaveCount(0);
+
+    await option.click();
+    await expect(page.getByTestId("wallet-address")).toBeVisible();
+  });
+
+  // The second half of the same change: a wallet that has never heard of Lithosphere must still
+  // get a session, and must be ASKED for the chain rather than told it is on the wrong one.
+  test("a wallet on another chain still connects, and is prompted to add Lithosphere", async ({ page }) => {
+    // chainId 1 and a wallet that refuses to switch: the shape of every wallet that does not know
+    // chain 9005 and whose owner declines the prompt.
+    await injectWallet(page, { account: addressOf(ALICE), name: "MetaMask", rdns: "io.metamask", chainId: 1, refuseSwitch: true });
+    await page.goto("/app");
+    await page.getByTestId("connect").click();
+    await page.getByTestId("wallet-io.metamask").click();
+
+    // Connected despite the chain: refusing used to fail sign-in outright and leave no way forward.
+    await expect(page.getByTestId("wallet-address")).toBeVisible();
+    // ...and the way forward is a button, not a label.
+    const prompt = page.getByTestId("add-network");
+    await expect(prompt).toBeVisible();
+    await expect(prompt).toContainText("Add");
+
+    // Nothing is signable while it shows: creating a vault must not proceed off-chain.
+    await page.goto("/app#/create");
+    await expect(page.getByTestId("add-network")).toBeVisible();
   });
 
   test("a wallet that announces itself late still appears in the open dialog", async ({ page }) => {

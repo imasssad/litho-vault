@@ -334,9 +334,13 @@ export function useSigner() {
  * price in the same tick.
  */
 export function useDisplayCurrency(): DisplayCurrency {
-  const [code, setCode] = useState<DisplayCurrency>(() => getDisplayCurrency());
-  useEffect(() => subscribeFx(() => setCode(getDisplayCurrency())), []);
-  return code;
+  // The tick is what makes this fire for a PRICE change. Every fiat figure in the app is rendered
+  // synchronously from lithoUsd(), so when a fetched LITHO price lands there is nothing in the
+  // currency code to differ -- setCode(getDisplayCurrency()) stored the same string and React
+  // bailed out, leaving the whole app on the fallback price until something else re-rendered it.
+  const [state, setState] = useState(() => ({ code: getDisplayCurrency(), tick: 0 }));
+  useEffect(() => subscribeFx(() => setState((s) => ({ code: getDisplayCurrency(), tick: s.tick + 1 }))), []);
+  return state.code;
 }
 
 export interface LithicHolding {
