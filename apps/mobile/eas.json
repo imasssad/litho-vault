@@ -1,5 +1,5 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
   "build": {
     "base": {
       "env": {
@@ -9,7 +9,7 @@
     "development": { "extends": "base", "developmentClient": true, "distribution": "internal", "android": { "buildType": "apk" }, "ios": { "simulator": false } },
     "development-simulator": { "extends": "base", "developmentClient": true, "distribution": "internal", "ios": { "simulator": true } },
     "preview": { "extends": "base", "distribution": "internal", "android": { "buildType": "apk" } },
-    "production": { "extends": "base", "autoIncrement": true }
+    "production": { "extends": "base" }
   },
   "submit": { "production": {} }
 }
