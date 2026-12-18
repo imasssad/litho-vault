@@ -9,7 +9,8 @@
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
     "ios": {
-      "bundleIdentifier": "fi.thanos.multisig",
+      "bundleIdentifier": "ai.litho.vault",
+      "buildNumber": "1",
       "supportsTablet": true,
       "infoPlist": {
         "LSApplicationQueriesSchemes": [
@@ -21,6 +22,7 @@
     },
     "android": {
       "package": "ai.litho.vault",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#080809"
