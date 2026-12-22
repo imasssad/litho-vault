@@ -4,7 +4,17 @@ import { formatAmount, shortAddress } from "./format";
 import type { Address, Hex } from "./types";
 
 export interface VaultEvent {
-  source: "vault" | "ai-guard" | "recovery-guard" | "freeze-guard";
+  /**
+   * Where the event came from. A chain scan produces the first four, because those are the
+   * contracts it reads logs from. The indexer produces two more that have no log of their own on
+   * the vault: "factory", the AccountCreated that made it, and "tx", a transaction sent to the
+   * vault that reverted - which emits nothing at all, and so is found by reading receipts.
+   *
+   * They were missing here, and a cast in useHistory let them through anyway: the History screen
+   * showed a row reading "TransactionFailed" because describeEvent had nothing for a name it had
+   * never been told about. Only builds with an indexer ever saw it.
+   */
+  source: "vault" | "ai-guard" | "recovery-guard" | "freeze-guard" | "factory" | "tx";
   name: string;
   args: Record<string, unknown>;
   blockNumber: number;
@@ -221,8 +231,25 @@ function duration(value: unknown): string {
   return `${s} seconds`;
 }
 
+/**
+ * The method of a transaction that failed: a function name when the ABI matched it, and otherwise
+ * the raw 4-byte selector the indexer fell back to (or "0x", for a plain transfer with no data).
+ * A selector tells a reader nothing, so it is not worth putting on screen.
+ */
+function failedCall(value: unknown): string {
+  const text = String(value ?? "").trim();
+  return !text || /^0x[0-9a-fA-F]*$/.test(text) ? "A transaction" : `${text}()`;
+}
+
 const DESCRIPTIONS: Record<string, (a: Record<string, unknown>, ad: (v: unknown) => string) => string> = {
   AccountInitialized: (a) => `Vault created with threshold ${a.threshold}`,
+  // The factory's own event, which only the indexer reports. It pairs with AccountInitialized
+  // above: that one carries the threshold the vault started with, this one carries who made it.
+  AccountCreated: (a, ad) => `Vault created by ${ad(a.creator)}`,
+  // No log exists for this one: a reverted transaction emits nothing, so the indexer finds it by
+  // reading receipts. Worth showing, because to someone watching a vault a transaction that
+  // failed and one that was never sent look identical.
+  TransactionFailed: (a, ad) => `${failedCall(a.method)} from ${ad(a.sender)} failed`,
   Deposit: (a, ad) => `Received ${litho(a.amount)} LITHO from ${ad(a.sender)}`,
   ProposalCreated: (a, ad) => `Proposal #${a.proposalId} created by ${ad(a.proposer)}`,
   ApprovalAdded: (a, ad) => `${ad(a.signer)} approved proposal #${a.proposalId}`,
@@ -260,7 +287,14 @@ const DESCRIPTIONS: Record<string, (a: Record<string, unknown>, ad: (v: unknown)
     return c?.enabled ? `Emergency freeze on: ${c.threshold} signer(s), ${duration(c.duration)}` : "Emergency freeze off";
   },
   FreezeVoted: (a, ad) => `${ad(a.signer)} voted to freeze the vault (${a.votes} of ${a.required})`,
-  Frozen: (a) => `Vault frozen until ${new Date(Number(a.until) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`,
+  // `new Date(NaN).toISOString()` throws rather than returning anything, and describeEvent runs
+  // inside the render of every history row - so one malformed `until` from an indexer would take
+  // down the whole History screen instead of spoiling one line of it.
+  Frozen: (a) => {
+    const seconds = Number(a.until);
+    if (!Number.isFinite(seconds) || seconds <= 0) return "Vault frozen";
+    return `Vault frozen until ${new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  },
   Unfrozen: () => "Emergency freeze lifted",
 };
 
@@ -284,8 +318,11 @@ export function eventCategory(name: string): "funds" | "proposals" | "signers" |
 
 export const EVENT_GROUPS = {
   funds: ["Deposit"],
-  proposals: ["ProposalCreated", "ApprovalAdded", "ApprovalRevoked", "ProposalExecuted", "ProposalCancelled", "HashApproved"],
-  signers: ["AccountInitialized", "SignerAdded", "SignerRemoved", "SignerReplaced", "ThresholdChanged", "MinHumanApprovalsChanged"],
+  // TransactionFailed sits here because the methods it reports are overwhelmingly execute,
+  // approve, revoke and cancel, and because "my transaction did not go through" is a question
+  // people take to the proposals filter. Outside a group it would appear only under "All".
+  proposals: ["ProposalCreated", "ApprovalAdded", "ApprovalRevoked", "ProposalExecuted", "ProposalCancelled", "HashApproved", "TransactionFailed"],
+  signers: ["AccountInitialized", "AccountCreated", "SignerAdded", "SignerRemoved", "SignerReplaced", "ThresholdChanged", "MinHumanApprovalsChanged"],
   policy: ["DefaultDelaySet", "SelfCallDelaySet", "AssetLimitSet", "TargetAllowlistEnabled", "TargetAllowedSet", "TargetDeniedSet", "ConfigurationChanged"],
   recovery: ["RecoveryConfigured", "RecoveryProposed", "RecoveryApproved", "RecoveryCancelled", "RecoveryExecuted", "FreezeConfigured", "FreezeVoted", "Frozen", "Unfrozen"],
   agents: ["AgentPermissionSet", "AgentTargetSet", "AgentSelectorSet", "AgentAssetLimitSet", "AgentRevoked", "AgentActivity", "AIConfigSet", "AIAssessmentRecorded"],

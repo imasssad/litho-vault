@@ -3,7 +3,8 @@
   "build": {
     "base": {
       "env": {
-        "EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID": "6d05d9a84112ca2f7c1bb77a76a18c81"
+        "EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID": "6d05d9a84112ca2f7c1bb77a76a18c81",
+        "EXPO_PUBLIC_INDEXER_URL": "https://lithovault.ai/indexer"
       }
     },
     "development": { "extends": "base", "developmentClient": true, "distribution": "internal", "android": { "buildType": "apk" }, "ios": { "simulator": false } },
