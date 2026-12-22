@@ -169,4 +169,30 @@ describe("the mobile build gets a WalletConnect project id", () => {
       expect(eas.build[profile]?.extends, `the ${profile} profile must extend base, or its build ships without the id`).toBe("base");
     }
   });
+
+  it("gives an EAS build an indexer too, and an absolute one", () => {
+    // Same trap as the project id above, and the same reason: the workflow sets
+    // EXPO_PUBLIC_INDEXER_URL for what GitHub Actions builds, and an `eas build`
+    // never reads that file. Without this the APK and the AAB - the two artifacts
+    // that actually reach a phone and the Play Store - ship with no indexer, so
+    // vault discovery, history, the signature relay and the AI receipts are all
+    // off, and history falls back to scanning the chain a window at a time.
+    //
+    // Absolute, not the "/indexer" the web and the extension take: React Native
+    // has no origin to resolve a path against. src/indexer.ts resolves one anyway
+    // rather than failing silently, but a build should not lean on that.
+    const eas = JSON.parse(readFileSync(path.join(here, "..", "eas.json"), "utf8")) as {
+      build: Record<string, { extends?: string; env?: Record<string, string> }>;
+    };
+    const url = eas.build.base?.env?.EXPO_PUBLIC_INDEXER_URL;
+    expect(url, "eas.json's base profile must set EXPO_PUBLIC_INDEXER_URL").toBeDefined();
+    expect(url?.startsWith("https://"), `an EAS build would fetch "${url}", which React Native cannot resolve`).toBe(true);
+    expect(new URL(url!).pathname, "the indexer lives under /indexer on the site's origin").toBe("/indexer");
+
+    // And it has to be the same deployment the workflow points at, or an EAS build
+    // and a CI build talk to two different indexers.
+    const host = line("EXPO_PUBLIC_INDEXER_URL").match(/vars\.SITE_DOMAIN\s*\|\|\s*'([^']+)'/)?.[1];
+    expect(host, "the workflow no longer defaults the indexer host from SITE_DOMAIN").toBeDefined();
+    expect(url, "an EAS build would use a different indexer than CI does").toBe(`https://${host}/indexer`);
+  });
 });
