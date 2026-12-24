@@ -2,7 +2,8 @@ import { router } from "expo-router";
 import { Pressable, View } from "react-native";
 import { loadDashboard, saveLastWallet, useApp, useAsync } from "@litho-vault/app-core";
 import { formatAmount, shortAccount } from "@litho-vault/sdk";
-import { AddressText, Badge, Button, Card, Hero, Identicon, NotDeployedNotice, Row, Screen, Stats, T, Tile } from "../src/components/ui";
+import { AddressText, Badge, Button, Card, Hero, Identicon, NotDeployedNotice, Row, Stats, T, Tile } from "../src/components/ui";
+import { AppScreen } from "../src/components/tabbar";
 
 export default function Home() {
   const { userData, config, session, setSession, store, updateUserData, readProvider, factory } = useApp();
@@ -13,7 +14,7 @@ export default function Home() {
   const open = dashboard.data ? dashboard.data.vaults.reduce((n, v) => n + v.open, 0) : null;
   const waiting = dashboard.data?.waiting ?? [];
   return (
-    <Screen hero>
+    <AppScreen hero>
       {/* The chain goes in the kicker because it is the first thing to check on
           a multisig: a vault on a testnet must never be mistaken for one
           holding real funds. */}
@@ -65,15 +66,15 @@ export default function Home() {
         </Card>
       )}
       <Card title="Your vaults">
-        {/* Tiles, not buttons: four destinations read as somewhere to go when
-            the icon sits above the label, and as a stacked form when it sits
-            beside it. flexBasis 47% with flexGrow makes two even columns at
-            any width. */}
+        {/* Tiles, not buttons: a destination reads as somewhere to go when the
+            icon sits above the label, and as a stacked form when it sits beside
+            it. flexBasis 47% with flexGrow makes two even columns at any width.
+            Address book and Settings used to sit here too; they are tabs in the
+            bar now, and a destination reachable two ways from one screen trains
+            nobody where it lives. */}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10.1 }}>
           <Tile title="Create vault" icon="add-circle" kind="primary" onPress={() => router.push("/create")} />
           <Tile title="Import or watch" icon="download" onPress={() => router.push("/import")} />
-          <Tile title="Address book" icon="book" onPress={() => router.push("/contacts")} />
-          <Tile title="Settings" icon="settings" onPress={() => router.push("/settings")} />
         </View>
         {vaults.length === 0 ? (
           <T muted>No vaults yet. Create one, or import an existing vault by its address.</T>
@@ -103,6 +104,6 @@ export default function Home() {
           ))
         )}
       </Card>
-    </Screen>
+    </AppScreen>
   );
 }

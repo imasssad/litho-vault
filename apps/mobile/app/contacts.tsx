@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { useApp, type Contact } from "@litho-vault/app-core";
-import { AddressField, AddressText, Badge, Button, Card, Choice, ErrorText, Field, Row, Screen, T } from "../src/components/ui";
+import { AddressField, AddressText, Badge, Button, Card, Choice, ErrorText, Field, Row, T } from "../src/components/ui";
+import { AppScreen } from "../src/components/tabbar";
 import { isAnyAddress, parseAddress } from "@litho-vault/sdk";
 
 /** Saved contacts and labels (additional scope #14), the same data as the web app's address book. */
@@ -31,7 +32,7 @@ export default function Contacts() {
   };
 
   return (
-    <Screen>
+    <AppScreen>
       <Card title="Add a contact">
         <T muted style={{ fontSize: 16.3 }}>Names replace addresses in reviews, history and approvals. Contracts here are not flagged as unknown, so add only contracts you trust.</T>
         <AddressField label="Address" value={address} onChangeText={setAddress} />
@@ -56,6 +57,6 @@ export default function Contacts() {
           </View>
         ))}
       </Card>
-    </Screen>
+    </AppScreen>
   );
 }

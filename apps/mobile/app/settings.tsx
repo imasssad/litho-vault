@@ -2,7 +2,8 @@ import { Interface } from "ethers";
 import { useState } from "react";
 import { View } from "react-native";
 import { useApp } from "@litho-vault/app-core";
-import { AddressField, AddressText, Button, Card, ErrorText, Field, KeyValue, Screen, T } from "../src/components/ui";
+import { AddressField, AddressText, Button, Card, ErrorText, Field, KeyValue, T } from "../src/components/ui";
+import { AppScreen } from "../src/components/tabbar";
 import { displayAccount, isAnyAddress } from "@litho-vault/sdk";
 
 export default function Settings() {
@@ -14,7 +15,7 @@ export default function Settings() {
   const [error, setError] = useState<string | null>(null);
   const c = config.chain.contracts ?? {};
   return (
-    <Screen>
+    <AppScreen>
       <Card title="Network">
         <KeyValue k="Network" v={`${config.chain.name} (chain ${config.chain.id})`} />
         <KeyValue k="RPC endpoint" v={config.chain.rpcUrl} />
@@ -82,6 +83,6 @@ export default function Settings() {
           <AddressText key={a.address} address={a.address} />
         ))}
       </Card>
-    </Screen>
+    </AppScreen>
   );
 }

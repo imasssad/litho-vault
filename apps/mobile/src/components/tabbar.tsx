@@ -1,15 +1,15 @@
 import { router, usePathname } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 // The per-set entry point, NOT "@expo/vector-icons": the root import pulls
 // every icon font Expo ships, which added about 3.4 MB of fonts to the bundle
 // for the one set used here. This ships Ionicons alone (390 KB).
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useTheme } from "./ui";
+import { Screen, useTheme } from "./ui";
 
 /**
- * The vault's primary navigation, as a floating bottom bar.
+ * The app's primary navigation, as a floating bottom bar.
  *
  * Why it moved down here. The sections used to be eight plain buttons in a
  * horizontal ScrollView at the TOP of every screen: the later ones were off
@@ -24,8 +24,13 @@ import { useTheme } from "./ui";
  * react-native-svg and taps expo-haptics, and this app has none of those three
  * dependencies. Adding them to get a blur is not worth the install, the bundle
  * or the supply-chain surface, so the bar is a solid elevated surface in the
- * same palette. Everything structural — the size, the safe-area maths, the
- * sliding capsule, the active colours — matches.
+ * same palette. Everything structural - the size, the safe-area maths, the
+ * sliding capsule, the active colours - matches.
+ *
+ * There are two bars: one for the top level and one for a vault. They are the
+ * same component with different destinations, deliberately - an expo-router
+ * Tabs layout at the top level would have drawn a native bar, which next to
+ * this floating capsule reads as two different apps.
  */
 
 export const TABBAR_HEIGHT = 64;
@@ -48,44 +53,26 @@ export function tabBarBottom(insetBottom: number): number {
 }
 
 /**
- * The five destinations. Everything else is reached from "More".
- *
- * Each carries an Ionicons name and its filled counterpart: the active tab
- * uses the solid glyph and the rest the outline, which is how a native tab bar
- * reads at a glance — the label alone makes every tab look equally selected.
- * Outline/filled pairs come from @expo/vector-icons, the set Expo ships, so
- * this adds a font rather than a native module.
+ * One destination. Each carries an Ionicons name and its filled counterpart:
+ * the active tab uses the solid glyph and the rest the outline, which is how a
+ * native tab bar reads at a glance - the label alone makes every tab look
+ * equally selected. Outline/filled pairs come from @expo/vector-icons, the set
+ * Expo ships, so this adds a font rather than a native module.
  */
-const TABS = [
-  ["", "Overview", "home-outline", "home"],
-  ["/proposals", "Proposals", "document-text-outline", "document-text"],
-  ["/new", "New", "add-circle-outline", "add-circle"],
-  ["/signers", "Signers", "people-outline", "people"],
-  ["/more", "More", "ellipsis-horizontal-outline", "ellipsis-horizontal"],
-] as const;
-
-/** The sections that live behind "More", so that tab lights up on them too. */
-const UNDER_MORE = ["/policies", "/recovery", "/agents", "/history", "/more"];
-
-function activeIndex(pathname: string, address: string): number {
-  const base = `/vault/${address}`;
-  const rest = pathname.startsWith(base) ? pathname.slice(base.length) : "";
-  if (UNDER_MORE.some((s) => rest.startsWith(s))) return TABS.length - 1;
-  // A proposal's own screen belongs to Proposals, not to nothing.
-  if (rest.startsWith("/proposal")) return 1;
-  const exact = TABS.findIndex(([suffix]) => suffix !== "" && rest.startsWith(suffix));
-  if (exact >= 0) return exact;
-  return rest === "" ? 0 : -1;
+interface Tab {
+  href: string;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  iconActive: keyof typeof Ionicons.glyphMap;
 }
 
-export function VaultTabBar({ address }: { address: string }) {
+/** The bar itself. `active` is an index into `tabs`, or -1 for none lit. */
+function FloatingTabBar({ tabs, active, testIDPrefix }: { tabs: Tab[]; active: number; testIDPrefix: string }) {
   const t = useTheme();
   const { bottom } = useSafeAreaInsets();
-  const pathname = usePathname();
-  const active = activeIndex(pathname, address);
   const [rowWidth, setRowWidth] = useState(0);
   const pad = 6;
-  const tabWidth = rowWidth > 0 ? (rowWidth - pad * 2) / TABS.length : 0;
+  const tabWidth = rowWidth > 0 ? (rowWidth - pad * 2) / tabs.length : 0;
   // The capsule slides between tabs rather than cutting, so the eye can follow
   // which section it landed on.
   const slide = useRef(new Animated.Value(Math.max(active, 0))).current;
@@ -133,27 +120,30 @@ export function VaultTabBar({ address }: { address: string }) {
             }}
           />
         )}
-        {TABS.map(([suffix, label, icon, iconActive], i) => {
+        {tabs.map((tab, i) => {
           const on = i === active;
           return (
             <Pressable
-              key={suffix}
+              key={tab.href}
               accessibilityRole="tab"
-              accessibilityLabel={label}
+              accessibilityLabel={tab.label}
               accessibilityState={{ selected: on }}
-              testID={`vault-tab-${label.toLowerCase()}`}
+              testID={`${testIDPrefix}-${tab.label.toLowerCase()}`}
               hitSlop={4}
-              // replace, not push: the tabs are peers, so going Overview →
-              // Proposals → Overview must not build a back stack three deep.
-              onPress={() => router.replace(`/vault/${address}${suffix}`)}
+              // replace, not push: the tabs are peers, so going Overview ->
+              // Proposals -> Overview must not build a back stack three deep.
+              onPress={() => router.replace(tab.href)}
               style={({ pressed }) => [
                 { flex: 1, alignItems: "center", justifyContent: "center", gap: 3 },
                 pressed && { opacity: 0.6 },
               ]}
             >
-              <Ionicons name={on ? iconActive : icon} size={21} color={on ? t.primary : t.muted} />
+              <Ionicons name={on ? tab.iconActive : tab.icon} size={21} color={on ? t.primary : t.muted} />
               <Text
                 numberOfLines={1}
+                // clip, not the default tail ellipsis: Satoshi has no glyph for
+                // a horizontal ellipsis, so Android would draw a tofu box.
+                ellipsizeMode="clip"
                 style={{
                   fontSize: 10.5,
                   letterSpacing: -0.1,
@@ -161,12 +151,98 @@ export function VaultTabBar({ address }: { address: string }) {
                   color: on ? t.primary : t.muted,
                 }}
               >
-                {label}
+                {tab.label}
               </Text>
             </Pressable>
           );
         })}
       </View>
     </View>
+  );
+}
+
+/* ------------------------------- the vault ------------------------------- */
+
+/** The five destinations inside a vault. Everything else is reached from "More". */
+const VAULT_TABS = [
+  ["", "Overview", "home-outline", "home"],
+  ["/proposals", "Proposals", "document-text-outline", "document-text"],
+  ["/new", "New", "add-circle-outline", "add-circle"],
+  ["/signers", "Signers", "people-outline", "people"],
+  ["/more", "More", "ellipsis-horizontal-outline", "ellipsis-horizontal"],
+] as const;
+
+/** The sections that live behind "More", so that tab lights up on them too. */
+const UNDER_MORE = ["/policies", "/recovery", "/agents", "/history", "/more"];
+
+function vaultActiveIndex(pathname: string, address: string): number {
+  const base = `/vault/${address}`;
+  const rest = pathname.startsWith(base) ? pathname.slice(base.length) : "";
+  if (UNDER_MORE.some((s) => rest.startsWith(s))) return VAULT_TABS.length - 1;
+  // A proposal's own screen belongs to Proposals, not to nothing.
+  if (rest.startsWith("/proposal")) return 1;
+  const exact = VAULT_TABS.findIndex(([suffix]) => suffix !== "" && rest.startsWith(suffix));
+  if (exact >= 0) return exact;
+  return rest === "" ? 0 : -1;
+}
+
+export function VaultTabBar({ address }: { address: string }) {
+  const pathname = usePathname();
+  const tabs = VAULT_TABS.map(([suffix, label, icon, iconActive]) => ({
+    href: `/vault/${address}${suffix}`,
+    label,
+    icon,
+    iconActive,
+  }));
+  return <FloatingTabBar tabs={tabs} active={vaultActiveIndex(pathname, address)} testIDPrefix="vault-tab" />;
+}
+
+/* ------------------------------ the top level ----------------------------- */
+
+/**
+ * The four destinations outside a vault.
+ *
+ * There is no "Vaults" tab: the home screen already lists them, so a Vaults tab
+ * would navigate to the screen you are standing on. "Create" takes that slot
+ * instead, and covers Import too - both are how a vault gets onto the home
+ * screen, the same way the vault bar groups several sections under "More".
+ *
+ * Connect is missing on purpose. It is a modal presentation, reached from the
+ * Wallet card, and a modal that can be dismissed does not belong in a bar that
+ * is always showing.
+ */
+const APP_TABS: Tab[] = [
+  { href: "/", label: "Home", icon: "home-outline", iconActive: "home" },
+  { href: "/create", label: "Create", icon: "add-circle-outline", iconActive: "add-circle" },
+  { href: "/contacts", label: "Contacts", icon: "book-outline", iconActive: "book" },
+  { href: "/settings", label: "Settings", icon: "settings-outline", iconActive: "settings" },
+];
+
+function appActiveIndex(pathname: string): number {
+  if (pathname === "/" || pathname === "") return 0;
+  if (pathname.startsWith("/create") || pathname.startsWith("/import")) return 1;
+  if (pathname.startsWith("/contacts")) return 2;
+  if (pathname.startsWith("/settings")) return 3;
+  return -1;
+}
+
+export function AppTabBar() {
+  const pathname = usePathname();
+  return <FloatingTabBar tabs={APP_TABS} active={appActiveIndex(pathname)} testIDPrefix="app-tab" />;
+}
+
+/**
+ * A screen outside a vault: the app bar floating over it, and the bottom
+ * padding its last row needs to clear the bar. The vault's equivalent is
+ * VaultScreen, which also loads the vault; there is nothing to load here, so
+ * this is the Screen pair on its own.
+ *
+ * `hero` passes through for the home screen, which is its own masthead.
+ */
+export function AppScreen({ children, hero, testID }: { children: ReactNode; hero?: boolean; testID?: string }) {
+  return (
+    <Screen hero={hero} testID={testID} floating={<AppTabBar />} contentBottom={TABBAR_CONTENT_BOTTOM}>
+      {children}
+    </Screen>
   );
 }
