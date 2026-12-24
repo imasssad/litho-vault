@@ -43,9 +43,10 @@ const LIGHT = {
   successBg: "#e6f6ec",
   info: "#3b7af7",
   infoBg: "#e8f0fe",
-  // One ring of the hero haze. Three of these stack, so the centre lands at
-  // roughly three times this alpha.
-  glow: "rgba(139, 125, 247, 0.05)",
+  // One ring of the hero haze; five of them stack (see GLOW_SIZES). Lighter
+  // than the dark theme's, because the same wash over a near-white page is far
+  // more visible than over a near-black one.
+  glow: "rgba(139, 125, 247, 0.035)",
 };
 const DARK: typeof LIGHT = {
   bg: "#080809",
@@ -67,9 +68,9 @@ const DARK: typeof LIGHT = {
   successBg: "rgba(16, 185, 129, 0.12)",
   info: "#3b7af7",
   infoBg: "rgba(59, 122, 247, 0.12)",
-  // Three rings of this over #080809 land on about #282543, which is Thanos'
+  // Five rings of this over #080809 land on about #282543, which is Thanos'
   // own #302346 haze a shade deeper.
-  glow: "rgba(139, 125, 247, 0.09)",
+  glow: "rgba(139, 125, 247, 0.055)",
 };
 
 /** Thanos Wallet's brand face, embedded by the expo-font plugin. Like Thanos Wallet, iOS keeps the
@@ -87,30 +88,39 @@ export function useTheme() {
  * React Native has no CSS gradient, and this app carries neither
  * expo-linear-gradient nor react-native-svg. That is the same call the tab bar
  * made about expo-blur: a dependency, a native rebuild and more supply-chain
- * surface are not worth one background. Three concentric circles anchored off
- * the top-left corner overlap into a falloff that reads as a haze at this
- * size, and cost nothing.
+ * surface are not worth one background. Concentric circles at a low alpha
+ * overlap into a falloff that reads as a haze at this size, and cost nothing.
  */
-const GLOW_RINGS = [
-  { size: 520, top: -268, left: -134 },
-  { size: 380, top: -196, left: -62 },
-  { size: 240, top: -124, left: 0 },
-];
+/**
+ * Where Thanos puts the centre of the circle: 10% in from the left, and 10% of
+ * the height ABOVE the top edge, so only its lower arc is on screen.
+ */
+const GLOW_CENTRE = { x: 39, y: -84 };
+
+/**
+ * Five rings, not three. Each extra ring is one more step in the falloff, and
+ * banding is what too few steps looks like; five at 5.5% still stack to the
+ * same centre value as three at 9% (1 - 0.945^5 = 0.246) while reading as a
+ * gradient rather than as circles.
+ */
+const GLOW_SIZES = [560, 480, 400, 320, 240];
 
 function HeroGlow() {
   const t = useTheme();
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {GLOW_RINGS.map((r) => (
+      {GLOW_SIZES.map((size) => (
         <View
-          key={r.size}
+          key={size}
           style={{
             position: "absolute",
-            top: r.top,
-            left: r.left,
-            width: r.size,
-            height: r.size,
-            borderRadius: r.size / 2,
+            // Concentric: every ring shares one centre, so the arcs nest
+            // instead of drifting across the corner.
+            top: GLOW_CENTRE.y - size / 2,
+            left: GLOW_CENTRE.x - size / 2,
+            width: size,
+            height: size,
+            borderRadius: size / 2,
             backgroundColor: t.glow,
           }}
         />

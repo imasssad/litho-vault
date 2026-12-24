@@ -18,14 +18,22 @@ import { Screen, useTheme } from "./ui";
  * destinations in a floating bar at the bottom, which is both thumb-reachable
  * and always showing every destination. This is the same bar.
  *
- * Geometry is taken from Thanos (App.tsx: TABBAR_HEIGHT, tabBarBottom,
+ * Geometry started as Thanos' (App.tsx: TABBAR_HEIGHT, tabBarBottom,
  * TABBAR_CONTENT_BOTTOM) so the two apps feel like one family. What is NOT
  * copied is its glass: Thanos blurs the bar with expo-blur, draws a sheen with
  * react-native-svg and taps expo-haptics, and this app has none of those three
  * dependencies. Adding them to get a blur is not worth the install, the bundle
  * or the supply-chain surface, so the bar is a solid elevated surface in the
- * same palette. Everything structural - the size, the safe-area maths, the
- * sliding capsule, the active colours - matches.
+ * same palette. The safe-area maths, the sliding capsule and the active colours
+ * are still Thanos'.
+ *
+ * The SIZE is no longer. Thanos' values were copied raw at a point when every
+ * other size in this app had been scaled to 1.254x the same base (ui.tsx:
+ * UI_SCALE), so the bar sat a quarter smaller than everything around it and
+ * read as borrowed from another app. It is not scaled the full 1.254 either:
+ * 64 x 1.254 is 80pt, and with iOS tab bars at 49pt and Android's at 56dp that
+ * is far too tall for a bar. 72 splits it - visibly of a piece with the cards
+ * above it, without dominating the screen.
  *
  * There are two bars: one for the top level and one for a vault. They are the
  * same component with different destinations, deliberately - an expo-router
@@ -33,14 +41,14 @@ import { Screen, useTheme } from "./ui";
  * this floating capsule reads as two different apps.
  */
 
-export const TABBAR_HEIGHT = 64;
+export const TABBAR_HEIGHT = 72;
 
 /**
  * Bottom padding a scrolling screen needs so its last row clears the bar.
  * The bar floats OVER the content rather than taking layout space, so without
  * this the final card sits under it and cannot be read or tapped.
  */
-export const TABBAR_CONTENT_BOTTOM = 104;
+export const TABBAR_CONTENT_BOTTOM = 112;
 
 /**
  * Gap between the screen's bottom edge and the floating bar. On iOS it sits in
@@ -138,14 +146,14 @@ function FloatingTabBar({ tabs, active, testIDPrefix }: { tabs: Tab[]; active: n
                 pressed && { opacity: 0.6 },
               ]}
             >
-              <Ionicons name={on ? tab.iconActive : tab.icon} size={21} color={on ? t.primary : t.muted} />
+              <Ionicons name={on ? tab.iconActive : tab.icon} size={24} color={on ? t.primary : t.muted} />
               <Text
                 numberOfLines={1}
                 // clip, not the default tail ellipsis: Satoshi has no glyph for
                 // a horizontal ellipsis, so Android would draw a tofu box.
                 ellipsizeMode="clip"
                 style={{
-                  fontSize: 10.5,
+                  fontSize: 11.5,
                   letterSpacing: -0.1,
                   fontWeight: on ? "700" : "600",
                   color: on ? t.primary : t.muted,
