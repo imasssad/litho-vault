@@ -69,7 +69,11 @@ export default function Layout() {
         <RestoreSession />
         <StatusBar style="auto" />
         <Stack screenOptions={{ headerStyle: { backgroundColor: t.panel }, headerTintColor: t.text, contentStyle: { backgroundColor: t.bg } }}>
-          <Stack.Screen name="index" options={{ title: "Litho Vault" }} />
+          {/* No header: the home screen is its own masthead, and a bar reading
+              "Litho Vault" directly above a hero reading the same was saying it
+              twice. Every other screen keeps its header, which is also how the
+              back arrow out of them stays where a phone expects it. */}
+          <Stack.Screen name="index" options={{ title: "Litho Vault", headerShown: false }} />
           <Stack.Screen name="connect" options={{ title: "Connect a wallet", presentation: "modal" }} />
           <Stack.Screen name="create" options={{ title: "Create vault" }} />
           <Stack.Screen name="import" options={{ title: "Import or watch" }} />

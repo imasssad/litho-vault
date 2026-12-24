@@ -43,6 +43,9 @@ const LIGHT = {
   successBg: "#e6f6ec",
   info: "#3b7af7",
   infoBg: "#e8f0fe",
+  // One ring of the hero haze. Three of these stack, so the centre lands at
+  // roughly three times this alpha.
+  glow: "rgba(139, 125, 247, 0.05)",
 };
 const DARK: typeof LIGHT = {
   bg: "#080809",
@@ -64,6 +67,9 @@ const DARK: typeof LIGHT = {
   successBg: "rgba(16, 185, 129, 0.12)",
   info: "#3b7af7",
   infoBg: "rgba(59, 122, 247, 0.12)",
+  // Three rings of this over #080809 land on about #282543, which is Thanos'
+  // own #302346 haze a shade deeper.
+  glow: "rgba(139, 125, 247, 0.09)",
 };
 
 /** Thanos Wallet's brand face, embedded by the expo-font plugin. Like Thanos Wallet, iOS keeps the
@@ -72,6 +78,143 @@ const BRAND = Platform.OS === "ios" ? undefined : "Satoshi";
 
 export function useTheme() {
   return useColorScheme() === "dark" ? DARK : LIGHT;
+}
+
+/**
+ * The violet haze behind the first screen's hero — Thanos' stylesheet opens
+ * `body` with `radial-gradient(circle at 10% -10%, #302346 0, transparent 35%)`.
+ *
+ * React Native has no CSS gradient, and this app carries neither
+ * expo-linear-gradient nor react-native-svg. That is the same call the tab bar
+ * made about expo-blur: a dependency, a native rebuild and more supply-chain
+ * surface are not worth one background. Three concentric circles anchored off
+ * the top-left corner overlap into a falloff that reads as a haze at this
+ * size, and cost nothing.
+ */
+const GLOW_RINGS = [
+  { size: 520, top: -268, left: -134 },
+  { size: 380, top: -196, left: -62 },
+  { size: 240, top: -124, left: 0 },
+];
+
+function HeroGlow() {
+  const t = useTheme();
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {GLOW_RINGS.map((r) => (
+        <View
+          key={r.size}
+          style={{
+            position: "absolute",
+            top: r.top,
+            left: r.left,
+            width: r.size,
+            height: r.size,
+            borderRadius: r.size / 2,
+            backgroundColor: t.glow,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The first screen's masthead: a tracked kicker, a large quiet title and a
+ * line of description, as Thanos' `.tm-header` sets it.
+ *
+ * The kicker carries the chain rather than a label, because on a multisig the
+ * first thing to verify is which network you are looking at; `tone` turns it
+ * amber on a testnet. It appears once, here, and never above a card.
+ */
+export function Hero({ kicker, title, subtitle, tone }: { kicker: string; title: string; subtitle?: string; tone?: "accent" | "warning" }) {
+  const t = useTheme();
+  return (
+    <View style={{ gap: 6, paddingTop: 2 }}>
+      <Text style={{ color: tone === "warning" ? t.warning : t.accent, fontSize: 11.5, letterSpacing: 2.1, fontWeight: "700", fontFamily: BRAND }}>
+        {kicker}
+      </Text>
+      {/* 700, not 800: expo-font registers Regular, Medium and Bold, so 700 is
+          the heaviest weight with a face of its own to land on. */}
+      <Text style={{ color: t.text, fontSize: 38, lineHeight: 41, fontWeight: "700", fontFamily: BRAND }}>{title}</Text>
+      {subtitle ? <Text style={{ color: t.muted, fontSize: 15.5, lineHeight: 21, fontFamily: BRAND }}>{subtitle}</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * A row of figures under the hero, as Thanos' `.tm-stats` grid. Flat panels at
+ * a tighter radius than a Card, so the three surfaces on the screen — hero,
+ * figure, card — read as a hierarchy instead of as one repeated box.
+ */
+export function Stats({ items }: { items: { value: string; label: string }[] }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", gap: 10.1 }}>
+      {items.map((s) => (
+        <View key={s.label} style={{ flex: 1, backgroundColor: t.panel2, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 12, gap: 3 }}>
+          {/* A balance can run long; the figure shrinks rather than wrapping
+              under its own label. adjustsFontSizeToFit is iOS-only, so Android
+              falls back to truncating - and it must CLIP, because the default
+              tail ellipsis draws the one character Satoshi has no glyph for,
+              which is a tofu box in the middle of the balance. */}
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="clip"
+            adjustsFontSizeToFit
+            minimumFontScale={0.65}
+            style={{ color: t.text, fontSize: 22, fontWeight: "700", fontFamily: BRAND }}
+          >
+            {s.value}
+          </Text>
+          <Text numberOfLines={1} ellipsizeMode="clip" style={{ color: t.faint, fontSize: 11.5, fontFamily: BRAND }}>
+            {s.label}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * A square-ish destination for the action grid, with the icon above the label.
+ *
+ * `Button` was the wrong shape here: it is a 50pt inline action with the icon
+ * beside the text, so four of them in a 2x2 read as a stacked form rather than
+ * as somewhere to go.
+ */
+export function Tile({
+  title,
+  icon,
+  onPress,
+  kind,
+  testID,
+}: {
+  title: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+  kind?: "primary";
+  testID?: string;
+}) {
+  const t = useTheme();
+  const on = kind === "primary";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      testID={testID}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.tile,
+        { borderColor: on ? t.primary : t.border, backgroundColor: on ? t.primary : t.panel2, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      <Ionicons name={icon} size={23} color={on ? "#fff" : t.accent} />
+      {/* clip, for the same reason as Stats: a tail ellipsis would be a tofu box. */}
+      <Text numberOfLines={1} ellipsizeMode="clip" style={{ color: on ? "#fff" : t.text, fontSize: 14.5, fontWeight: "600", fontFamily: BRAND }}>
+        {title}
+      </Text>
+    </Pressable>
+  );
 }
 
 /**
@@ -86,15 +229,23 @@ export function Screen({
   testID,
   floating,
   contentBottom,
+  hero,
 }: {
   children: ReactNode;
   testID?: string;
   floating?: ReactNode;
   contentBottom?: number;
+  /**
+   * This screen carries its own masthead instead of a navigation header, so it
+   * draws the haze and claims the top inset the header would have filled.
+   * The first screen only.
+   */
+  hero?: boolean;
 }) {
   const t = useTheme();
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["bottom", "left", "right"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={hero ? ["top", "bottom", "left", "right"] : ["bottom", "left", "right"]}>
+      {hero && <HeroGlow />}
       <ScrollView
         contentContainerStyle={[styles.screen, contentBottom ? { paddingBottom: contentBottom } : null]}
         keyboardShouldPersistTaps="handled"
@@ -458,7 +609,22 @@ export function KeyValue({ k, v }: { k: string; v: ReactNode }) {
 
 const styles = StyleSheet.create({
   screen: { padding: 17.6, gap: 15 },
-  card: { borderWidth: 1, borderRadius: 20, padding: 20, gap: 12.5 },
+  card: {
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 20,
+    gap: 12.5,
+    // Thanos' `box-shadow: 0 20px 60px rgba(0,0,0,.18)`, which lifts the panel
+    // off the haze behind it. Android takes elevation, iOS the shadow.
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+  },
+  // Deliberately a tighter radius than a card and no shadow: the grid sits
+  // inside one, and nesting the same surface twice flattens the hierarchy.
+  tile: { flexBasis: "47%", flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 7, paddingVertical: 17, borderRadius: 16, borderWidth: 1 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10.1 },
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 10.1, alignItems: "center" },
   h2: { fontSize: 20, fontWeight: "700", fontFamily: BRAND },

@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { Pressable, View } from "react-native";
 import { loadDashboard, saveLastWallet, useApp, useAsync } from "@litho-vault/app-core";
 import { formatAmount, shortAccount } from "@litho-vault/sdk";
-import { AddressText, Badge, Button, Card, Identicon, NotDeployedNotice, Row, Screen, T } from "../src/components/ui";
+import { AddressText, Badge, Button, Card, Hero, Identicon, NotDeployedNotice, Row, Screen, Stats, T, Tile } from "../src/components/ui";
 
 export default function Home() {
   const { userData, config, session, setSession, store, updateUserData, readProvider, factory } = useApp();
@@ -10,9 +10,29 @@ export default function Home() {
   const me = session?.address ?? null;
   // One view across all vaults: total balance and what waits for your approval.
   const dashboard = useAsync(() => loadDashboard(readProvider, vaults, me), [vaults.map((v) => v.address).join(), me], 30_000);
+  const open = dashboard.data ? dashboard.data.vaults.reduce((n, v) => n + v.open, 0) : null;
+  const waiting = dashboard.data?.waiting ?? [];
   return (
-    <Screen>
+    <Screen hero>
+      {/* The chain goes in the kicker because it is the first thing to check on
+          a multisig: a vault on a testnet must never be mistaken for one
+          holding real funds. */}
+      <Hero
+        kicker={config.chain.name.toUpperCase()}
+        tone={config.chain.testnet ? "warning" : "accent"}
+        title="Litho Vault"
+        subtitle={`Threshold-controlled smart accounts on chain ${config.chain.id}`}
+      />
       {!factory && <NotDeployedNotice />}
+      {vaults.length > 0 && (
+        <Stats
+          items={[
+            { value: dashboard.data ? formatAmount(dashboard.data.totalBalance, 18, 4) : "...", label: "LITHO" },
+            { value: String(vaults.length), label: vaults.length === 1 ? "Vault" : "Vaults" },
+            { value: open === null ? "..." : String(open), label: "Open" },
+          ]}
+        />
+      )}
       <Card title="Wallet" right={<Badge tone={config.chain.testnet ? "warning" : "info"}>{config.chain.name}</Badge>}>
         {session ? (
           <Row>
@@ -30,43 +50,30 @@ export default function Home() {
           <Button title="Connect wallet" kind="primary" onPress={() => router.push("/connect")} testID="connect" />
         )}
       </Card>
-      {vaults.length > 0 && (
-        <Card title="Overview">
-          <T bold style={{ fontSize: 27.5 }}>{dashboard.data ? `${formatAmount(dashboard.data.totalBalance, 18, 4)} LITHO` : "..."}</T>
-          {(() => {
-            const open = dashboard.data ? dashboard.data.vaults.reduce((n, v) => n + v.open, 0) : null;
-            // Both counts take their own plural. It read "1 open proposals".
-            const vaultWord = `${vaults.length} vault${vaults.length === 1 ? "" : "s"}`;
-            const openWord = open === null ? "..." : `${open} open proposal${open === 1 ? "" : "s"}`;
-            return <T muted>{`${vaultWord}, ${openWord}`}</T>;
-          })()}
-          {me &&
-            (dashboard.data?.waiting ?? []).map((w) => (
-              <Row key={`${w.vault}-${w.id}`}>
-                <Identicon address={w.vault} size={22} />
-                <T style={{ flex: 1 }}>{`${w.name}, #${w.id}, ${w.approvals} of ${w.required}`}</T>
-                <Button title="Review" kind="primary" onPress={() => router.push(`/vault/${w.vault}/proposal/${w.id}`)} />
-              </Row>
-            ))}
-          {me && dashboard.data && dashboard.data.waiting.length === 0 && <T muted>Nothing waits for your approval.</T>}
+      {/* Only once there is a vault AND a signer to approve with. Before that
+          the card would say nothing waits for an approval you cannot give. */}
+      {me && vaults.length > 0 && (
+        <Card title="Waiting for you">
+          {waiting.map((w) => (
+            <Row key={`${w.vault}-${w.id}`}>
+              <Identicon address={w.vault} size={22} />
+              <T style={{ flex: 1 }}>{`${w.name}, #${w.id}, ${w.approvals} of ${w.required}`}</T>
+              <Button title="Review" kind="primary" onPress={() => router.push(`/vault/${w.vault}/proposal/${w.id}`)} />
+            </Row>
+          ))}
+          {dashboard.data ? waiting.length === 0 && <T muted>Nothing needs your approval.</T> : <T muted>Reading your vaults...</T>}
         </Card>
       )}
       <Card title="Your vaults">
-        {/* A two-column grid rather than a wrapping row. In a row each button
-            took its natural width, so the four came out ragged - three
-            different widths stacked down the screen. flexBasis "48%" with
-            flexGrow makes two even columns at any width. */}
+        {/* Tiles, not buttons: four destinations read as somewhere to go when
+            the icon sits above the label, and as a stacked form when it sits
+            beside it. flexBasis 47% with flexGrow makes two even columns at
+            any width. */}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10.1 }}>
-          <Button
-            title="Create vault"
-            kind="primary"
-            icon="add-circle"
-            style={{ flexBasis: "47%", flexGrow: 1 }}
-            onPress={() => router.push("/create")}
-          />
-          <Button title="Import or watch" icon="download" style={{ flexBasis: "47%", flexGrow: 1 }} onPress={() => router.push("/import")} />
-          <Button title="Address book" icon="book" style={{ flexBasis: "47%", flexGrow: 1 }} onPress={() => router.push("/contacts")} />
-          <Button title="Settings" icon="settings" style={{ flexBasis: "47%", flexGrow: 1 }} onPress={() => router.push("/settings")} />
+          <Tile title="Create vault" icon="add-circle" kind="primary" onPress={() => router.push("/create")} />
+          <Tile title="Import or watch" icon="download" onPress={() => router.push("/import")} />
+          <Tile title="Address book" icon="book" onPress={() => router.push("/contacts")} />
+          <Tile title="Settings" icon="settings" onPress={() => router.push("/settings")} />
         </View>
         {vaults.length === 0 ? (
           <T muted>No vaults yet. Create one, or import an existing vault by its address.</T>
