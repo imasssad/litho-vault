@@ -539,6 +539,13 @@ test.describe("Litho Vault main flows", () => {
     await expect(factory.getByTestId("address-evm")).toHaveCount(0);
     await expect(factory).not.toContainText("0x");
 
+    // ...and the LINK has to agree with the text, which none of the assertions above can see:
+    // not.toContainText reads rendered text, so an href carrying the 0x form satisfied every one
+    // of them. That is what shipped -- the row read litho1npptv3… while hovering it showed
+    // /address/0x9842b6… in the status bar.
+    const link = factory.locator("a.explorer-link");
+    await expect(link).toHaveAttribute("href", `https://explorer.example/address/${toLithoAddress(state.factory)}`);
+
     // Compact view: litho1 only, no 0x switch.
     const vault = await createVaultViaUi(alice, [ALICE, BOB], 1);
     await expect(alice.getByTestId("vault-header")).toContainText(toLithoAddress(vault));
