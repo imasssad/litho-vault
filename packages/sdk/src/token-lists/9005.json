@@ -1,7 +1,7 @@
 {
   "chainId": 9005,
-  "source": "Verified on-chain by the token-list workflow on 2026-11-25 (run 45528670852). LAX is a native LithoVM (Lithic) token, read through the gateway: name, symbol, decimals (u64), total_supply and balance_of all answered with their documented types; note the explorer lists its address as an ERC-20, which it is not, and the lithic-ft typing overrides that. WLITHO is an ordinary ERC-20, verified the ordinary way. The same run fetched 23 further ERC-20 entries from https://lithoscan.ai/api/tokens; they are deliberately NOT imported, because every verified entry is loaded into the app's registry as a TRUSTED token, which stops calls to it being flagged as an unknown contract in a proposal review. Add one per decision, not as a side effect of refreshing the list. One explorer entry failed verification entirely: LITHO at 0xD4949664cD82660AaE99bEdc034a0deA8A0bd517, which has no contract at that address.",
-  "fetchedAt": "2026-11-25",
+  "source": "Verified on-chain by the token-list workflow on 2026-11-25 (run 45528670852). LAX is a native LithoVM (Lithic) token, read through the gateway: name, symbol, decimals (u64), total_supply and balance_of all answered with their documented types; note the explorer lists its address as an ERC-20, which it is not, and the lithic-ft typing overrides that. WLITHO is an ordinary ERC-20, verified the ordinary way. The same run fetched 23 further ERC-20 entries from https://lithoscan.ai/api/tokens; they are deliberately NOT imported, because every verified entry is loaded into the app's registry as a TRUSTED token, which stops calls to it being flagged as an unknown contract in a proposal review. Add one per decision, not as a side effect of refreshing the list. One explorer entry failed verification entirely: LITHO at 0xD4949664cD82660AaE99bEdc034a0deA8A0bd517, which has no contract at that address. DGN (Degens, 0x4fD298618fBb1f58Ce80C5CaF2A0CD38F242bE46) was added on 2026-12-30 by request, one entry per decision as this note asks; it is the SECOND native LithoVM (Lithic) token here, not an ERC-20. The explorer types it LEP100 like everything else and the first verification run (52746904891) duly failed it with \"no contract at this address\", exactly as it would LAX; its runtime field says lithic, which out of 66 explorer entries is true of only LAX and DGN. Typed lithic-ft and re-run (52747455228), the gateway answered for name, symbol, decimals, total_supply and balance_of with their documented types: 64 of 65 verified, the one failure still being the LITHO entry below.",
+  "fetchedAt": "2026-12-30",
   "tokens": [
     {
       "symbol": "LAX",
@@ -17,6 +17,14 @@
       "decimals": 18,
       "address": "0xB193390ec97C12d49Cee5e1F05009E92CfedFc57",
       "verified": true
+    },
+    {
+      "symbol": "DGN",
+      "name": "Degens",
+      "decimals": 18,
+      "address": "0x4fD298618fBb1f58Ce80C5CaF2A0CD38F242bE46",
+      "verified": true,
+      "type": "lithic-ft"
     }
   ]
 }
