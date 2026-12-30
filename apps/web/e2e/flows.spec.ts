@@ -738,10 +738,28 @@ test.describe("wallet safety", () => {
     const page = await context.newPage();
     await page.goto("/app");
     await page.getByTestId("connect").click();
-    await expect(page.getByTestId("no-wallet-phone")).toContainText("Thanos Wallet app (iOS and Android)");
+    await expect(page.getByTestId("no-wallet-phone")).toContainText("connects to the Thanos Wallet app");
     // The desktop extension tips are not shown on a phone.
     await expect(page.getByTestId("no-wallet")).toHaveCount(0);
     await expect(page.getByTestId("connect-walletconnect")).toHaveClass(/btn-primary/);
+    // This used to read "the Thanos Wallet app (iOS and Android)" and stop there, leaving the
+    // reader to find it themselves. One store is offered, the one this device can install from.
+    const get = page.getByTestId("get-thanos-app-no-wallet");
+    await expect(get).toHaveText("Download on the App Store");
+    await expect(get).toHaveAttribute("href", "https://apps.apple.com/app/thanos-wallet/id6738206983");
+    await context.close();
+  });
+
+  test("the same page on Android offers Google Play instead, not a choice between the two", async ({ browser }) => {
+    const context = await browser.newContext({ ...devices["Pixel 7"] });
+    const page = await context.newPage();
+    await page.goto("/app");
+    await page.getByTestId("connect").click();
+    const get = page.getByTestId("get-thanos-app-no-wallet");
+    await expect(get).toHaveText("Get it on Google Play");
+    // The listing installs ai.thanos.wallet, the same package as the direct APK on thanos.fi.
+    await expect(get).toHaveAttribute("href", "https://play.google.com/store/apps/details?id=ai.thanos.wallet");
+    await expect(page.getByText("Download on the App Store")).toHaveCount(0);
     await context.close();
   });
 
