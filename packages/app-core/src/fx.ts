@@ -11,7 +11,7 @@
  * made-up rate is worse than one that says it is showing dollars.
  */
 
-import { fetchLaxPrice, fetchLithoPrice, LITHO_TGE_USD, lithoPriceNow } from "./market-price";
+import { fetchDgnPrice, fetchLaxPrice, fetchLithoPrice, LITHO_TGE_USD, lithoPriceNow } from "./market-price";
 
 export const FX_CURRENCIES = ["USD", "EUR", "GBP", "JPY", "BTC", "LAX"] as const;
 export type DisplayCurrency = (typeof FX_CURRENCIES)[number];
@@ -151,20 +151,34 @@ export function formatWeiAsFiat(wei: bigint): string {
 }
 
 /**
+ * USD per unit of a Lithic token, by symbol: whatever the caller has managed to price.
+ *
+ * A map rather than one number, because there is more than one priced Lithic token now. It was
+ * `laxUsd` while LAX was the only one, and the day DGN arrived that parameter would have had to
+ * become `laxUsd, dgnUsd` and then the next one too; a symbol a caller cannot price is simply
+ * left out, which is the same thing as passing null for it.
+ */
+export type LithicPrices = Readonly<Partial<Record<string, number | null | undefined>>>;
+
+/**
  * A priced Lithic holding in USD, or null when nothing can price it.
  *
- * Only LAX has a feed (market-price.ts). Any other Lithic token returns null so the UI can say "no
- * price feed" rather than print a zero, which reads as "this is worth nothing".
+ * A token with no entry in `prices` returns null so the UI can say "no price feed" rather than
+ * print a zero, which reads as "this is worth nothing". What the number RESTS on is a separate
+ * question from whether there is one: both LAX and DGN resolve here even with Ignite unreachable,
+ * one to its contractual peg and one to a figure set in the app, and the basis line beside the
+ * figure is what tells those apart.
  *
  * Structurally typed on purpose: LithicHolding lives in hooks.ts, which pulls in React, and this
  * module is imported by code that must stay free of it.
  */
 export function lithicHoldingUsd(
   holding: { token: { symbol: string; decimals: number }; balance: bigint },
-  laxUsd: number | null | undefined,
+  prices: LithicPrices,
 ): number | null {
-  if (holding.token.symbol !== "LAX" || laxUsd == null || !Number.isFinite(laxUsd)) return null;
-  return (Number(holding.balance) / 10 ** holding.token.decimals) * laxUsd;
+  const usd = prices[holding.token.symbol];
+  if (usd == null || !Number.isFinite(usd)) return null;
+  return (Number(holding.balance) / 10 ** holding.token.decimals) * usd;
 }
 
 /**
@@ -178,11 +192,11 @@ export function lithicHoldingUsd(
 export function vaultTotalUsd(
   balanceWei: bigint,
   holdings: readonly { token: { symbol: string; decimals: number }; balance: bigint }[],
-  laxUsd: number | null | undefined,
+  prices: LithicPrices,
 ): number {
   return (
     lithoFromWei(balanceWei) * lithoUsd()
-    + holdings.reduce((sum, h) => sum + (lithicHoldingUsd(h, laxUsd) ?? 0), 0)
+    + holdings.reduce((sum, h) => sum + (lithicHoldingUsd(h, prices) ?? 0), 0)
   );
 }
 
@@ -305,7 +319,7 @@ export async function applyDisplayCurrency(code: DisplayCurrency): Promise<Displ
  * worse than one showing the floor and saying so.
  */
 export async function initMarketPrices(): Promise<void> {
-  await Promise.allSettled([fetchLithoPrice(), fetchLaxPrice()]);
+  await Promise.allSettled([fetchLithoPrice(), fetchLaxPrice(), fetchDgnPrice()]);
   notifyFx();
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { fetchLaxPrice, formatFiat, laxPriceBasis, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useLithicBalances, useSnapshot, vaultTotalUsd } from "@litho-vault/app-core";
+import { dgnPriceBasis, fetchDgnPrice, fetchLaxPrice, formatFiat, laxPriceBasis, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useLithicBalances, useSnapshot, vaultTotalUsd } from "@litho-vault/app-core";
 import type { VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, Badge, ErrorText, Identicon, Loading } from "../components/common";
 import { Link, vaultPath } from "../router";
@@ -36,6 +36,19 @@ export function VaultLayout({
   // screen. One extra eth_call per Lithic token in the token list, which is read-only and cheap.
   const lithic = useLithicBalances(address);
   const laxPrice = useAsync(() => fetchLaxPrice(), []);
+  const dgnPrice = useAsync(() => fetchDgnPrice(), []);
+  const prices = { LAX: laxPrice.data?.usd, DGN: dgnPrice.data?.usd };
+  // The tooltip names the rates the figure actually rests on. DGN's is added only when the vault
+  // holds some: a rate somebody set is worth saying out loud, and worth not saying to a reader
+  // whose balance it has no part in.
+  const holdsDgn = (lithic.data ?? []).some((h) => h.token.symbol === "DGN" && h.balance > 0n);
+  const balanceBasis = [
+    priceBasis(),
+    laxPrice.data ? laxPriceBasis(laxPrice.data) : null,
+    holdsDgn && dgnPrice.data ? dgnPriceBasis(dgnPrice.data) : null,
+  ]
+    .filter((line): line is string => line !== null)
+    .join(" ");
   const saved = userData.vaults.find((v) => v.address.toLowerCase() === address.toLowerCase());
   const role = roleOf(snapshot.data, session?.address);
   const base = vaultPath(address);
@@ -69,9 +82,9 @@ export function VaultLayout({
               <span
                 className="vault-stat-value"
                 data-testid="vault-header-balance"
-                title={laxPrice.data ? `${priceBasis()} ${laxPriceBasis(laxPrice.data)}` : priceBasis()}
+                title={balanceBasis}
               >
-                {formatFiat(vaultTotalUsd(snapshot.data.balance, lithic.data ?? [], laxPrice.data?.usd))}
+                {formatFiat(vaultTotalUsd(snapshot.data.balance, lithic.data ?? [], prices))}
               </span>
               <span className="vault-stat-sub" data-testid="vault-header-balance-native">
                 <Amount value={snapshot.data.balance} maxFraction={4} size={13} />
