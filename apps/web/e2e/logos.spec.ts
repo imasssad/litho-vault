@@ -3,7 +3,7 @@ import { createVaultViaUi, fund, signerPage } from "./fixtures";
 
 // Every symbol brand/coinLogos.ts binds to a file, and the two it deliberately does not. The known
 // token list (set in global-setup) holds one entry per symbol, so one screen shows every mark.
-const BUNDLED = ["LITHO", "WLITHO", "JOT", "LAX", "COLLE", "IMAGE", "FGPT", "MUSA", "AGII", "LITBTC", "QTT"];
+const BUNDLED = ["LITHO", "WLITHO", "JOT", "LAX", "COLLE", "IMAGE", "FGPT", "MUSA", "AGII", "LITBTC", "QTT", "DGN"];
 const LETTERED = ["BLDR", "DOGE", "MLEP"];
 
 test("every bundled coin mark renders as a picture that decoded, and the rest as a letter", async ({ browser }) => {
