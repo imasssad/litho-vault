@@ -18,7 +18,8 @@ import {
   vaultCreationHold,
   type PresetId,
 } from "@litho-vault/sdk";
-import { AddressField, AddressText, Button, Card, Choice, ErrorText, CreationHeldNotice, Field, NotDeployedNotice, Screen, T, Toggle } from "../src/components/ui";
+import { AddressField, AddressText, Button, Card, Choice, ErrorText, CreationHeldNotice, Field, NotDeployedNotice, T, Toggle } from "../src/components/ui";
+import { AppScreen } from "../src/components/tabbar";
 import { openWalletApp } from "../src/wallet";
 
 const TYPES = [
@@ -60,14 +61,14 @@ export default function Create() {
     router.replace(`/vault/${created.account}`);
   };
 
-  if (!factory) return <Screen><NotDeployedNotice /></Screen>;
+  if (!factory) return <AppScreen><NotDeployedNotice /></AppScreen>;
   // Before the form, not on the submit button: the hold is on creating a vault
   // at all, so refusing at the end would waste the user's time and read as a
   // failure rather than a decision.
   const hold = vaultCreationHold(config.chain.id, config.chain.contracts?.factory);
-  if (hold) return <Screen><CreationHeldNotice hold={hold} /></Screen>;
+  if (hold) return <AppScreen><CreationHeldNotice hold={hold} /></AppScreen>;
   return (
-    <Screen>
+    <AppScreen>
       <Card title="Vault">
         <Field label="Name (only on this device)" value={name} onChangeText={setName} />
       </Card>
@@ -124,6 +125,6 @@ export default function Create() {
         {!session?.address && <T muted>Connect a wallet to create a vault.</T>}
         <ErrorText error={tx.error} />
       </Card>
-    </Screen>
+    </AppScreen>
   );
 }
