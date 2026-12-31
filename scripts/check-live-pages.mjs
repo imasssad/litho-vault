@@ -11,6 +11,15 @@
 // loading the same URL gets rewritten HTML. Every request here therefore sends the Accept header
 // a browser sends.
 //
+// That one header is a guess about what the CDN keys on, frozen when this was written, and the
+// checks below are worth only as much as the guess. So each page is fetched TWICE, once in each
+// shape, and the two bodies must match. A page served from a static file cannot legitimately
+// differ by Accept, so any difference means the edge is rewriting conditionally -- which is a
+// finding whatever it injected, including markers this file has never heard of. It also catches
+// the inversion that would otherwise be silent: if the CDN ever stops keying on Accept, or starts
+// skipping the shape this guard happens to send, every check below would pass while browsers kept
+// getting rewritten HTML.
+//
 //   node scripts/check-live-pages.mjs [base-url]      (default: https://lithovault.ai)
 //
 // Exits non-zero, listing each finding, when a page carries anything unexpected.
@@ -21,6 +30,9 @@ import { join } from "node:path";
 
 const BASE = (process.argv[2] ?? process.env.SITE_URL ?? "https://lithovault.ai").replace(/\/+$/, "");
 const ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+// The shape a plain `curl` sends. Not used for the checks -- only to prove the page does not
+// change between the two.
+const ACCEPT_BARE = "*/*";
 
 // Each deployed path and the file in this repository it is served from, so that what the page is
 // expected to contain is read from the source rather than restated here. The app's index.html is
@@ -52,11 +64,11 @@ const REWRITE_MARKERS = [
   { pattern: /email-protection/, what: "a Cloudflare email-protection link" },
 ];
 
-function fetchPage(url) {
+function fetchPage(url, accept = ACCEPT) {
   const headerFile = join(mkdtempSync(join(tmpdir(), "live-pages-")), "headers.txt");
   const body = execFileSync(
     "curl",
-    ["-sS", "--max-time", "30", "--fail-with-body", "-D", headerFile, "-H", `Accept: ${ACCEPT}`, url],
+    ["-sS", "--max-time", "30", "--fail-with-body", "-D", headerFile, "-H", `Accept: ${accept}`, url],
     { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
   );
   // curl appends a header block per response it saw: a proxy's CONNECT reply and any redirect come
@@ -124,6 +136,25 @@ for (const { path, source } of PAGES) {
 
   for (const { pattern, what } of REWRITE_MARKERS) {
     if (pattern.test(body)) add(path, `the HTML contains ${what}; this repository does not produce it`);
+  }
+
+  // Same URL, same moment, only the Accept header differs. These pages are static files, so the
+  // two bodies have to be identical; a difference is the edge deciding what to serve from the
+  // request, which is the behaviour every check above is trying to catch.
+  try {
+    const bare = fetchPage(url, ACCEPT_BARE).body;
+    if (bare !== body) {
+      const [longer, shorter] = body.length >= bare.length ? ["browser", "bare"] : ["bare", "browser"];
+      add(
+        path,
+        `the page differs by request: ${body.length} bytes for a browser's Accept, ${bare.length} for "*/*" ` +
+          `(the ${longer} one is larger by ${Math.abs(body.length - bare.length)}). A static file cannot vary ` +
+          `this way, so the CDN is rewriting it for some clients and not others -- the ${shorter} response is ` +
+          `what a naive check would see`,
+      );
+    }
+  } catch (error) {
+    add(path, `could not be fetched with Accept: */* for comparison: ${error.message.split("\n")[0]}`);
   }
 
   // The mailto: links this repository puts on the page must survive to the browser. The CDN's

@@ -144,7 +144,17 @@ function loadRecords() {
         .map((f) => path.join(DEPLOYMENTS, f));
   const loaded = paths
     .map((file) => ({ file, record: JSON.parse(readFileSync(file, "utf8")) }))
-    .sort((a, b) => Number(a.record.deployBlock ?? 0) - Number(b.record.deployBlock ?? 0));
+    // Oldest deployment first, then by factory address. The address is the tie-break because two
+    // records CAN share a deploy block -- a chain that batches transactions mines both factories
+    // into one -- and without it a tie falls through to readdir order, so the same chain reports
+    // its factories in a different order on different machines. Same reason fromQuietBooks sorts
+    // its markets: an answer that depends on the order something else happened to return is not
+    // an answer.
+    .sort(
+      (a, b) =>
+        Number(a.record.deployBlock ?? 0) - Number(b.record.deployBlock ?? 0) ||
+        String(a.record.contracts?.factory?.address ?? "").toLowerCase().localeCompare(String(b.record.contracts?.factory?.address ?? "").toLowerCase()),
+    );
   if (loaded.length === 0) throw new Error(`No deployment record matching ${RECORD_PREFIX}* in ${DEPLOYMENTS}`);
   return loaded;
 }

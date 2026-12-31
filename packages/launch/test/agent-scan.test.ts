@@ -329,7 +329,14 @@ describe("the mainnet agent scan reads whichever build is deployed", () => {
       { factory: await current.getAddress(), deployBlock: currentBlock },
     ]);
     expect(both.report.factories).toHaveLength(2);
-    expect(both.report.factories.map((f) => f.vaultsCreated)).toEqual([1, 0]);
+    // By address, not by position. This read the array positionally and expected [1, 0], which
+    // holds only while the superseded factory sorts first -- and the sort key is the deploy block,
+    // which ties when a chain under load mines both factories into one block. On a tie the order
+    // fell through to readdir, the two flipped, and the test failed having found exactly what it
+    // was looking for. The scan now breaks ties by address; this no longer depends on it either.
+    const created = new Map(both.report.factories.map((f) => [f.factory.toLowerCase(), f.vaultsCreated]));
+    expect(created.get((await superseded.getAddress()).toLowerCase())).toBe(1);
+    expect(created.get((await current.getAddress()).toLowerCase())).toBe(0);
     expect(both.report.findings).toHaveLength(1);
     expect(both.report.findings[0]!.vault.toLowerCase()).toBe(address.toLowerCase());
     expect(both.report.findings[0]!.meetsFullPrecondition).toBe(true);
