@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { dgnPriceBasis, fetchDgnPrice, fetchLaxPrice, formatFiat, formatWeiAsFiat, laxPriceBasis, lithicHoldingUsd, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useLithicBalances, useOpenProposals, vaultTotalUsd } from "@litho-vault/app-core";
+import { dgnPriceBasis, fetchDgnPrice, fetchLaxPrice, formatFiat, formatWeiAsFiat, laxPriceBasis, lithicHoldingUsd, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useErc20Balances, useLithicBalances, useOpenProposals, vaultTotalUsd } from "@litho-vault/app-core";
 import { AI_MODE_LABEL, HISTORY_BUDGET, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, AssetLabel, Badge, Button, Card, CoinIcon, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
@@ -23,6 +23,7 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
   };
   const proposals = useOpenProposals(snapshot.address);
   const lithic = useLithicBalances(snapshot.address);
+  const erc20 = useErc20Balances(snapshot.address);
   // LAX is traded, so its price is read from Ignite's book rather than assumed. Falls back to
   // the contractual peg when the venue cannot be reached, never to "no price".
   const laxPrice = useAsync(() => fetchLaxPrice(), []);
@@ -30,7 +31,10 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
   // the figure is the one set in market-price.ts. dgnPriceBasis says so beside every DGN number,
   // because "somebody set this" is a weaker claim than "a book quoted this".
   const dgnPrice = useAsync(() => fetchDgnPrice(), []);
-  const holdings = lithic.data ?? [];
+  // Both kinds of LEP100 on this chain. The total and the unpriced note below cover each of
+  // them: splitting them would make the headline depend on how a token happens to be
+  // implemented, which is not something a signer reading a balance should have to know.
+  const holdings = [...(lithic.data ?? []), ...(erc20.data ?? [])];
   /** USD per unit for each Lithic token this screen can price. */
   const prices = { LAX: laxPrice.data?.usd, DGN: dgnPrice.data?.usd };
   /** A Lithic holding in USD, or null while the price is still being read. */
@@ -124,6 +128,30 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
                     title={lithicUsd(h) !== null ? basisFor(h) : undefined}
                   >
                     {lithicUsd(h) !== null ? formatFiat(lithicUsd(h)!) : pricing(h) ? "Pricing…" : "No price feed"}
+                  </span>
+                </span>
+              </li>
+            ))}
+            {/* The ERC-20 half of the same chain. These DO have EVM balances, but nothing read
+                them: a vault holding WLITHO, in this release's own verified list, showed no sign
+                of it anywhere. Only a balance above zero appears, so the list stays about what
+                the vault actually holds. */}
+            {(erc20.data ?? []).map((h) => (
+              <li className="asset-row" key={h.token.address} data-testid="erc20-asset-row">
+                <span className="asset-row-name">
+                  <CoinIcon symbol={h.token.symbol} size={28} />
+                  <span>{h.token.symbol}</span>
+                </span>
+                <span className="asset-row-amounts">
+                  <span className="asset-row-amount" data-testid="erc20-balance">
+                    <Amount value={h.balance} decimals={h.token.decimals} symbol={h.token.symbol} size={15} />
+                  </span>
+                  <span
+                    className="asset-row-value muted small"
+                    data-testid={lithicUsd(h) !== null ? "erc20-value" : "erc20-no-price"}
+                    title={lithicUsd(h) !== null ? basisFor(h) : undefined}
+                  >
+                    {lithicUsd(h) !== null ? formatFiat(lithicUsd(h)!) : "No price feed"}
                   </span>
                 </span>
               </li>
