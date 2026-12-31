@@ -35,11 +35,11 @@ const FILES: Record<string, string> = {
 
 const page = (p: string) => (p === "/app" ? INDEX : readFileSync(path.join(PUBLIC_DIR, FILES[p]!), "utf8"));
 
-type Rewrite = { html?: (html: string, path: string) => string; csp?: string };
+type Rewrite = { html?: (html: string, path: string) => string; csp?: string; byAccept?: (html: string, accept: string) => string };
 
 let server: Server | undefined;
 
-function serve({ html = (h) => h, csp = STRICT_CSP }: Rewrite = {}): Promise<string> {
+function serve({ html = (h) => h, csp = STRICT_CSP, byAccept }: Rewrite = {}): Promise<string> {
   return new Promise((resolve) => {
     server = createServer((req, res) => {
       const urlPath = (req.url ?? "/").split("?")[0]!;
@@ -48,7 +48,8 @@ function serve({ html = (h) => h, csp = STRICT_CSP }: Rewrite = {}): Promise<str
         return;
       }
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": csp });
-      res.end(html(page(urlPath), urlPath));
+      const served = html(page(urlPath), urlPath);
+      res.end(byAccept ? byAccept(served, String(req.headers.accept ?? "")) : served);
     });
     server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server!.address() as { port: number }).port}`));
   });
@@ -87,6 +88,34 @@ describe("scripts/check-live-pages.mjs", () => {
     const { ok, out } = await run(base);
     expect(out).toContain("no findings");
     expect(ok).toBe(true);
+  });
+
+  // The guard sends one Accept header, chosen because that is what Cloudflare keys its injection
+  // on. That choice is a guess about the CDN, and these two tests are what stop the guard being
+  // worth only as much as the guess.
+  it("fails when the page differs between a browser's Accept and a bare one", async () => {
+    // Deliberately NOT a known marker: a bare comment, which no REWRITE_MARKER matches and which
+    // passes every script and mailto check. The finding has to come from the two bodies differing,
+    // so the guard catches edge rewriting it has never been taught to recognise.
+    const base = await serve({
+      byAccept: (h, accept) => (accept.includes("text/html") ? h.replace("</head>", "<!-- injected for browsers only --></head>") : h),
+    });
+    const { ok, out } = await run(base);
+    expect(ok).toBe(false);
+    expect(out).toContain("the page differs by request");
+    expect(out).toContain("rewriting it for some clients and not others");
+  });
+
+  it("fails the same way when the rewrite targets the OTHER shape", async () => {
+    // The inversion that would otherwise be silent: if the CDN ever skips the shape the guard
+    // sends, every other check passes on an unmodified page while real browsers get a rewritten
+    // one. Catching it needs the comparison, not the markers.
+    const base = await serve({
+      byAccept: (h, accept) => (accept.includes("text/html") ? h : h.replace("</head>", "<!-- only for non-browsers --></head>")),
+    });
+    const { ok, out } = await run(base);
+    expect(ok).toBe(false);
+    expect(out).toContain("the page differs by request");
   });
 
   it("fails when an analytics beacon is injected from another origin", async () => {
