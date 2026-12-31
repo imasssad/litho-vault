@@ -2,7 +2,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useApp } from "@litho-vault/app-core";
 import { isAnyAddress, parseAddress, LithoVault, describeError, type VaultCheck } from "@litho-vault/sdk";
-import { AddressField, Button, Card, ErrorText, Field, NotDeployedNotice, Screen, T, Warnings } from "../src/components/ui";
+import { AddressField, Button, Card, ErrorText, Field, NotDeployedNotice, T, Warnings } from "../src/components/ui";
+import { AppScreen } from "../src/components/tabbar";
 
 export default function Import() {
   const params = useLocalSearchParams<{ address?: string }>();
@@ -49,7 +50,7 @@ export default function Import() {
     }
   };
   return (
-    <Screen>
+    <AppScreen>
       {!factory && <NotDeployedNotice />}
       <Card title="Import or watch a vault">
         <T muted>If you are a signer you can act on it; otherwise it is watch-only.</T>
@@ -59,6 +60,6 @@ export default function Import() {
         <Button title={confirming ? "Add anyway" : "Add vault"} kind={confirming ? "danger" : "primary"} disabled={busy} onPress={() => void add()} />
         <ErrorText error={error} />
       </Card>
-    </Screen>
+    </AppScreen>
   );
 }

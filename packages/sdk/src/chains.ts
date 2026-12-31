@@ -1,3 +1,4 @@
+import { displayAccount } from "./address";
 import { PUBLISHED_DEPLOYMENTS, PUBLISHED_DEPLOYMENT_HISTORY, type PublishedDeployment } from "./generated/deployments";
 import type { Address } from "./types";
 
@@ -77,8 +78,21 @@ export function explorerTxUrl(chain: ChainConfig, hash: string): string | null {
   return chain.explorerUrl ? `${chain.explorerUrl.replace(/\/$/, "")}/tx/${hash}` : null;
 }
 
+/**
+ * Links the address in the SAME form the app displays, `litho1…`.
+ *
+ * It used to link whatever the caller passed, which was the checksummed 0x form, so every address
+ * in the app read `litho1npptv3…` while its link went to `/address/0x9842b6…` -- hovering an
+ * address showed a different address than the one on screen, and copying the link URL gave a form
+ * this product says it never shows. The explorer resolves either form and labels the page
+ * `litho1…` whichever way it is reached, so this costs nothing and the two now agree.
+ *
+ * The conversion lives here rather than at the call site because the rule is about the product,
+ * not about one component: a future caller cannot reintroduce the mismatch by passing the 0x form.
+ * Anything that is not an address is passed through unchanged, as displayAccount does.
+ */
 export function explorerAddressUrl(chain: ChainConfig, address: string): string | null {
-  return chain.explorerUrl ? `${chain.explorerUrl.replace(/\/$/, "")}/address/${address}` : null;
+  return chain.explorerUrl ? `${chain.explorerUrl.replace(/\/$/, "")}/address/${displayAccount(address)}` : null;
 }
 
 /**

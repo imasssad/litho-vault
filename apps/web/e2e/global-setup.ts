@@ -96,6 +96,10 @@ export default async function globalSetup() {
     ...process.env,
     VITE_CHAIN_ID: "31337",
     VITE_CHAIN_NAME: "Local test chain",
+    // The local chain declares no explorer, so without this the explorer link is never rendered
+    // and no browser test can see it -- which is how an href pointing at the 0x form of an address
+    // displayed as litho1 shipped. Nothing navigates here; it only has to exist to be asserted on.
+    VITE_EXPLORER_URL: "https://explorer.example",
     VITE_RPC_URL: rpcUrl,
     VITE_FACTORY: factory,
     VITE_LENS: lens,
