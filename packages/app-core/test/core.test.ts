@@ -23,6 +23,11 @@ import {
   signerFor,
   syncAccounts,
   thanosAppLink,
+  thanosAppStore,
+  mobilePlatform,
+  THANOS_PLAY_URL,
+  THANOS_APP_STORE_URL,
+  THANOS_SITE_URL,
   USER_DATA_LIMITS,
   type WalletSession,
 } from "../src";
@@ -56,12 +61,14 @@ describe("configuration", () => {
     // A configured label never renames a Litho Vault system contract.
     expect(cfg.knownContracts.filter((c) => c.address === A)).toEqual([{ address: A, label: "Litho Vault factory", kind: "system", source: "system" }]);
     expect(cfg.ecosystemSource).toMatch(/makalu/);
-    // Mainnet builds never carry testnet tokens. Mainnet's own list holds exactly one entry:
-    // LAX, verified through the LithoVM gateway, and carried as lithic-ft rather than erc20 —
-    // nothing may build an ERC-20 transfer for a contract that has no EVM code.
+    // Mainnet builds never carry testnet tokens. Mainnet's own list holds three entries, and two
+    // of them — LAX and DGN — are native LithoVM tokens, verified through the gateway and carried
+    // as lithic-ft rather than erc20: nothing may build an ERC-20 transfer for an address that
+    // holds no EVM code. The explorer types both of them LEP100, so the kind cannot come from there.
     expect(configFromEnv({}, "VITE_").knownTokens.map((t) => [t.symbol, t.kind])).toEqual([
       ["LAX", "lithic-ft"],
       ["WLITHO", "erc20"],
+      ["DGN", "lithic-ft"],
     ]);
     const makaluAddresses = new Set(cfg.knownTokens.map((t) => t.address));
     expect(configFromEnv({}, "VITE_").knownTokens.some((t) => makaluAddresses.has(t.address))).toBe(false);
@@ -203,6 +210,33 @@ describe("phones", () => {
     expect(thanosAppLink(uri)).toBe(`thanoswallet://wc?uri=${encodeURIComponent(uri)}`);
     expect(decodeURIComponent(new URL(thanosAppLink(uri)).searchParams.get("uri")!)).toBe(uri);
     expect(thanosAppLink()).toBe("thanoswallet://wc");
+  });
+
+  it("offers the one store the visitor can install from, not both", () => {
+    const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1";
+    const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36";
+    const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15";
+    const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
+
+    expect(mobilePlatform(ANDROID)).toBe("android");
+    expect(mobilePlatform(IPHONE)).toBe("ios");
+    // An iPad asking for the desktop site can install from the App Store and cannot install an
+    // APK, so it counts as iOS — the same Mac-with-touch case isMobileBrowser treats as a phone.
+    expect(mobilePlatform(MAC, 5)).toBe("ios");
+    expect(mobilePlatform(MAC, 0)).toBe("other");
+    expect(mobilePlatform(WINDOWS)).toBe("other");
+
+    expect(thanosAppStore("android").href).toBe(THANOS_PLAY_URL);
+    expect(thanosAppStore("ios").href).toBe(THANOS_APP_STORE_URL);
+    expect(thanosAppStore("other").href).toBe(THANOS_SITE_URL);
+    // Every link is absolute and https, because these are rendered into an anchor the page opens
+    // in a new tab; a bare "thanos.fi" would resolve against lithovault.ai and go nowhere.
+    for (const p of ["android", "ios", "other"] as const) {
+      expect(thanosAppStore(p).href).toMatch(/^https:\/\//);
+      expect(thanosAppStore(p).label.length).toBeGreaterThan(0);
+    }
+    // The Play listing installs the same package as the direct APK on thanos.fi.
+    expect(THANOS_PLAY_URL).toContain("id=ai.thanos.wallet");
   });
 });
 

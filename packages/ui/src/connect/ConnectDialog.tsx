@@ -3,12 +3,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   connectInjected,
   isMobileBrowser,
+  mobilePlatform,
   isThanosWalletName,
   reconnectInjected,
   loadLastWallet,
   requireThanosPeer,
   saveLastWallet,
   thanosAppLink,
+  thanosAppStore,
   useApp,
   watchOnlySession,
   type WalletSession,
@@ -30,6 +32,14 @@ function walletConnectMetadata(appName: string) {
 
 /** A phone or tablet: no extension, so the Thanos Wallet app is the wallet. */
 export const onPhone = () => typeof navigator !== "undefined" && isMobileBrowser(navigator.userAgent, navigator.maxTouchPoints);
+
+/**
+ * Which store this visitor can install the app from. Naming both ("iOS and Android") left the
+ * reader to work out which half was theirs, and neither half was a link at all: the text said
+ * "at thanos.fi" and stopped there. Detect the platform and link the one store that can serve it.
+ */
+const visitorStore = () =>
+  thanosAppStore(typeof navigator === "undefined" ? "other" : mobilePlatform(navigator.userAgent, navigator.maxTouchPoints));
 
 /** Opens the Thanos Wallet app (to pair with `pairingUri`, or to approve a pending request). */
 function openThanosApp(pairingUri?: string) {
@@ -58,6 +68,7 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
   const [wcUri, setWcUri] = useState<string | null>(null);
   const cancelled = useRef(false);
   const phone = onPhone();
+  const appStore = visitorStore();
 
   // On a phone, pairing opens the Thanos Wallet app at once (the QR code is for another device).
   useEffect(() => {
@@ -155,7 +166,13 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
               <a className="btn btn-primary" href={thanosAppLink(wcUri)} data-testid="open-thanos-app">
                 Open Thanos Wallet
               </a>
-              <p className="field-hint">Don't have it? Get Thanos Wallet for iOS or Android at thanos.fi. On another device, scan this code instead:</p>
+              <p className="field-hint">
+                Don't have it?{" "}
+                <a href={appStore.href} target="_blank" rel="noreferrer noopener" data-testid="get-thanos-app">
+                  {appStore.label}
+                </a>
+                . On another device, scan this code instead:
+              </p>
             </>
           ) : (
             <p>Scan with Thanos Wallet, then approve {config.chain.name}.</p>
@@ -173,7 +190,11 @@ export function ConnectDialog({ platform, onClose }: { platform: PlatformOptions
               {wallets === null && <p className="muted">Looking for wallets…</p>}
               {wallets?.length === 0 && phone && (
                 <p className="muted" data-testid="no-wallet-phone">
-                  On a phone, Litho Vault connects to the Thanos Wallet app (iOS and Android): tap <strong>Thanos Wallet app</strong> below and approve in the app.
+                  On a phone, Litho Vault connects to the Thanos Wallet app: tap <strong>Thanos Wallet app</strong> below and approve in the app. Don't have it?{" "}
+                  <a href={appStore.href} target="_blank" rel="noreferrer noopener" data-testid="get-thanos-app-no-wallet">
+                    {appStore.label}
+                  </a>
+                  .
                 </p>
               )}
               {wallets?.length === 0 && !phone && (

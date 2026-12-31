@@ -200,6 +200,23 @@ export const fetchLithoPrice = (): Promise<LaxPrice> => fetchPrice("LITHO", LITH
 /** The last LITHO price fetched, or the TGE price if none has been. Synchronous, for render. */
 export const lithoPriceNow = (): LaxPrice => priceNow("LITHO", LITHO_TGE_USD);
 
+/**
+ * What one DGN is worth when Ignite has nothing to say, which today is always.
+ *
+ * DGN is not traded there: on 2026-12-30 `/v1/market-data/pairs` listed 39 markets and
+ * `/v1/market-data/tickers` 10, and DGN was in neither. So this is a figure supplied for the
+ * token rather than one read off a book, and `dgnPriceBasis` says exactly that wherever the
+ * number is shown. It goes through the same fetch as LAX and LITHO on purpose: the day a DGN
+ * market lists, the real price is picked up with no further change here.
+ */
+export const DGN_LIST_USD = 0.03;
+
+/** One DGN in USD, from Ignite if it ever lists one. Falls back to the supplied figure. */
+export const fetchDgnPrice = (): Promise<LaxPrice> => fetchPrice("DGN", DGN_LIST_USD);
+
+/** The last DGN price fetched, or the supplied figure if none has been. Synchronous, for render. */
+export const dgnPriceNow = (): LaxPrice => priceNow("DGN", DGN_LIST_USD);
+
 /** Where the LAX figure came from, in one line, to sit beside it. */
 export function laxPriceBasis(price: LaxPrice): string {
   if (price.source === "peg") {
@@ -207,6 +224,21 @@ export function laxPriceBasis(price: LaxPrice): string {
   }
   const how = price.source === "book" ? "the resting book on" : "the last trade on";
   return `LAX at $${price.usd.toFixed(4)}, from ${how} Ignite's ${price.market} market.`;
+}
+
+/**
+ * Where the DGN figure came from, in one line, to sit beside it.
+ *
+ * `source: "peg"` is LAX's word for its contractual floor; for DGN the same branch means only
+ * that nothing quoted it, so this must not borrow LAX's sentence. A number somebody set is a
+ * weaker claim than a market, and the line a reader sees has to be the weaker one.
+ */
+export function dgnPriceBasis(price: LaxPrice): string {
+  if (price.source === "peg") {
+    return `DGN at $${DGN_LIST_USD.toFixed(2)}, a figure set in this app rather than quoted — DGN is not traded on Ignite.`;
+  }
+  const how = price.source === "book" ? "the resting book on" : "the last trade on";
+  return `DGN at $${price.usd.toFixed(4)}, from ${how} Ignite's ${price.market} market.`;
 }
 
 /** Test seam — drops the cache so a test can control what the next call sees. */

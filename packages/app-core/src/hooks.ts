@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getAddress, isAddress, type ContractTransactionResponse, type Signer } from "ethers";
+import { Contract, getAddress, isAddress, type ContractTransactionResponse, type Signer } from "ethers";
 import {
   LithoVault,
   RecoveryGuardClient,
@@ -10,6 +10,7 @@ import {
   parseAddress,
   reviewDraft,
   reviewProposal,
+  ERC20_ABI,
   lithicBalanceOf,
   lithicTransferBlockers,
   vaultHistoryPage,
@@ -373,6 +374,49 @@ export function useLithicBalances(vault: string | undefined) {
         }),
       );
       return held.filter((h): h is LithicHolding => h !== null);
+    },
+    [vault, tokens.map((t) => t.address).join(","), readProvider],
+  );
+}
+
+/**
+ * The vault's balance of each ERC-20 this release knows for the chain.
+ *
+ * Lithosphere carries both kinds of LEP100: the Lithic ones above, and ordinary ERC-20s like
+ * WLITHO. Nothing read the second kind, so a vault holding WLITHO — a token in this release's own
+ * verified list — showed no sign of it anywhere in the app.
+ *
+ * Only a balance above zero is returned. That differs from the Lithic list above on purpose: a
+ * Lithic row at zero tells a signer the vault CAN hold that token, which is worth saying for an
+ * asset whose transfers need the gateway, while an ERC-20 at zero is just a row about nothing.
+ *
+ * A token whose read fails is left out rather than shown as a zero balance, which would be
+ * indistinguishable from "we could not ask" — the rule the Lithic reader already follows.
+ */
+export function useErc20Balances(vault: string | undefined) {
+  const { readProvider, config } = useApp();
+  const tokens = useMemo(() => config.knownTokens.filter((t) => t.kind === "erc20"), [config.knownTokens]);
+  return useAsync<LithicHolding[]>(
+    async () => {
+      if (!vault || !tokens.length) return [];
+      const held = await Promise.all(
+        tokens.map(async (token) => {
+          try {
+            // Ask whether there is a contract there BEFORE believing an answer. An address with
+            // no code returns empty data and the decode throws, which would be enough on its own
+            // — except that the low addresses are precompiles: ecrecover, sha256 and ripemd160
+            // all answer a balanceOf call with 32 well-formed bytes, which decode into an
+            // enormous balance for a token that does not exist. A list is written by people and
+            // a typo lands somewhere; this is what stops that from becoming a holding.
+            if ((await readProvider.getCode(token.address)) === "0x") return null;
+            const raw = await new Contract(token.address, ERC20_ABI, readProvider).getFunction("balanceOf").staticCall(vault);
+            return { token, balance: BigInt(raw) };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      return held.filter((h): h is LithicHolding => h !== null && h.balance > 0n);
     },
     [vault, tokens.map((t) => t.address).join(","), readProvider],
   );

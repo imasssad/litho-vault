@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fetchLaxPrice, formatFiat, formatWeiAsFiat, laxPriceBasis, lithicHoldingUsd, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useLithicBalances, useOpenProposals, vaultTotalUsd } from "@litho-vault/app-core";
+import { dgnPriceBasis, fetchDgnPrice, fetchLaxPrice, formatFiat, formatWeiAsFiat, laxPriceBasis, lithicHoldingUsd, priceBasis, roleOf, useApp, useAsync, useDisplayCurrency, useHistory, useErc20Balances, useLithicBalances, useOpenProposals, vaultTotalUsd } from "@litho-vault/app-core";
 import { AI_MODE_LABEL, HISTORY_BUDGET, NATIVE_ASSET, ProposalState, describeFreeze, formatDuration, type VaultSnapshot } from "@litho-vault/sdk";
 import { AddressText, Amount, AssetLabel, Badge, Button, Card, CoinIcon, Empty, Loading, SignerTypeBadge, StateBadge } from "../components/common";
 import { EventRow } from "./History";
@@ -23,23 +23,39 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
   };
   const proposals = useOpenProposals(snapshot.address);
   const lithic = useLithicBalances(snapshot.address);
+  const erc20 = useErc20Balances(snapshot.address);
   // LAX is traded, so its price is read from Ignite's book rather than assumed. Falls back to
   // the contractual peg when the venue cannot be reached, never to "no price".
   const laxPrice = useAsync(() => fetchLaxPrice(), []);
-  const holdings = lithic.data ?? [];
+  // DGN goes through the same fetch, and today always falls back: Ignite lists no DGN market, so
+  // the figure is the one set in market-price.ts. dgnPriceBasis says so beside every DGN number,
+  // because "somebody set this" is a weaker claim than "a book quoted this".
+  const dgnPrice = useAsync(() => fetchDgnPrice(), []);
+  // Both kinds of LEP100 on this chain. The total and the unpriced note below cover each of
+  // them: splitting them would make the headline depend on how a token happens to be
+  // implemented, which is not something a signer reading a balance should have to know.
+  const holdings = [...(lithic.data ?? []), ...(erc20.data ?? [])];
+  /** USD per unit for each Lithic token this screen can price. */
+  const prices = { LAX: laxPrice.data?.usd, DGN: dgnPrice.data?.usd };
   /** A Lithic holding in USD, or null while the price is still being read. */
-  const lithicUsd = (h: (typeof holdings)[number]): number | null => lithicHoldingUsd(h, laxPrice.data?.usd);
+  const lithicUsd = (h: (typeof holdings)[number]): number | null => lithicHoldingUsd(h, prices);
+  /** Where this row's figure came from, for the reader who hovers it. */
+  const basisFor = (h: (typeof holdings)[number]): string | undefined => {
+    if (h.token.symbol === "DGN") return dgnPrice.data ? dgnPriceBasis(dgnPrice.data) : undefined;
+    return laxPrice.data ? laxPriceBasis(laxPrice.data) : undefined;
+  };
   /**
    * Still waiting on Ignite, as opposed to priced or genuinely unpriceable. Kept apart from the
    * two settled states because they say different things: "no price feed" is a fact about the
    * token, and so is the excluded-balances note below it, while this is a fact about this render.
    */
-  const pricing = (h: (typeof holdings)[number]): boolean => laxPrice.loading && h.token.symbol === "LAX";
+  const pricing = (h: (typeof holdings)[number]): boolean =>
+    (laxPrice.loading && h.token.symbol === "LAX") || (dgnPrice.loading && h.token.symbol === "DGN");
   // The headline covers everything the vault holds that can be valued — LITHO plus any priced
   // Lithic balance. It used to be LITHO alone, with a footnote admitting the rest was missing.
   // Shared with the vault header above it, which showed a different figure for the same vault
   // until both were made to ask the same function.
-  const totalUsd = vaultTotalUsd(snapshot.balance, holdings, laxPrice.data?.usd);
+  const totalUsd = vaultTotalUsd(snapshot.balance, holdings, prices);
   // The chain fallback is a tap, not something opening a vault waits for: see the comment on
   // `useHistory`. With an indexer this card still fills itself.
   const [historyBlocks, setHistoryBlocks] = useState(0);
@@ -109,9 +125,33 @@ export function Overview({ snapshot }: { snapshot: VaultSnapshot }) {
                   <span
                     className="asset-row-value muted small"
                     data-testid={lithicUsd(h) !== null ? "lithic-value" : pricing(h) ? "lithic-pricing" : "lithic-no-price"}
-                    title={laxPrice.data && lithicUsd(h) !== null ? laxPriceBasis(laxPrice.data) : undefined}
+                    title={lithicUsd(h) !== null ? basisFor(h) : undefined}
                   >
                     {lithicUsd(h) !== null ? formatFiat(lithicUsd(h)!) : pricing(h) ? "Pricing…" : "No price feed"}
+                  </span>
+                </span>
+              </li>
+            ))}
+            {/* The ERC-20 half of the same chain. These DO have EVM balances, but nothing read
+                them: a vault holding WLITHO, in this release's own verified list, showed no sign
+                of it anywhere. Only a balance above zero appears, so the list stays about what
+                the vault actually holds. */}
+            {(erc20.data ?? []).map((h) => (
+              <li className="asset-row" key={h.token.address} data-testid="erc20-asset-row">
+                <span className="asset-row-name">
+                  <CoinIcon symbol={h.token.symbol} size={28} />
+                  <span>{h.token.symbol}</span>
+                </span>
+                <span className="asset-row-amounts">
+                  <span className="asset-row-amount" data-testid="erc20-balance">
+                    <Amount value={h.balance} decimals={h.token.decimals} symbol={h.token.symbol} size={15} />
+                  </span>
+                  <span
+                    className="asset-row-value muted small"
+                    data-testid={lithicUsd(h) !== null ? "erc20-value" : "erc20-no-price"}
+                    title={lithicUsd(h) !== null ? basisFor(h) : undefined}
+                  >
+                    {lithicUsd(h) !== null ? formatFiat(lithicUsd(h)!) : "No price feed"}
                   </span>
                 </span>
               </li>

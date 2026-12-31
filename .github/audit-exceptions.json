@@ -59,15 +59,19 @@
       "verified": "2026-12-09"
     },
     {
-      "advisory": "GHSA-rwwr-mcmf-whxp",
-      "package": "plist",
-      "reason": "plist has uncontrolled recursion in its binary property-list parser (a crafted bplist can exhaust the stack). NO FIXED VERSION IS REACHABLE FROM HERE: the fix series starts at plist 5.0.1, which is ESM-only (\"type\": \"module\"), while every consumer in this tree is CommonJS and calls require(\"plist\") -- simple-plist (dist/parse.js, dist/writeFileSync.js), app-builder-lib (out/util/plist.js, out/util/macosIconComposer.js) and @electron/osx-sign. An overrides entry forcing >=5.0.1 therefore fails with ERR_REQUIRE_ESM at iOS-prebuild and desktop-build time rather than fixing anything, and there is no patched 3.x or 4.x line. ONE SHIPPED PATH, AND IT IS BUILD TOOLING: the only chain the shipped tree has is `@litho-vault/mobile > expo > @expo/config-plugins > xcode > simple-plist > plist`, which exists because `expo` is a runtime dependency -- but expo's runtime main is build/Expo.js and nothing under expo/build references @expo/config-plugins at all. It is reached ONLY through the separate subpath entry expo/config-plugins.js (`module.exports = require('@expo/config-plugins')`), which Expo's CLI loads at prebuild on the build machine to run the plugins listed in apps/mobile/app.json; Metro never bundles it into the app, and no file under apps/mobile imports it. The desktop path (electron-builder -> app-builder-lib -> plist) does not appear below because electron-builder is a devDependency; it too runs only while packaging. NOT PRESENT IN ANY SHIPPED ARTIFACT, measured on built output rather than argued: zero files mention plist across apps/web/dist, apps/extension/dist, apps/desktop/dist, apps/desktop/dist-electron, services/indexer/dist and services/monitor/dist. INPUT IS NOT ATTACKER-CONTROLLED: in both paths plist parses property lists belonging to this repository's own build (Info.plist, entitlements, the Xcode project), authored here, not files supplied by a vault user or fetched from the network. A user of the web app, the extension, the desktop app or the mobile app cannot reach this parser at all. Re-check at expiry: drop this entry as soon as @expo/config-plugins (via xcode/simple-plist) and electron-builder ship releases depending on plist >= 5.0.1, or a patched 3.x appears.",
-      "expires": "2027-01-09",
+      "advisory": "GHSA-mc5p-3gj7-h877",
+      "package": "es-toolkit",
+      "reason": "es-toolkit `compat` `template` compiles attacker-controlled options into executable source. NO FIXED VERSION IS REACHABLE: the fix is 1.53.1, and @walletconnect/core pins es-toolkit to EXACTLY 1.45.1 -- not a range -- in 2.25.0 and still in 2.26.2, its latest release, so there is nothing to upgrade to and no range for npm to resolve differently. WHICH FUNCTION IS AT RISK: `template` only. The advisory's three injection sites are all inside it, and it compiles its result with the Function constructor. NOT REACHABLE, measured on the built output rather than argued: no code in this repository imports es-toolkit at all (packages/, apps/ and services/ have no reference to it), and @walletconnect/core -- the only dependent -- imports ONE member from it. Its ESM build, which is what every bundler here consumes, reads `import{isEqual as Di}from\"es-toolkit/compat\"`: a named import, so `template` is tree-shaken away rather than merely unused. Its CommonJS build requires the module whole and then touches only `.isEqual`. Its UMD build contains no es-toolkit at all. Confirmed against the actual web build (apps/web/dist, 25 chunks): WalletConnect is present (3 chunks, including the sign-client relay), and NO chunk contains the string \"es-toolkit\", and NO chunk anywhere in dist contains `new Function(` or `eval(` -- so the compiler the advisory is about is not in the shipped artifact, let alone callable with attacker input. Re-check at expiry: remove this entry the moment @walletconnect/core ships a release pinning es-toolkit >= 1.53.1.",
+      "expires": "2027-03-31",
       "owner": "imasssad",
       "paths": [
-        "@litho-vault/mobile > expo > @expo/config-plugins > xcode > simple-plist > plist"
+        "@litho-vault/extension > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > es-toolkit",
+        "@litho-vault/mobile > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > es-toolkit",
+        "@litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > es-toolkit",
+        "@litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > es-toolkit",
+        "@litho-vault/web > @litho-vault/ui > @litho-vault/walletconnect > @walletconnect/sign-client > @walletconnect/core > es-toolkit"
       ],
-      "verified": "2026-12-22"
+      "verified": "2026-12-30"
     }
   ]
 }

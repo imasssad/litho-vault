@@ -10,6 +10,8 @@ import {
   convertFromUsd,
   formatFiat,
   formatWeiAsFiat,
+  lithicHoldingUsd,
+  vaultTotalUsd,
   getDisplayCurrency,
   initDisplayCurrency,
   initMarketPrices,
@@ -215,5 +217,42 @@ describe("turning a wei balance into money", () => {
 
   it("says the rate is configured rather than quoted", () => {
     expect(priceBasis()).toContain("not a live market price");
+  });
+});
+
+const holding = (symbol: string, whole: number, decimals = 18) => ({
+  token: { symbol, decimals },
+  balance: BigInt(whole) * 10n ** BigInt(decimals),
+});
+
+describe("pricing Lithic holdings", () => {
+  it("prices each token from its own entry, and leaves the rest unpriced", () => {
+    const prices = { LAX: 1.0044, DGN: 0.03 };
+    expect(lithicHoldingUsd(holding("LAX", 100), prices)).toBeCloseTo(100.44, 10);
+    expect(lithicHoldingUsd(holding("DGN", 1000), prices)).toBeCloseTo(30, 10);
+    // A token nobody quoted is null, not zero: "worth nothing" and "we could not price it" are
+    // different claims, and only one of them belongs under a balance.
+    expect(lithicHoldingUsd(holding("BLDR", 5), prices)).toBeNull();
+  });
+
+  it("treats a missing, null or unusable price as no price at all", () => {
+    expect(lithicHoldingUsd(holding("DGN", 1000), {})).toBeNull();
+    expect(lithicHoldingUsd(holding("DGN", 1000), { DGN: null })).toBeNull();
+    expect(lithicHoldingUsd(holding("DGN", 1000), { DGN: undefined })).toBeNull();
+    expect(lithicHoldingUsd(holding("DGN", 1000), { DGN: Number.NaN })).toBeNull();
+  });
+
+  it("respects a token's own decimals rather than assuming eighteen", () => {
+    expect(lithicHoldingUsd(holding("DGN", 1000, 6), { DGN: 0.03 })).toBeCloseTo(30, 10);
+  });
+
+  it("counts every priced holding in the vault total, and no unpriced one", () => {
+    const holdings = [holding("LAX", 100), holding("DGN", 1000), holding("BLDR", 7)];
+    const prices = { LAX: 1.0044, DGN: 0.03 };
+    // LITHO is priced separately; 0 wei keeps this test about the Lithic half alone.
+    const total = vaultTotalUsd(0n, holdings, prices);
+    expect(total).toBeCloseTo(100.44 + 30, 10);
+    // Dropping DGN's price drops its value from the total, and nothing else moves.
+    expect(vaultTotalUsd(0n, holdings, { LAX: 1.0044 })).toBeCloseTo(100.44, 10);
   });
 });

@@ -3,7 +3,7 @@
 // decisions that change the number: which market is believed, in what order, what happens when
 // the venue answers but has nothing quotable, and what is allowed to be remembered.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { __resetLaxPriceForTests, fetchLaxPrice, IGNITE_API_BASE, LAX_PEG_USD } from "../src/market-price";
+import { __resetLaxPriceForTests, DGN_LIST_USD, dgnPriceBasis, fetchDgnPrice, fetchLaxPrice, IGNITE_API_BASE, LAX_PEG_USD } from "../src/market-price";
 
 /** Answers for paths under the market-data host; anything unlisted 404s. */
 function serve(routes: Record<string, unknown>) {
@@ -199,5 +199,44 @@ describe("the request itself", () => {
     // Not wedged: the next render gets a real price.
     serve({ "/v1/market-data/tickers": [ticker("LAX_USDC", "LAX", "USDC", "1.25")] });
     await expect(fetchLaxPrice()).resolves.toMatchObject({ usd: 1.25, source: "market" });
+  });
+});
+
+describe("pricing DGN, which no venue quotes", () => {
+  it("falls back to the figure set here when Ignite trades everything but DGN", async () => {
+    // The real shape of the answer on 2026-12-30: a full book, none of it DGN. The old bug this
+    // guards against is reading SOMEONE ELSE's market because the symbol was never matched --
+    // a LAX market would price DGN at a dollar if the filter were dropped.
+    serve({
+      "/v1/market-data/tickers": [ticker("LAX_USDC", "LAX", "USDC", "1.0044"), ticker("HEX_LAX", "HEX", "LAX", "42")],
+      "/v1/market-data/pairs": [],
+    });
+    await expect(fetchDgnPrice()).resolves.toEqual({ usd: DGN_LIST_USD, source: "peg", market: null });
+    expect(DGN_LIST_USD).toBe(0.03);
+  });
+
+  it("prices DGN from a real market the day one lists, with no further change here", async () => {
+    serve({ "/v1/market-data/tickers": [ticker("DGN_USDC", "DGN", "USDC", "0.041")] });
+    await expect(fetchDgnPrice()).resolves.toEqual({ usd: 0.041, source: "market", market: "DGN_USDC" });
+  });
+
+  it("does not let one asset's price serve the other", async () => {
+    serve({
+      "/v1/market-data/tickers": [ticker("LAX_USDC", "LAX", "USDC", "1.25"), ticker("DGN_USDT", "DGN", "USDT", "0.05")],
+      "/v1/market-data/pairs": [],
+    });
+    await expect(fetchLaxPrice()).resolves.toMatchObject({ usd: 1.25, market: "LAX_USDC" });
+    await expect(fetchDgnPrice()).resolves.toMatchObject({ usd: 0.05, market: "DGN_USDT" });
+  });
+
+  it("says where the figure came from, and never calls a number somebody set a market price", () => {
+    const set = dgnPriceBasis({ usd: DGN_LIST_USD, source: "peg", market: null });
+    expect(set).toContain("$0.03");
+    expect(set).toContain("set in this app rather than quoted");
+    // LAX's fallback is a CONTRACTUAL peg and says so; DGN's is not, and must not borrow the word.
+    expect(set).not.toContain("peg");
+    const quoted = dgnPriceBasis({ usd: 0.041, source: "market", market: "DGN_USDC" });
+    expect(quoted).toContain("DGN_USDC");
+    expect(quoted).toContain("the last trade on");
   });
 });
