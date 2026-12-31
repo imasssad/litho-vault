@@ -22,5 +22,10 @@
     "docs:check": "node scripts/build-docs.mjs --check",
     "check:live": "node scripts/check-live-pages.mjs",
     "check:expo": "node scripts/check-expo-sdk-versions.mjs"
+  },
+  "overrides": {
+    "ethers": {
+      "ws": "^8.23.4"
+    }
   }
 }
