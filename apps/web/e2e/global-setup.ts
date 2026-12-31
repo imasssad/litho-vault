@@ -116,7 +116,7 @@ export default async function globalSetup() {
       `${LAX_E2E}:LAX:18:lithic`,
       `${token}:MLEP:18`,
       // LAX is declared above as a Lithic token; listing it here too would draw it twice.
-      ...["LITHO", "WLITHO", "JOT", "COLLE", "IMAGE", "FGPT", "MUSA", "AGII", "LITBTC", "QTT", "BLDR", "DOGE"].map(
+      ...["LITHO", "WLITHO", "JOT", "COLLE", "IMAGE", "FGPT", "MUSA", "AGII", "LITBTC", "QTT", "DGN", "BLDR", "DOGE"].map(
         (symbol, i) => `0x${(i + 1).toString(16).padStart(40, "0")}:${symbol}:18`,
       ),
     ].join(","),

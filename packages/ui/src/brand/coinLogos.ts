@@ -1,6 +1,7 @@
 import agii from "./coins/agii.png";
 import btc from "./coins/btc.png";
 import colle from "./coins/colle.png";
+import dgn from "./coins/dgn.png";
 import fgpt from "./coins/fgpt.png";
 import image from "./coins/image.png";
 import jot from "./coins/jot.png";
@@ -30,6 +31,12 @@ import quantt from "./coins/quantt.png";
  * — it is Lithosphere's bridged BTC. `QTT` is the Quantts token (that is the name in this app's
  * own Kamet list), so it carries the Quantt mark the wallet bundles.
  *
+ * `DGN` is a fourth. No DGN mark existed in the wallet's token set or anywhere the explorer
+ * serves, so this one did not arrive by the route above: it is the coin from the client's own
+ * Degens Launch artwork, and the client confirmed it as the token's mark before it was added. The
+ * Degens Casino wordmark that sits beside it in the same artwork pack is the venue's brand rather
+ * than the token's, and is unreadable at the size a row draws, so it was not a candidate.
+ *
  * That covers every token in the three bundled lists but BLDR and DOGE, which have no mark
  * anywhere in the wallet; they keep the lettered coin, as does any token a deployment configures
  * itself. That is deliberate rather than a gap to be filled with a guess: showing the wrong
@@ -48,6 +55,7 @@ const LOGOS: Record<string, string> = {
   WLITHO: litho,
   JOT: jot,
   LAX: lax,
+  DGN: dgn,
   COLLE: colle,
   IMAGE: image,
   FGPT: fgpt,
