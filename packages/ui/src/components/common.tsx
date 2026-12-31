@@ -268,6 +268,8 @@ export function AddressText({ address, full }: { address: string; full?: boolean
   if (!a) return <span className="mono">{address}</span>;
   const label = registry.lookup(a)?.label;
   const litho = toLithoAddress(a);
+  // Passing the 0x form is fine: explorerAddressUrl links the litho1 form whatever it is given,
+  // so the href and the text on screen are always the same address.
   const url = explorerAddressUrl(config.chain, a);
   const explorer = url && (
     <a className="explorer-link" href={url} target="_blank" rel="noreferrer noopener" title="View on the explorer">
